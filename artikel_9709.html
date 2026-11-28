@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Getting the LiteLLM proxy and MCP gateway running: the steps that work today</title>
+    <title>AnyLanguageModel 1.0: One Year of Local Models on Apple Platforms</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9709.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,48 +15,87 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Getting the LiteLLM proxy and MCP gateway running: the steps that work today</h1>
+        <h1>AnyLanguageModel 1.0: One Year of Local Models on Apple Platforms</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-28</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F4r75bn6lxvu98wun8pby.png" alt="Getting the LiteLLM proxy and MCP gateway running: the steps that work today" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://huggingface.co/blog/assets/anylanguagemodel-1-0/banner.png" alt="AnyLanguageModel 1.0: One Year of Local Models on Apple Platforms" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F4r75bn6lxvu98wun8pby.png" alt="Getting the LiteLLM proxy and MCP gateway running: the steps that work today" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/anylanguagemodel-1-0/banner.png" alt="AnyLanguageModel 1.0: One Year of Local Models on Apple Platforms" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>I installed LiteLLM 1.110.1 on the day it came out and followed the CLI quickstart and the MCP gateway page exactly as written. The proxy had changed faster than the docs. A master key is now required, a few sample requests predate that, and the example model is gone upstream. I hit nine walls before everything worked.</p>
-<p>This post is the version of the quickstart I wish I'd had. Each step is the one that works today. Where the docs say something different, there's a note on what you'll see if you follow them, so you can recognise the error when you hit it.</p>
-<p>Tested on: LiteLLM 1.110.1 (19 Nov 2026) and again on 1.111.0 (28 Nov 2026). macOS, Python 3.12. Every command below was run on 1.111.0.</p>
-<p>You'll end up with: the LiteLLM proxy on port 4000, a working chat request, and the MCP gateway serving tools from an HTTP server, an SSE server and a stdio server.</p>
-<p>The proxy now refuses to start without one. The CLI quickstart doesn't mention it, so the first command on the page exits with:</p>
-<p>The error itself is good. It tells you exactly what to run.</p>
-<p>Don't use sk-1234. It's the sample key in a lot of older LiteLLM examples, and the proxy rejects it on purpose as "a publicly known default". Generate a real one.</p>
-<p>Or with no API key at all, using a local model through Ollama:</p>
-<p>The quickstart uses huggingface/bigcode/starcoder. Hugging Face's router doesn't serve that model any more, so the request comes back as:</p>
-<p>followed by about 300 lines of HTML. That HTML is the huggingface.co home page. It's labelled as an auth error, so you'll probably start checking your Hugging Face token, like I did. The token is fine. The model is gone.</p>
-<p>(Use "model": "ollama/llama3.2:3b" if you started with Ollama.)</p>
-<p>The curl on the quickstart page has no Authorization header, and the OpenAI Python sample passes api_key="anything". Both were written before the master key was required, and both now return:</p>
-<p>Skip litellm --test. The page tells you to run it in a second shell. Without an argument it crashes with ValueError: Invalid test value. --help says it takes a URL, but litellm --test http://0.0.0.0:4000 gives Unknown command: http://0.0.0.0:4000, because click reads the URL as a command instead of the option's value. The curl above does the same job.</p>
-<p>I used three kinds of MCP server: DeepWiki over streamable HTTP (the one the docs use), the official filesystem server over stdio, and a small SSE server I wrote with the mcp SDK, so I could check the SSE path against something I controlled.</p>
-<p>Without this, stdio servers are disabled. The proxy logs one warning at startup:</p>
-<p>After that, nothing else tells you. The server is missing from the tool list, and GET /v1/mcp/server shows "status": null for it, the same as for the servers that work. The docs say a disabled stdio server is reported as unhealthy. It isn't. If a stdio server's tools are missing, check this flag before you debug the server.</p>
-<p>Two lines in that file are there because of the docs.</p>
-<p>transport: "sse". The Zapier example on the MCP page is a URL ending in /sse, with the comment # SSE Server and no transport key. The same page says transport "defaults to http in config.yaml". Both are true, and together they break. With no transport, the proxy talks HTTP to the SSE server and logs:</p>
-<p>The server's tools never show up, and calling one returns Tool ping not found. Adding transport: "sse" fixes it.</p>
-<p>The alias target. The page's mcp_aliases example maps deepwiki to deepwiki_mcp_server, but the DeepWiki server defined on the same page is called deepwiki_mcp. If you copy both, requests using the alias fail with a 403:</p>
-<p>That reads like a permissions problem, so I went through key settings first. The real problem is that the alias points at a server that doesn't exist, and nothing warns you at startup. If you see this error, put the alias target and the server name side by side.</p>
-<p>With the config above this returns 20 tools: 3 from DeepWiki, 1 from the SSE server and 16 from the filesystem server. The Bearer prefix is optional on this header. Both forms work.</p>
-<p>To get one server's tools over REST, add ?server_id=deepwiki_mcp. The x-mcp-servers header doesn't filter this endpoint. It does filter the MCP endpoint at /mcp, where x-mcp-servers: deepwiki (the alias) returns only DeepWiki's three tools. There the tool names are prefixed with the alias, as in deepwiki-read_wiki_structure.</p>
-<p>This returns the table of contents of LiteLLM's own DeepWiki. server_id takes the server name or the alias, and it's required on this endpoint, even if you use a prefixed tool name.</p>
-<p>I tested the gateway directly, over REST and the /mcp endpoint, because that's where the config and docs problems were. I didn't put a model in the loop with /v1/responses and server_url: "litellm_proxy". Doing that with the Ollama model from step 2 is next.</p>
-<p>Found on 1.110.1 and re-checked on 1.111.0 against the docs as of 28 Nov 2026. Each is a small docs change, and a few have a product fix that would have saved me the most time.</p>
-<p>Already fixed: on 19 Nov, the REST docs said server_id was optional with a prefixed tool name, but the endpoint required it. The REST page now lists server_id as required, so the docs and the endpoint agree.</p>
-<p>Once I got past these, the gateway was solid. Most of the fixes are one line each.</p>
-<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
-<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
-<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
-<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
+                <p>Last November, we introduced AnyLanguageModel on this blog:
+a drop-in replacement for Apple's Foundation Models framework
+that lets you choose the model and provider your app uses.
+We heard from app developers who were curious about local models
+but weren't always sure how to get started.
+They also wanted to avoid the added complexity
+of supporting multiple inference providers.
+AnyLanguageModel grew out of that feedback.</p>
+<p>Local and hosted inference each have their strengths,
+and both have a role in building this new generation of intelligent apps.
+A shared API makes it easier to choose the right model for each task.</p>
+<p>A year and dozens of releases later,
+AnyLanguageModel 1.0 is out,
+along with swift-huggingface 1.0
+and swift-xet 1.0.</p>
+<p>The core idea of AnyLanguageModel remains the same:
+use the Foundation Models API with the model that fits your app.
+To get started, change your import statement:</p>
+<p>The same session code then works with the system model,
+with open-weight models through llama.cpp, MLX, and Core ML,
+and with the hosted providers below.</p>
+<p>Over the past year, we've added several major features:</p>
+<p>On OS 27, AnyLanguageModel also works with
+any model that conforms to Foundation Models' LanguageModel protocol,
+including Core AI models.</p>
+<p>Alongside AnyLanguageModel, we've built out
+swift-huggingface
+and swift-xet
+to bring accelerated model downloads from the Hub to Swift apps.</p>
+<p>Support for hosted models expanded this year, too.
+AnyLanguageModel now supports:</p>
+<p>With Inference Providers,
+you can use open-weight models that are too big to run on the device
+with the same session code:</p>
+<p>Hosted providers get the same features as local models:
+guided generation, tool calling with streaming,
+and token usage on responses.</p>
+<p>Reasoning is now part of the transcript too.
+When you switch providers,
+reasoning blocks are automatically omitted from requests if the new provider can't replay them.</p>
+<p>API keys come from a closure instead of a string,
+so your app can fetch short-lived tokens from your own server.
+The README
+explains when to let people bring their own keys
+and when to route requests through a proxy.</p>
+<p>AnyLanguageModel also runs on Linux,
+so the same code can work on a server.</p>
+<p>While we've made local models easier to use,
+the models themselves have become more capable,
+making the small ones a good place to start.
+Here are some of the most downloaded models on the Hub right now:</p>
+<p>The first two fit on an iPhone,
+and Qwen3.8 27B runs on a Mac with 32 GB of memory or more.
+Selecting the MLX model takes one line:</p>
+<p>And if you have four maxed-out Mac Studios handy,
+GLM-5.3 from Z.ai takes about 1.5 TB in BF16.
+For the rest of us, it's available through Inference Providers.</p>
+<p>If you're upgrading an existing app, see the migration guidance in the
+AnyLanguageModel,
+swift-huggingface,
+and swift-xet release notes
+for help updating your code.</p>
+<p>Community feedback and contributions have shaped several of our major features.
+Thank you to everyone who contributed
+for helping make AnyLanguageModel more useful to app developers.</p>
+<p>Language models have proven to be a powerful tool
+for building intelligence into products.
+They're also one of many kinds of models developers can put to work.
+We're excited to bring the same approach to more capabilities:
+familiar Swift APIs with a choice of models running on the device.
+Coming soon: models that decide, and models that listen.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/parth_dagia/getting-the-litellm-proxy-and-mcp-gateway-running-the-steps-that-work-today-11l2" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://huggingface.co/blog/anylanguagemodel-1-0" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
