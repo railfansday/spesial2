@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Native-speed vLLM transformers modeling backend</title>
+    <title>Optimistic Update vs. Immediate Intent</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9838.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,32 +15,36 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Native-speed vLLM transformers modeling backend</h1>
+        <h1>Optimistic Update vs. Immediate Intent</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-29</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/native-speed-vllm-transformers-backend/thumbnail.png" alt="Native-speed vLLM transformers modeling backend" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/native-speed-vllm-transformers-backend/thumbnail.png" alt="Native-speed vLLM transformers modeling backend" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>TL;DR: The transformers vLLM backend is now as fast (or faster) than custom vLLM implementations for many LLM architectures. Model authors can automatically leverage their transformers implementations to get ultra fast vLLM inference, for free.</p>
-<p>The transformers library has become the reference modeling library for Machine Learning. It supports 450+ architectures through consistent APIs, and is designed with the main goal that model implementations are self contained and easy to understand. Going through transformers code makes it easy for contributors to learn how an architecture works, and then port it to other frameworks such as vLLM, SGLang, MLX, llama.cpp, and many others.</p>
-<p>We have fully embraced this role in the ecosystem and are investing a lot of effort to make it easier. A big step in this direction was the integration last year of transformers as a modeling backend in vLLM. This has been allowing model authors to run transformers models (LLMs and VLMs alike) inside vLLM, without having to port anything. Transformers provides the modeling code, and vLLM provides extremely optimized inference techniques such as continuous batching and custom attention kernels.</p>
-<p>We put the transformers modeling backend for vLLM head to head with vLLM's hand written native implementations across three very different Qwen3 models:</p>
-<p>Running any* Hugging Face model through the transformers modeling backend is a single flag — --model-impl transformers. It composes with the usual parallelism options, so nothing about your serving setup changes:</p>
-<p>*Models that use linear attention are not currently supported, but they will be soon! Custom models where the code lives in a Hub repo are unlikely to work as they will not have been written compliantly.</p>
-<p>Each model is compared under three conditions that are identical in every way except the code path:</p>
-<p>The full, reproducible runner is available as a gist: benchmark.sh</p>
-<p>The transformers modeling backend for vLLM used to focus on attention as the bottleneck for inference. By plugging vLLM’s attention implementation at runtime, we could make a transformers model run efficiently inside the vLLM engine. But there are many dimensions to deployments that only a custom port can target to extract maximum inference performance. Parallelization across GPUs, compilation, fused kernels, and many more, all contribute to leveraging your hardware to achieve ultra-fast inference.</p>
-<p>When model authors wanted the absolute best performance, they were still writing custom vLLM implementations.</p>
-<p>The latest iteration of the transformers modeling backend for vLLM dynamically applies inference specific layer fusions at runtime to match the speed of custom code implementations, for compatible architectures.</p>
-<p>The transformers modeling backend for vLLM now uses torch.fx to perform static analysis on the model’s graph. This process searches for known patterns that can be optimised. After any patterns have been identified, it uses ast (abstract syntax tree) to manipulate the source code and rewrite some of the operations in place.</p>
-<p>As shown above, this results in native vLLM inference speed for compatible models, without having to write a single line of code to optimize the model for inference.</p>
-<p>We are in the process of writing a detailed blog post to dive deep inside these optimized inference methods and explain in detail how we manipulate the model to adapt to them.</p>
-<p>One provenance implication here is that the model definition and the executed inference graph are no longer the same artifact boundary.</p>
-<p>If the runtime rewrites model code and replaces modules with fused kernels, deployment evidence probably needs to preserve both the source model identity and the transformation/runtime path.</p>
+                <p>Both respond as soon as you tap, but an optimistic update shows the expected result and lies to you as long as that result isn’t actually persisted. Immediate intent, however, shows what’s actually happening now and doesn’t lie.</p>
+<p>This applies to apps where the server behind a network is the source of truth</p>
+<p>I’ll carefully assume that most of the apps you use daily are centralized systems on the internet (social networks, shopping sites, YouTube/Netflix/etc.) where the server is the source of truth and this UX design pattern primarily applies to these kinds of apps.</p>
+<p>Local-first or offline apps don’t suffer from failing/unreliable networks because their source of truth sits on the same device: there’s no network, and feedback can be provided instantaneously.</p>
+<p>However, that doesn’t necessarily mean that local-first is the solution, because it introduces its own set of trade-offs that would likely outweigh any benefit.</p>
+<p>It appears there’s no one common interpretation of “optimistic updates”. So to be clear, I define “optimistic updates” as UI updates that show you the final result of an operation that’s assumed to succeed but hasn’t completed yet, without explicitly indicating that the result is still unconfirmed.</p>
+<p>Also, by my interpretation, “pessimistic UI” doesn’t require any sort of feedback between the invocation of the action and displaying the final result. Pessimistic UI can basically be clicking a button, seeing no changes for a while, until finally seeing the result (success/error). Immediate intent rules that out and requires immediate feedback on the intent.</p>
+<p>The UI assumes the operation will succeed and shows the result before it’s saved.</p>
+<p>The UI never assumes; it always tells you what’s actually going on.</p>
+<p>Picture a cloud-based medication tracker. You take your morning pill 💊, tap Track Pill and close the app. That evening, you open it again, and... didn’t I install this app to help me remember?!</p>
+<p>Unlike optimistic updates, immediate intent doesn’t give you a false sense of safety.</p>
+<p>Once an app has lied to you, you stop trusting it. So you double-check everything yourself.</p>
+<p>Okay, okay... these numbers are not empirically measured, yet I bet you will agree that software you can trust saves you time.</p>
+<p>Under about 100 ms, a response feels instant, so you can even skip the pending state when the response arrives that fast. Get there for real, with a faster backend and servers close to your users.</p>
+<p>Optimistic updates hide latency. Fast infrastructure removes it. If you can’t be fast, at least be honest.</p>
+<p>There’s no need to freeze the board to remain honest: just show the intent on the card and keep the position. If it fails, return the card to its last confirmed position and explain what happened.</p>
+<p>It’s a common misconception that a queue makes optimistic updates honest, as in: keep retrying, and the change syncs eventually. But the queue doesn’t sync across devices. However, combining queues and immediate intent is actually even better.</p>
+<p>Share this page with your team and give it a star on GitHub. Let’s build reliable software people can trust.</p>
+<p>Know a good, harmless use case for optimistic updates?Let’s discuss it. I’m curious!</p>
+<p>Made by github.com/romshark using Claude Opus 5.5</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/native-speed-vllm-transformers-backend" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://romshark.github.io/ux-immediate-intent/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

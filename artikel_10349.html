@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Logging AI Prompts and Responses in Java Without Leaking Sensitive Data</title>
+    <title>Reflection AI’s CEO on how America can beat China at open-source AI</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10349.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,109 +15,101 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Logging AI Prompts and Responses in Java Without Leaking Sensitive Data</h1>
+        <h1>Reflection AI’s CEO on how America can beat China at open-source AI</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-29</p>
         
         <div class="article-body">
-            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_java_ai_logging_cover_d6521dce3f.png" alt="Logging AI Prompts and Responses in Java Without Leaking Sensitive Data" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_java_ai_logging_cover_d6521dce3f.png" alt="Logging AI Prompts and Responses in Java Without Leaking Sensitive Data" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Have 30-200 Employees? Make $50k-$500k selling your data for AI Training.</p>
-<p>Have 30-200 Employees? Make $50k-$500k selling your data for AI Training.</p>
-<p>Stay up to date with AI tools, model releases, and developer workflows that matter.</p>
-<p>Picture this. A customer writes to your support chatbot: "Hi, I'm Asha, my card ending 4111 was charged twice, call me on 98400 12345." Your Java service wraps that message in a prompt, sends it to a model, and logs the whole thing so you can debug it later. Congratulations, you now have a customer's name, phone number and card details sitting in a plain text log file that half the engineering team can open.</p>
-<p>This happens more often than people admit. Logging AI calls is genuinely useful, but prompts and responses are some of the most personal text your application ever touches. Here's how to keep the usefulness and drop the risk.</p>
-<p>A regular web request is easy to log: URL, status code, time taken. AI calls are messier.</p>
-<p>The output changes from run to run. If a user says "your bot gave me a wrong answer yesterday", the only proof of what happened is what you sent and what came back at that moment. You can't just replay it and expect the same result.</p>
-<p>Prompts are also built, not typed. The final text is usually a template, a few retrieved document chunks, some chat history and the user's message stitched together. When something looks off, the bug could be in any of those pieces, and only the assembled prompt shows you which one.</p>
-<p>Then there's cost. You pay by the token, so without per-call records you can't say which feature is burning money. And quality drifts over time as models get upgraded and templates get edited. Old logs are your only baseline.</p>
-<p>So yes, you need these logs. The real question is what goes into them.</p>
-<p>Before writing any masking code, agree on what counts as sensitive. In most business apps that means:</p>
-<p>Names, emails, phone numbers and home addresses</p>
-<p>Card numbers, bank details and government ID numbers</p>
-<p>Health, legal or job-related details people mention in free text</p>
-<p>Internal material like contract wording, pricing rules or source code</p>
-<p>The first three groups follow patterns, so they're easy to catch. The last two don't, and that's where most teams get caught out. Keep that in mind, because it shapes the design below.</p>
-<p>The safest sensitive value is the one that never reaches the log. So split what you record into two buckets.</p>
-<p>The first is metadata: a request ID, a hashed user or tenant ID, model name, prompt template name and version, token counts, latency, retry count, error type and estimated cost. None of this is personal, and it answers most day-to-day questions.</p>
-<p>The second is content, meaning the actual prompt and response text. You only need this when you're investigating quality, and even then you rarely need all of it. A sensible default is to log metadata for every call and masked content for a small sample, maybe five percent, plus every failed call.</p>
-<p>Here's a mistake that's easy to make: letting the log appender clean things up afterwards. By then the raw text may already be in a buffer, an async queue or a crash dump. Mask first, then log.</p>
-<p>The cleanest way is one small component that every AI log call has to pass through:</p>
-<p>public interface PiiMasker {
-    String mask(String input);
-}</p>
-<p>Nothing else is allowed to write raw prompts. One chokepoint is much easier to review and test than masking sprinkled across fifty classes.</p>
-<p>For structured data like emails, cards and tokens, regular expressions do the job well:</p>
-<p>public class RegexPiiMasker implements PiiMasker {
+                <p><p class="wp-block-paragraph">Reflection <a href="https://www.fastcompany.com/section/artificial-intelligence" title="AI">AI</a> has quickly become the West’s best hope to rival China on open-source AI. Misha Laskin, its cofounder and CEO, joins Rapid Response shortly after the release of Beam, Reflection&#8217;s first open-weight model, to explain why he sees open models as a way to own intelligence rather than rent it. Plus, Laskin makes the national security case for American models that win on merit, and where Nvidia chips fit into the race with China.</p>
 
-    private static final Map<Pattern, String> RULES = new LinkedHashMap<>();
 
-    static {
-        RULES.put(Pattern.compile("[A-Za-z0-9.%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[EMAIL]");
-        RULES.put(Pattern.compile("\b(?:\d[ -]?){13,19}\b"), "[CARD]");
-        RULES.put(Pattern.compile("\b(?:\+?\d{1,3}[ -]?)?\d{10}\b"), "[PHONE]");
-        RULES.put(Pattern.compile("(?i)bearer\s+[A-Za-z0-9.~+/=-]+"), "Bearer [TOKEN]");
-    }
 
-    @Override
-    public String mask(String input) {
-        if (input == null || input.isBlank()) return input;
-        String result = input;
-        for (var rule : RULES.entrySet()) {
-            result = rule.getKey().matcher(result).replaceAll(rule.getValue());
-        }
-        return result;
-    }
-}</p>
-<p>A few small choices matter here. The patterns are compiled once, not on every call. The order is fixed, because a card number can otherwise get half eaten by the phone rule. And the replacement labels such as [EMAIL] keep the sentence readable, so whoever debugs it later can still follow what the user was asking.</p>
-<p>Regex won't catch a name like "Asha Raman" or an address buried mid-sentence. For those you have a few options, and they work best together.</p>
-<p>You can run a named-entity recognition model that tags people, places and organisations, then mask anything above a confidence threshold. You can do exact replacement of values you already know, such as the customer's name from the current session. Or, best of all, you can mask at the field level while building the prompt. If your code knows that customer.getEmail() is going into the template, swap in a placeholder right there instead of trying to spot it afterwards. Knowing beats guessing every time.</p>
-<p>Plain redaction can remove too much. If the same email shows up five times in a conversation, five identical [EMAIL] tags hide the fact that it was one person.</p>
-<p>The fix is consistent pseudonyms. Turn each real value into a short token using a keyed hash, so the same email always becomes something like EMAIL_7f3a. You can still follow the thread, but nobody can read the original from the log. Use an HMAC with a secret from your secrets manager. A plain unkeyed hash of a phone number can be brute-forced in minutes, because there just aren't that many phone numbers.</p>
-<p>One warning: if you also store a lookup table to reverse the tokens, that table is now sensitive data too. Most teams are better off with one-way tokens.</p>
-<p>Free-text log lines are hard to search and easy to leak through. Write one JSON record per AI call with clearly separate fields:</p>
-<p>log.info("ai_call",
-    kv("requestId", requestId),
-    kv("model", model),
-    kv("promptVersion", "support-reply-v4"),
-    kv("inputTokens", usage.inputTokens()),
-    kv("outputTokens", usage.outputTokens()),
-    kv("latencyMs", elapsed),
-    kv("promptMasked", masker.mask(prompt)),
-    kv("responseMasked", masker.mask(response)));</p>
-<p>Now dashboards for cost and latency never need to touch the text fields at all. You can also keep the two kinds of data for different lengths of time: metadata for a year, masked content for a couple of weeks. Put the request ID into your logging framework's MDC so every line belonging to one call, including retries and tool calls, carries the same ID.</p>
-<p>Streaming trips people up. Tokens arrive in tiny pieces, and a card number can be split across two chunks, which means masking each chunk on its own will miss it. Collect the full response in a buffer, mask it once the stream ends, and log that. If the stream dies halfway, run the partial buffer through the same masker.</p>
-<p>Tool calls are the other trap. When the model calls one of your Java methods, the arguments and return values are often the most sensitive thing in the whole exchange: order details, account balances, addresses. Treat them as part of the prompt and response. Log the tool name, duration and outcome by default, and log arguments only after masking.</p>
-<p>Masking lowers the risk but never removes it, so surround it with some ordinary discipline:</p>
-<p>Give content fields a short retention period. Old prompt archives are liabilities.</p>
-<p>Limit who can read AI logs. Debugging a model doesn't mean someone needs to read customer messages.</p>
-<p>Encrypt log storage and the pipeline that feeds it.</p>
-<p>Log the hashed user ID so you can find and delete one person's records when they ask.</p>
-<p>Allow verbose logging in development with fake data, and enforce strict settings in production through configuration, not through people remembering.</p>
-<p>A masker that quietly stops working is worse than having none, because everyone assumes the logs are clean. Write tests for it:</p>
-<p>@Test
-void masksEmailAndCardNumber() {
-    String raw = "Contact me at asha@example.com, card 4111 1111 1111 1111";
-    String safe = new RegexPiiMasker().mask(raw);
+<p class="wp-block-paragraph"><em>This is an abridged transcript of an interview from</em> <a href="https://mastersofscale.com/episode_category/rapid-response/?utm_source=chatgpt.com"><em>Rapid Response</em></a><em>, hosted by the former editor-in-chief of Fast Company Bob Safian. From the team behind the Masters of Scale podcast, Rapid Response features candid conversations with today’s top business leaders navigating real-time challenges. Subscribe to Rapid Response wherever you get your podcasts to ensure you never miss an episode.</em></p>
 
-    assertFalse(safe.contains("asha@example.com"));
-    assertFalse(safe.contains("4111"));
-    assertTrue(safe.contains("[EMAIL]"));
-    assertTrue(safe.contains("[CARD]"));
-}</p>
-<p>Build a small set of messy, realistic samples: numbers with odd spacing, mixed languages, addresses inside sentences, text pasted from spreadsheets. Run them in your CI pipeline, and add a new case every time a leak turns up. A scheduled job that scans stored logs for patterns that should never appear makes a good safety net too.</p>
-<p>A few I'd watch for. Logging raw text at debug level and assuming production never enables it; debug flags get switched on during incidents, so mask at every level. Masking only the user's message while forgetting retrieved documents, system prompts and tool results. Letting SDK exceptions carry the full request body into the logs. Leaving wire-level HTTP logging on in production, which bypasses your masker completely. And treating masking as finished once it ships, when every new prompt template can bring new kinds of data.</p>
-<p>Every AI call writes a structured metadata record with a request ID</p>
-<p>All prompt and response text goes through a single masker first</p>
-<p>Streams are masked after assembly, and tool arguments are masked too</p>
-<p>Content logging is sampled, short-lived and access-controlled</p>
-<p>Tests cover the masker, with a regression case for every past leak</p>
-<p>Client libraries aren't dumping raw payloads into the logs</p>
-<p>Good logs turn an AI feature from a black box into something you can actually debug, price and improve. The same logs can also expose the people who trusted you with their details. The way through is fairly plain: record metadata for every call, push all content through one well-tested masker, use pseudonyms when you need to follow a conversation, handle streams and tools carefully, and keep retention short. Set that up before launch, not after the first incident, and you get visibility without regret.</p>
-<p>Get the freshest news and resources for developers, designers and digital creators in your inbox each week</p>
+
+
+
+
+
+
+<p class="wp-block-paragraph"><strong>The big AI frontier models from Anthropic, OpenAI, and Google are closed models, which, if I understand it right, means everything is controlled and owned by the model provider. Reflection AI is dedicated to open models. A month ago, you released Beam, which is open-weight. Can you explain what open or closed means?</strong></p>
+
+
+
+<p class="wp-block-paragraph">The difference between closed and open models is that it&#8217;s important to live in a world where you have both. The analogy I use for why you need both is real estate. In real estate, you have a rental market and an ownership market, and no one argues that it needs to be only rental or only ownership. It&#8217;s well understood that there are reasons both to rent property and to own property, and each has its pros and cons. What comes with rental is that it&#8217;s a turnkey, easy solution where you don&#8217;t have to worry about as many things, right? If your sink doesn&#8217;t work or something like that, you call the landlord. With the ownership market, you&#8217;re typically financially a bit more mature, but then you have to deal with all the overhead. Now you have to go fix your own sink or find someone who will fix it, right? You have to deal with all the complexities of it.</p>
+
+
+
+<p class="wp-block-paragraph">The intelligence market is a lot more nascent than the real estate market. Artificial intelligence started off in rental because that is the easiest way to consume intelligence. You just take it off the shelf and run with it. For enterprises, startups, and government agencies, as they get large in their consumption of AI, there are often reasons to start considering open models for certain workloads. Typically, if you&#8217;re consuming, let&#8217;s say, $100 million or more a year in closed models, there are reasons to bring it under your control as much as possible. You want to be able to drive better cost performance. By owning the model, you can customize it against your data. So now we&#8217;re moving into a market that supports both rental and ownership. I suspect we&#8217;ll be in a world where both coexist.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>For you guys, in building Reflection AI, you&#8217;re going into the purchasing market. You&#8217;re like a developer, I guess. I don&#8217;t want to overextend this analogy.</strong></p>
+
+
+
+<p class="wp-block-paragraph">What ended up happening, until very recently, was that Western open-model capabilities receded significantly, both relative to closed models and to Chinese open models. So we stepped into the role of building open models ourselves. We don&#8217;t view this in a China-hawkish way as a negative, in the sense that there are great models coming from China. But if there weren&#8217;t good open models coming from China, there would be no good open models at all, and I think that would be a much worse world to live in than a world where there are good open models coming from one place.</p>
+
+
+
+<p class="wp-block-paragraph">It&#8217;s important for national security, and it&#8217;s important that there&#8217;s a balance in the production of great open models, ideally from as many countries as possible. But the reality is that there are probably three geopolitical pockets that can support the development of such things: America, China, and potentially Europe.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>You guys said that Beam matches the performance of Chinese open models with less compute. So in one step, you sort of leapfrogged ahead of them?</strong></p>
+
+
+
+<p class="wp-block-paragraph">Over the last year, we assembled a frontier team. The team went from around 20 or 25 researchers to around 200. It&#8217;s quite a challenge to get the best people to come in and build this with you at that kind of cadence. After that, we scaled up the model training in a matter of months. Our big run for Beam 1 started in July. Within three months we shipped our first model.</p>
+
+
+
+<p class="wp-block-paragraph">This model, I&#8217;d say, landed a couple of months behind the overall frontier of open intelligence at the time. What that means is that it was as capable as certain Chinese models, but it was not overall as capable as the best Chinese models. It&#8217;s incredibly reasoning-efficient, so it solved the same tasks as other comparable models three to four times faster, with three to four times fewer tokens. I think when we launched it, it was one of the top two American open models.</p>
+
+
+
+<p class="wp-block-paragraph">The place where we&#8217;ve seen a lot of demand and pull for a model like Beam has been in regulated industry and the public sector in the U.S. Those companies will not, or cannot, use Chinese open models for one reason or another. And now we&#8217;re gearing up. We are training our next model. It&#8217;s already much stronger. You&#8217;re in that kind of cadence where you&#8217;re going to be releasing models, and the goal is to set a new frontier of open intelligence. We have our work cut out for us.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Nvidia&#8217;s invested about $800 million in Reflection, with some reports even suggesting an acquisition is possible. The allegations around a Chinese spy—</strong>i<strong>t&#8217;s all a little awkward. How has it impacted your relationship with Nvidia?</strong></p>
+
+
+
+<p class="wp-block-paragraph">The relationship between Nvidia and, I&#8217;d say, the open-source ecosystem broadly continues to be strong. Nvidia kind of went on record to say that they&#8217;re continuing to support the open-source ecosystem. What matters is incentives. It&#8217;s very important to this country, and very important to a company like Nvidia and other chipmakers, that strong open-source models exist. In the chipmaker case, they provide a diverse set of customers for those chipmakers, rather than all their business being concentrated among a small handful of customers.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Jensen was sort of encouraging looser chip sales to China. Aside from any China espionage story, if your business is around U.S. national security, I could see you having some relief, maybe some calm, that you might be able to have access to things that not everyone you&#8217;re competing with will have access to.</strong></p>
+
+
+
+<p class="wp-block-paragraph">If you&#8217;re able to secure certain resources that another country can&#8217;t, you have an edge in building better models there. But nonetheless, I think about how we win by merit. To beat an opponent in a race, you can run faster or you can trip your opponent, and I think running faster is the right mentality to have.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>I was backstage at a conference recently with a group of CEOs, and they were sort of confessing that they don&#8217;t really need AI models to advance very much from here, at least in the near term. They&#8217;re having a hard enough time implementing capabilities that already exist. Are they right in some ways? How good is good enough?</strong></p>
+
+
+
+<p class="wp-block-paragraph">Well, I do think that a lot of models have gotten good enough to solve a lot of tasks. When you&#8217;re an enterprise, you have to integrate these things into existing processes, and while they might be good enough, the integration of those systems into your processes is still a challenge.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>There are some enterprises that were less tech-mature, right, that I think were sort of hoping, or maybe it was hinted to them, that AI is a way you can make yourself more mature. What they&#8217;re finding is, no, they&#8217;ve got a lot of work they have to do. Yes, you&#8217;re moving faster than you ever have. Yes, you&#8217;re better than you ever have. And you&#8217;re falling further behind, right? Because other folks who are more integrated in this way can use the tools and get up to speed that much faster.</strong></p>
+
+
+
+<p class="wp-block-paragraph">That&#8217;s right. It depends who your competition is, but I think this is where young companies that are starting from scratch have a pretty large advantage. It&#8217;s much easier to design a new process from scratch that is fit for agentic workloads than it is to go in and replace something that&#8217;s already running with AI.</p>
+
+
+
+<p class="wp-block-paragraph"></p></p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.sitepoint.com/logging-ai-prompts-and-responses-in-java-without-leaking-sensitive-data/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.fastcompany.com/91648657/reflection-ais-ceo-on-how-america-can-beat-china-at-open-source-ai" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
