@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>The State of Allocators in 2026 - Finally Stabilised</title>
+    <title>As Test Takers Turn to AI, Exam Security Plays Catch-Up</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9697.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,54 +15,48 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>The State of Allocators in 2026 - Finally Stabilised</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-28</p>
+        <h1>As Test Takers Turn to AI, Exam Security Plays Catch-Up</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-29</p>
         
         <div class="article-body">
+            <img src="https://eu-images.contentstack.com/v3/assets/blt6d90778a997de1cd/bltccdd6137653ede6b/6af4d346ef03ab8c2a6901d5/GettyImages-2228505019.jpg?disable=upscale&amp;width=1200&amp;height=630&amp;fit=crop" alt="As Test Takers Turn to AI, Exam Security Plays Catch-Up" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://eu-images.contentstack.com/v3/assets/blt6d90778a997de1cd/bltccdd6137653ede6b/6af4d346ef03ab8c2a6901d5/GettyImages-2228505019.jpg?disable=upscale&width=1200&height=630&fit=crop" alt="As Test Takers Turn to AI, Exam Security Plays Catch-Up" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>It's only been a couple of months since the last article, and I am pleased to see that, after 10 years of limbo, allocators have finally been stabilised! While it feels like the never type did steal a bit of thunder, rust 1.100 was nonetheless a monumental release. Congratulations on the team that shepherded this through.</p>
-<p>So, now we have an MVP of the allocator API, what can we do with it? What does it get us besides closer feature parity with other system languages like C++ & Zig?</p>
-<p>In this article I'll step through a few use cases that might be handy to the layman rust programmer, so hopefully you can see the benefit.</p>
-<p>This was one of the leading cases for custom allocation. Dropping in rust is not free. There has been prior art in actually moving memory to a dedicated thread to Drop highly nested structures. This is actually only half a solution. You're still paying for the deallocation call costs, just it's not in the hot path anymore.</p>
-<p>Instead, what if we knew that we would have a period of time in our code, where we're going to allocate a lot of stuff, do something with it, and then free everything? A good example of this is a web request, or a database query.</p>
-<p>A request comes in, fills in some data structures, and then when the request finishes, the memory isn't needed anymore so it's dropped. This sort of "burst" pattern of allocation, where you allocate a lot up front, and then tear things down all at once at the end, is quite common.</p>
-<p>For this we can use a bump allocator: reserve a big block of memory, and allocate from that, rather than paying the cost of talking to the system allocator for every allocation. Think of it like the BufReader and BufWriter of std io, rather than make repeated syscalls to fetch data, we can buffer that data in a big block, so that we can reduce the overhead considerably.</p>
-<p>You want more memory? Just check if the size fits in our block, return that slice, increment our counter (bump!), and we're done. We can add more blocks as well, if we run out. This makes allocations very cheap, we don't need to keep much state around besides from a counter.</p>
-<p>The downsides of this approach is when we come to deallocate memory. We don't keep track around where individual allocations are made. However, this actually solves our drop takes a long time problem, since we can just deallocate everything all at once.</p>
-<p>Essentially if the impl of the bump allocator is:</p>
-<p>There are a few tradeoffs for doing things like this in a bump allocator, and not every allocation is going to benefit. Hence why it's important to be able to adjust our allocation strategy locally rather than just globally. However, an astute reader might notice that, if we are bumping large swathes of memory, this is going to possibly cause our memory usage to increase considerably. Well, that brings us to our next section: memory accounting.</p>
-<p>The next challenge that can be solved by custom allocators is knowing how much memory particular sections of code is being used. I.e, memory accounting. The key here is that, we can use existing allocators, and sprinkle in some extra bookkeeping to keep a pretty accurate ledger.</p>
-<p>There are a number of use cases that accounting can shape the behaviour of code. Say you have a cache of objects, and you want to set a threshold above which, we start evicting entries. Or say you want to do an external sort, but you don't know how big your data structures are at the start, but you want to use up as much memory as possible. Or maybe you are wanting to place a limit on a code sandbox, because it's sharing resources with other sandboxes.</p>
-<p>What you can do is wrap an allocator, with a custom accounting layer, and use this to drive your decisions. I.e, here is a very trivial example:</p>
-<p>Then we can wrap the global allocator, and see how much our cache is using:</p>
-<p>Now, a single atomic, while is great for an example, does have some perf overhead. So, one of the crates that I have created, while keeping in mind performance, is thresher: an accounting allocator with a callback on threshold. It uses a combined "local" task/thread and "global" counter to avoid atomic contention, feeding back in every 64KiB of allocation.</p>
-<p>thresher gets its name from the cutest shark: the Thresher Shark.</p>
-<p>Now, what you can do with thresher is, use it to trigger callbacks when allocations are hit:</p>
-<p>One production use case, is that we're using thresher on logfire to provide us heap profiles of our rust services when memory hits a configured threshold. I did a deep dive into heap profiles and why they are extremely useful in an older blog: a tale of two lengths. In thresher you can find a jemalloc example where you can instrument this yourself!</p>
-<p>OK so we can control memory when it is dropped, we can use memory accounting to know how much memory we're using, what's left? How about where it goes?</p>
-<p>This is probably the more esoteric of the 3 examples I wanted to give. There are some situations where you actually need to control where the memory lives, and sometimes by doing some allocation tricks you can get better performance out.</p>
-<p>One example would be what smallvec and friends do. Instead of going straight to the heap to allocate things, they have a small amount that lives on the stack, and only if allocations go above a certain size, then do they write to the heap.</p>
-<p>While smallvec is more battle tested, here is some example code about how you could do this with the allocator API:</p>
-<p>Then we can use our toy stack first allocator:</p>
-<p>Et voila! We have smaller allocations on the stack and then push to the heap as needed. This can give some good performance boosts.</p>
-<p>Normally when you align memory allocations, this is based upon the thing that is being allocated for. I.e, is it a u64? align to 8 bytes or a u32? align to 4. If it's not correctly aligned, this can cause undefined behaviour and all sorts. You notice in both the bump and small stack example I had to do some shenanigans to find the next appropriately aligned address. However, there is some scenarios where the alignment of memory is external to what is being allocated.</p>
-<p>In linux, when you read anything from disk via standard syscalls, you are usually reading from the kernel's page cache. I.e, the spare memory the kernel has around to make things transparently fast. Most of the time that is fine, but there are some times when you want to bypass it.</p>
-<p>I.e, there is a long standing bug in kubernetes that can cause pod eviction if you are using the page cache. Or: if you are doing your own caching layer, sometimes it doesn't make sense to double up on memory devoted to caching files.</p>
-<p>So, there is a bailout provided, in the guise of O_DIRECT that allows you to directly access files from the file system. However: one of the requirements of using this flag is that you are reading or writing into memory that is aligned to the device's logical block size. This is usually a multiple of 512, but can be less or more depending on the hardware.</p>
-<p>The implementation of a block aligned allocator is pretty simple, here's one where we just hardset it to 4096:</p>
-<p>With this, we can now write simple code to read directly using O_DIRECT:</p>
-<p>Here, the read_exact call can fail on some devices if we're not using block size aligned allocations.</p>
-<p>Like with the stack first allocation, there are libraries that allow you do this already, such as the aligned-vec crate, with their own data types to work nicely.</p>
-<p>But here's the rub: say you had an application where you wanted to blend and mix in different allocation strategies: some vecs you want to be block aligned, some you want allocated on the stack, but you want to be able to use shared methods for both. Do we want to use smallvec and aligned-vec in order to deal with a data structure that is essentially the same thing, just allocated differently?</p>
-<p>std allocators allows you to be generic over the collections, regardless of allocator used:</p>
-<p>It's going to take a bit of time for the ecosystem to catch up to custom allocators. A lot of popular crates have an MSRV policy that precludes them from using even new standard features, and some existing crates, which I would think are a shoe in for the new allocator API, as of writing do not yet have support.</p>
-<p>The libs team isn't done yet. This is the MVP of allocators, and, like I mentiond in the the last article, this is the beginning of custom allocator support. There is still work to go to support other collection types like maps etc.. so much to be done. I think that what we have is useful enough to start using it now, and also to start adapting and allowing library consumers the ability to provide their own allocators with their API.</p>
-<p>I'm excited to see what people build, and what other use cases are unlocked with it!</p>
+                <p>Cybersecurity In-Depth: Feature articles on security strategy, latest trends, and people to know.</p>
+<p>It's hard to detect whether someone is using artificial intelligence to cheat on IT certification exams, but new tools and processes are emerging to boost trust.</p>
+<p>Certifications play a critical role in keeping up with the latest industry trends and in establishing expertise, but artificial intelligence (AI) is muddying the verification process and making it difficult for organizations to know whether the person they hired can actually do what their certifications say they can.</p>
+<p>Available certification options abound, from entry-level cloud and cybersecurity knowledge to specific Google, Microsoft, and Amazon Web Services technologies. In some industries, such as government, banking, and financial services, certified IT departments are required to stay current with compliance regulations.</p>
+<p>But exam administrators face a growing list of risks to monitor — including Meta Glasses, AI browsers, and deepfakes — which cast doubt on the legitimacy of scores. As a result, the industry is shifting toward more in-person testing and stricter fraud-detection protocols.</p>
+<p>Related:Behind the Alias: How One Researcher Unmasked a Decade of Ransomware Actors</p>
+<p>Cheating has existed for as long as testing has. But AI has significantly changed the testing game for IT certifications, says Marielle Carlos, data forensics scientist at Caveon, which offers test security technologies and services to help organizations design and administer tests.</p>
+<p>Methods such as harvesting pre-knowledge, plagiarism, and collusion proxy testing have evolved as people increasingly use AI as an unauthorized aid, she says. Troublingly, the cheating problem is still in its infancy. Caveon had identified six distinct ways people could cheat on these exams, but with AI blurring the lines between these tidy buckets, it's hard to tell whether an AI agent is gathering test questions in advance or helping during the test itself. To capture emerging anomalies that seem likely related to AI, Carlos created a seventh "unknown" tag in the company's threat-tracking taxonomy, she says.</p>
+<p>"It makes it hard to know if your exam is measuring actual competence or if it's measuring someone's ability to use AI to answer the question," Carlos tells Dark Reading. "It really challenges the usefulness of that exam."</p>
+<p>Carlos spends her day interpreting test results to help programs decide whether anomalies warrant additional attention or professional review. Over the past two years, she has seen how AI has changed the way certification programs monitor metrics to assess cheating. Whereas once it was enough to look at speed and score separately to flag a case for review, administrators are now forced to take numerous variables into account since AI can combine multiple cheating tactics.</p>
+<p>Related:NIST: Solo Shouldn't Mean Less Secure</p>
+<p>During her research, Carlos noted a "huge boom of people" who are testing fast and receiving high scores. There is no concrete data indicating it's entirely due to AI, but enough organizational interest and concern exists that Carlos says she and her team plan to look into it further.</p>
+<p>But uncertainty hasn't stopped other organizations from taking action. Widespread irregularities in exam results and verified cheating attempts during ISC2's online proctoring pilot exams led the nonprofit to shift to in-person testing, says Casey Marks, ISC2's chief operating officer. The consortium also implemented "the most stringent security protocols available to analyze each result and detect irregularities," including biometric and identity verification.</p>
+<p>The testing environment mirrors the most stringent conditions used by licensed professionals, such as doctors, to provide the highest level of security available in the industry, Marks says. Regarding AI use, the fact that ISC2 offers all exams exclusively through test centers ensures that outside resources or technology are not available during exam administration, he adds.</p>
+<p>"The candidate, the employer, and every other professional holding that credential depend on the credibility of the process," Marks tells Dark Reading.</p>
+<p>Related:Incidents Move Too Fast for Pen & Paper</p>
+<p>Regardless of AI introducing new risks, certifications remain one of the most universal ways for employers to validate a candidate's necessary knowledge and skills when making hiring or promotion decisions, Marks adds.</p>
+<p>Carlos agrees but urges conversations around protecting score validity across the entire process. A layered approach is crucial because even though tools can indicate possible AI use, "it's hard to pinpoint exactly," she says. "That includes secure exam design, control during administration, analysis of results, and a clear process for responding to your security concerns."</p>
+<p>Carlos cites an experiment by Sarah Toton, director of data forensics at Caveon, that compared AI and human test-taking and found "distinct differences" in response timing. The research focused on test results and response patterns.</p>
+<p>"When someone uses AI, they're often six to 48 times faster compared to an individual test taker," she explains. "That said, AI can get some things wrong sometimes, particularly the questions that involve some realm of human judgment."</p>
+<p>It's ironic, but the same technology that enables people to cheat on exams is also becoming one of the most in-demand certifications employers rely on to validate real skills. Many certifications, like ISC2's Certified Information Systems Security Professional (CISSP), continue to evolve to address the impact of AI on security best practices, Marks says. That's in addition to new AI-specific security certifications entering the market. The Computing Technology Industry Association launched SecAI+ earlier this year to help organizations secure, govern, and responsibly integrate AI into their cybersecurity operations.</p>
+<p>"As certifications evolve, especially with AI now playing a key role in so many facets of our work, the value of certifications for employers is increasing," Marks says.</p>
+<p>The pressure remains on certification administrators to keep up.</p>
+<p>Arielle spent the last decade working as a reporter, transitioning from human interest stories to covering all things cybersecurity related in 2020. Now, as a features writer for Dark Reading, she delves into the security problems enterprises face daily, providing context and actionable steps. She looks for stories that go past the initial news to understand where the industry is going. Her coverage areas include identity and access management, cyber risk and operations, industrial control systems, operational technology, and ransomware trends.</p>
+<p>She previously lived in Florida where she wrote for the Tampa Bay Times before returning to Boston where her cybersecurity career took off at TechTarget SearchSecurity. When she's not writing about cybersecurity, she pursues personal projects that include a mystery novel and poetry collection.</p>
+<p>It's a Bot World. We're Just Living in It</p>
+<p>Behind the Alias: How One Researcher Unmasked a Decade of Ransomware Actors</p>
+<p>What We Missed: Nvidia CEO Scandal Rocks AI Industry</p>
+<p>Navigating Vulnerability Hysteria in the AI Era</p>
+<p>Black Hat Asia | Marina Bay Sands, Singapore</p>
+<p>Want more Dark Reading stories in your Google search results?</p>
+<p>Copyright © 2026 TechTarget, Inc. d/b/a Informa TechTarget. This website is owned and operated by Informa TechTarget, part of a global network that informs, influences and connects the world’s technology buyers and sellers. All copyright resides with them. Informa PLC’s registered office is 5 Howick Place, London SW1P 1WG. Registered in England and Wales. TechTarget, Inc.’s registered office is 275 Grove St. Newton, MA 02466.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://cetra3.github.io/blog/state-of-allocators-2026-finally-stabilised/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.darkreading.com/cybersecurity-operations/test-takers-ai-exam-security-catch-up" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

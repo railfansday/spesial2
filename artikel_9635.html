@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Decision Models in Hugging Face</title>
+    <title>CachyOS November 2026 release</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9635.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,125 +15,290 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Decision Models in Hugging Face</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-28</p>
+        <h1>CachyOS November 2026 release</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-29</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/decision/thumbnail.png" alt="Decision Models in Hugging Face" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/decision/thumbnail.png" alt="Decision Models in Hugging Face" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Large Language Models (LLMs) are exceptionally good at generating text. We use them to answer questions, write code, reason about problems, and so much more. But not every problem requires generating text.</p>
-<p>Consider a customer support system receiving the following message:</p>
-<p>"I was charged twice for my subscription. I need a refund today."</p>
-<p>The system needs to determine which team should handle the request, how urgent it is, and whether the customer is requesting a refund.</p>
-<p>We could ask an LLM to return a JSON object containing these answers.</p>
-<p>But what if the model could directly evaluate the available options and return a probability distribution over them, without generating any text?</p>
-<p>This is the key idea behind decision models.</p>
-<p>A decision model takes some input context (state), evaluates a question with a set of predefined possible answers (primitives), and returns a structured decision along with probabilities. Instead of asking a model to generate an answer token by token, we ask it to assign probabilities to the answers that our application already understands.</p>
-<p>TypeSafe AI introduced Jev, describing it as a System One model. The name draws inspiration from the distinction between fast, intuitive thinking (System 1) and slower, deliberative thinking (System 2).</p>
-<p>The community has converged to the term decision model, because it describes the model's computational role rather than invoking a particular theory of cognition. In the rest of the post we will refer to the models as "decision models" instead of "system one models". (A poll on twitter deciding what we should be calling such models)</p>
-<p>For a decision model, the fundamental interface is:</p>
-<p>We could simply prompt an LLM to return a JSON object containing our decisions. In fact, this is how many applications already use language models for classification, routing, and other structured tasks.</p>
-<p>However, there are a few problems with this approach.</p>
-<p>Before understanding the interface of a decision model, it is useful to revisit two closely related approaches namely traditional classification and zero-shot classification.</p>
-<p>Suppose we train a classifier that routes customer-support requests to three departments:</p>
-<p>A conventional classification model learns a mapping from an input to a predefined set of labels. During training, the model learns to predict these labels from examples. A classification head typically produces one logit per class, and softmax turns those logits into a probability distribution.</p>
-<p>The limitation here is that the output classes are baked into the model's classification head.</p>
-<p>If we introduce a fourth department, such as Legal, the existing classifier does not automatically acquire a corresponding output class. We may need to modify the head, collect training data, and retrain or adapt the model.</p>
-<p>Zero-shot classification addresses an important part of this limitation. Instead of requiring the classifier to be trained specifically on every output category, we supply the candidate labels at inference time.</p>
-<p>Unlike a conventional fixed-label classifier, the categories can change from one request to another. Let’s add another department, such as “Legal”, and see the model outputs.</p>
-<p>One common implementation uses a model trained for natural language inference (NLI). Each candidate label is converted into a hypothesis, and the model measures how strongly the input entails that hypothesis.</p>
-<p>This already sounds quite similar to a decision model. And in many ways, it is.</p>
-<p>Decision models extend this idea beyond simply assigning an input to a category. A decision model can accept several named questions about the same state, with different answer types. The types can be choosing between alternatives (choice), scoring an ordered scale (score), or estimating the probability that a statement is true (noul).</p>
-<p>More importantly, its interface is designed around the probability distribution over possible decisions.</p>
-<p>The advantage of decision models is not that they invented runtime-defined labels or probabilistic classification. It is that they organize these capabilities into a consistent interface, potentially backed by architectures and training procedures optimized specifically for decisions.</p>
-<p>A decision model request has the following two components:</p>
-<p>The state is the information the model should evaluate. It may be a string, a structured JSON object, or, other modalities for supported omni-modal models.</p>
-<p>Questions describe what we want to know about the state. In the decision models interface, three fundamental primitives represent different forms of decisions:</p>
-<p>Choice is the most intuitive primitive and the closest to traditional classification.</p>
-<p>Which department should handle this customer request?</p>
-<p>The available options are Billing, Technical support, and Sales.</p>
-<p>The model assigns a logit to each option. For logits z1,…,zKz_1,\ldots,z_Kz1​,…,zK​, (with KKK classes) we can obtain the probabilities using softmax:</p>
-<p>pi=exp⁡(zi)∑j=1Kexp⁡(zj)
-p_i=\frac{\exp(z_i)}{\sum_{j=1}^{K}\exp(z_j)}
-pi​=∑j=1K​exp(zj​)exp(zi​)​</p>
-<p>∑i=1Kpi=1.
-\sum_{i=1}^{K}p_i=1.
-i=1∑K​pi​=1.</p>
-<p>The model chooses the option with the largest probability:</p>
-<p>y^=arg⁡max⁡ipi
-\hat y=\arg\max_i p_i
-y^​=argimax​pi​</p>
-<p>In this case, the choice is Billing, with the probability of 0.998, but the remaining probabilities are useful too. They tell us how the model distributes its belief among the alternatives.</p>
-<p>Choice works when there are several distinct alternatives. But what if we want to measure something on an ordered scale?</p>
-<p>The model again produces a probability distribution:</p>
-<p>Rather than returning only the most likely level, the Score primitive computes the expected value of the level index.</p>
-<p>For a random variable XXX representing the level, the expectation is:</p>
-<p>E[X]=∑i=0K−1ipi
-\mathbb{E}[X]=\sum_{i=0}^{K-1}ip_i
-E[X]=i=0∑K−1​ipi​</p>
-<p>E[X]=0(0.01)+1(0.26)+2(0.72)=1.7
-\mathbb{E}[X] = 0(0.01)+1(0.26)+2(0.72)=1.7
-E[X]=0(0.01)+1(0.26)+2(0.72)=1.7</p>
-<p>This does not mean that the model selected a fictional level halfway between medium and high. It means that the expectation of its probability distribution is 1.7.</p>
-<p>The third primitive is Noul, which represents a binary question.</p>
-<p>Rather than defining a list of choices, we ask the model to return the probability that the answer is true. We can understand this using the Bernoulli distribution (noul comes from Bernoulli).</p>
-<p>Y∼Bernoulli⁡(p)
-Y\sim\operatorname{Bernoulli}(p)
-Y∼Bernoulli(p)</p>
-<p>P(Y=1)=p,P(Y=0)=1−p.
-P(Y=1)=p,\qquad P(Y=0)=1-p.
-P(Y=1)=p,P(Y=0)=1−p.</p>
-<p>it assigns a probability of 0.92 to Yes and 0.08 to No.</p>
-<p>The model is not randomly sampling a binary answer here. It returns the probability parameter itself, leaving the application to decide how to act on it.</p>
-<p>So far, we have obtained probability distributions from the model. But the decision model interface also returns a field called confidence for Choice and Score.</p>
-<p>The full distribution might contain several possible answers, and it is useful to summarize how concentrated the model's belief is. With confidence we achieve just that.</p>
-<p>For a Choice with KKK options, the confidence is:</p>
-<p>pmax⁡−1K1−1K
-\frac{p_{\max}-\frac{1}{K}}{1-\frac{1}{K}}
-1−K1​pmax​−K1​​</p>
-<p>where pmax⁡p_{\max}pmax​ is the largest predicted probability.</p>
-<p>In our previous three-choice example, Billing had probability 0.998:</p>
-<p>C=3(0.998)−12=0.997
-C=\frac{3(0.998)-1}{2}=0.997
-C=23(0.998)−1​=0.997</p>
-<p>Notice that the winning probability is 0.998, but the reported confidence is 0.997. The confidence normalizes the largest probability relative to the number of available options. In contrast, the ordered Score example only had a confidence of 0.558.</p>
-<p>Decision models are a young and fast-moving space. Each one makes decisions differently under the hood (heads that score the whole schema jointly, separate readouts on top of LLM backbones, edge-sized and multimodal variants, etc). This variety is healthy, but it comes at a cost. If every model exposes its own interface, every tool around it needs model-specific adaptations.</p>
-<p>Our goal at Hugging Face is to agree on a common interface without forcing a common implementation. A decision model should be free to work however it likes internally, as long as it accepts the same state and questions and returns the same typed decisions. Once that contract exists, the rest of the ecosystem can build on it once:</p>
-<p>The rest of this section walks through each of these pieces.</p>
-<p>Transformers now supports the DecisionPipeline, AutoModelForDecision, and the DecisionConfig classes. These follow the same overall structure of the pipeline and model classes in transformers but are tailor made for decision models.</p>
-<p>One can also inspect the configuration and the model like so:</p>
-<p>Transformers also supports the /v1/systemone endpoint.</p>
-<p>We can start a local server using the serving dependencies:</p>
-<p>Using a compatible version of Transformers, we can then send a decision request:</p>
-<p>The response contains three named answers with the corresponding typed results and probabilities.</p>
-<p>An interesting detail is that the above APIs works with compatible autoregressive language models too. Transformers constructs the decision prompts, evaluates the answer label logits in a batched forward pass, and applies softmax without generating response text. This means we can experiment with the decision interface without necessarily training a new model.</p>
-<p>llama.cpp also supports decision models using the same /v1/systemone API.</p>
-<p>For example, we can launch a GGUF decision model from the Hub:</p>
-<p>We can then send a request containing the same state and questions, using http://localhost:9931/v1/systemone. With the model selected by the server, we can omit the model field from the request.</p>
-<p>The useful property is interface compatibility.</p>
-<p>Hugging Face introduced a dedicated decision-model tag for discovering compatible models. This is useful because decision models do not have to share a single backbone or architecture.</p>
-<p>For example, the ecosystem includes models based on encoder architectures such as ModernBERT, as well as models derived from larger generative language-model backbones.</p>
-<p>Once we understand inference, the next question is whether we can adapt a decision model. Since decision models are integrated in transformers, we can fine-tune them with the Trainer API.</p>
-<p>Below is a toy example that fine-tunes JEV-9B to route support requests. It is intentionally small, but it shows the parts that matter:</p>
-<p>First-class support for training decision models is also coming to TRL (huggingface/trl#8040), so we won't have to write this plumbing by hand. At the time of writing, the PR is still open.</p>
-<p>If we want to go further and turn a generative LLM into a decision model, Unsloth provides a recipe that fine-tunes models such as Qwen with LoRA and a decision-scoring head.</p>
-<p>Decision models are interesting not because classification is new, but because they make decisions and probabilities first-class outputs for software.</p>
-<p>Traditional classifiers already produce probabilities, and zero-shot classifiers already allow runtime-defined categories. Decision models bring these ideas into a typed interface with multiple question primitives, non-generative scoring, and the possibility of specialized training for reliable, calibrated decisions.</p>
-<p>Great write-up. The step the post leaves to the application, turning noul: 0.83 into an action, is where things get hard in production. It's usually a threshold (if p > 0.9), and it quietly goes stale: raw probabilities are rarely calibrated, the right cut-off depends on what a mistake costs, and the outcome that says whether the decision was right (a chargeback, a reassigned ticket) arrives days or months later.</p>
-<p>I'm building an open-source, self-hosted tool for that loop: trimset. It sits in front of any /v1/systemone server (so transformers serve or llama.cpp) with a one-line URL change. It logs every decision and joins the real outcome when it arrives. It calibrates per question and model, then compiles thresholds and an escalation band with a stated guarantee ("false passes ≤ 2% with 95% confidence"), which your app applies locally. It's pre-alpha; drift and silent-upgrade alerts come next.</p>
-<p>Live demo on recorded data, threshold simulator included: https://demo.trimset.dev/#/questions/refund_fraud/simulator</p>
-<p>For anyone running decision models in production: how do you pick your cut-offs today?</p>
-<p>"Not because x, but because y" is very AI-sloppy language.</p>
-<p>The advantage of decision models is not that they invented runtime-defined labels or probabilistic classification. It is that they organize these capabilities into a consistent interface.</p>
-<p>Nobody thinks that, literally. What I mean by that is, nothing capable of thinking would have written this sentence down because no thinking entity would suspect that decision models originated probabilistic classification. Only a non-thinking source of language, such as an LLM, might generate this sentence.</p>
-<p>Decision models are interesting not because classification is new, but because they make decisions and probabilities first-class outputs for software.</p>
-<p>Again, nobody thinks that, meaning only an LLM might generate this sentence.</p>
-<p>The state + questions interface carries over to hosted decision models too. meraGPT Decider 1.1 takes the same shape through an API (model decider-1.1) rather than as open weights: up to 255 options per choice question, images in the state, and if you offer an "I don't know" option it takes it when the state doesn't support an answer. Against TypeSafe Jev 1.14 on the same items it's ahead on typed decisions, calibration and large label sets. Input is $0.04 per million tokens and output is free.</p>
-<p>Release notes: https://meragpt.com/blog/introducing-decider-1-1?utm_source=huggingface&utm_medium=social&utm_campaign=hf_decision_blog</p>
+                <p>CachyOS, a performance-focused
+distribution based on Arch Linux, has
+announced its November 2026
+release. Notable changes in this release include a new recovery environment
+("cachyos-recovery") for rolling back broken systems, Easy Anti-Cheat (EAC) v2
+support for games that require EAC to run, version 2.0.0 of the CachyOS Package
+Installer, and more.</p>
+<p>1. DRM and anticheat are, to a large part, one and the same, including that they're trying to best-effort solve a theoretically impossible problem by locking down clients.</p>
+<p>Not purchasing DRM-requiring games is really the best way to do this. Until then, refuse to help deploy such mechanisms (can't really not help with implementation unless you also think that no one should be able to do lockdown-like things to their own hardware or avoiding contributing to any such thing). Game studios certainly have the right to release games that require it. It's just better if no one buys them then.</p>
+<p>Thankfully, there are parts of the world that do not have to live "under 17 USC 1201-1202".</p>
+<p>If they finagle your userspace in a way you dislike, you just have to live with it.</p>
+<p>Every country that has signed the 1996 WIPO Copyright Treaty is required to implement anti-cirumvention laws.
+
+The wikipedia page includes a graphic that shows that most of us do, in fact, live under such a regime.
+
+https://en.wikipedia.org/wiki/WIPO_Copyright_Treaty</p>
+<p>The wikipedia page includes a graphic that shows that most of us do, in fact, live under such a regime.
+
+https://en.wikipedia.org/wiki/WIPO_Copyright_Treaty</p>
+<p>https://en.wikipedia.org/wiki/WIPO_Copyright_Treaty</p>
+<p>After that came Secure Boot, which when enabled (and the security hysteria is that you must always have it enabled, even though its driving use case of "not allowing any untrusted code to run before the antivirus starts" is not very relevant for Linux) makes it harder to use a self-compiled kernel.
+
+It seems that, outside of source-focused distributions, we've grown complacent and got too comfortable letting someone else compile the software we use. Quick question: can you, with a single command, download and rebuild any package of your favorite distribution (in a way which allows easily applying local changes to it), or does it require deep developer knowlege and a bunch of esoteric commands with a long list of magic options?</p>
+<p>It seems that, outside of source-focused distributions, we've grown complacent and got too comfortable letting someone else compile the software we use. Quick question: can you, with a single command, download and rebuild any package of your favorite distribution (in a way which allows easily applying local changes to it), or does it require deep developer knowlege and a bunch of esoteric commands with a long list of magic options?</p>
+<p>"Doctor it hurts when I do this."
+"Well stop doing that."</p>
+<p>And with apt-build it is possible with 1 command, I think.</p>
+<p>There is a very big difference between downloading binaries to save time and resources and binaries being the only option available.
+
+I just created my own Linux distro and it aims to achieve two things:
+
+1) A simple core system which can be completely understood, audited, altered, and built entirely from source by a single individual (the entire distro can be bootstrapped from a single script).
+
+2) A package management system with online repos so that you are not required to port or compile large packages yourself.
+
+I may not always want to build Firefox, COSMIC, or the kernel myself, especially not on my older hardware. But I do want it to be possible. I do want to be able to see the code and to alter the code if I want or need to. I do want to be able to build and host it locally as well.</p>
+<p>I just created my own Linux distro and it aims to achieve two things:
+
+1) A simple core system which can be completely understood, audited, altered, and built entirely from source by a single individual (the entire distro can be bootstrapped from a single script).
+
+2) A package management system with online repos so that you are not required to port or compile large packages yourself.
+
+I may not always want to build Firefox, COSMIC, or the kernel myself, especially not on my older hardware. But I do want it to be possible. I do want to be able to see the code and to alter the code if I want or need to. I do want to be able to build and host it locally as well.</p>
+<p>1) A simple core system which can be completely understood, audited, altered, and built entirely from source by a single individual (the entire distro can be bootstrapped from a single script).
+
+2) A package management system with online repos so that you are not required to port or compile large packages yourself.
+
+I may not always want to build Firefox, COSMIC, or the kernel myself, especially not on my older hardware. But I do want it to be possible. I do want to be able to see the code and to alter the code if I want or need to. I do want to be able to build and host it locally as well.</p>
+<p>2) A package management system with online repos so that you are not required to port or compile large packages yourself.
+
+I may not always want to build Firefox, COSMIC, or the kernel myself, especially not on my older hardware. But I do want it to be possible. I do want to be able to see the code and to alter the code if I want or need to. I do want to be able to build and host it locally as well.</p>
+<p>I may not always want to build Firefox, COSMIC, or the kernel myself, especially not on my older hardware. But I do want it to be possible. I do want to be able to see the code and to alter the code if I want or need to. I do want to be able to build and host it locally as well.</p>
+<p>I think that is because for quite some games, a well-designed anti-cheat actually adds value. For public competitive games, cheating is a real problem, and can easily make the difference between a fun game, and a frustrating experience. 
+
+This is different than with videos etc. – I don’t have any benefit from them being DRM’d vs free. The best case is, I don’t notice much difference to the unlocked video, and from there it only gets worse – so the unlocked version is always better. With games, it is more ambivalent – without a working anti-cheat, certain games definitely get worse, so it is easier to convey a need for strong anti-cheat measurements to the end users.
+
+> they're trying to best-effort solve a theoretically impossible problem
+
+I think you are technically correct here (the best kind of correct), but that also misses the point a bit; especially for games. No mitigation or security measurement is perfect; it is always about making things more expensive for the attacker – expensive not only as in money, but also time and knowledge for example. And the harder it is to circumvent an anti-cheat trivially/unnoticed, the less people will cheat, and the more people will have a better game experience.</p>
+<p>This is different than with videos etc. – I don’t have any benefit from them being DRM’d vs free. The best case is, I don’t notice much difference to the unlocked video, and from there it only gets worse – so the unlocked version is always better. With games, it is more ambivalent – without a working anti-cheat, certain games definitely get worse, so it is easier to convey a need for strong anti-cheat measurements to the end users.
+
+> they're trying to best-effort solve a theoretically impossible problem
+
+I think you are technically correct here (the best kind of correct), but that also misses the point a bit; especially for games. No mitigation or security measurement is perfect; it is always about making things more expensive for the attacker – expensive not only as in money, but also time and knowledge for example. And the harder it is to circumvent an anti-cheat trivially/unnoticed, the less people will cheat, and the more people will have a better game experience.</p>
+<p>> they're trying to best-effort solve a theoretically impossible problem
+
+I think you are technically correct here (the best kind of correct), but that also misses the point a bit; especially for games. No mitigation or security measurement is perfect; it is always about making things more expensive for the attacker – expensive not only as in money, but also time and knowledge for example. And the harder it is to circumvent an anti-cheat trivially/unnoticed, the less people will cheat, and the more people will have a better game experience.</p>
+<p>I think you are technically correct here (the best kind of correct), but that also misses the point a bit; especially for games. No mitigation or security measurement is perfect; it is always about making things more expensive for the attacker – expensive not only as in money, but also time and knowledge for example. And the harder it is to circumvent an anti-cheat trivially/unnoticed, the less people will cheat, and the more people will have a better game experience.</p>
+<p>Posted Nov 24, 2026 23:59 UTC (Tue)
+                               by mikebenden (guest, #74702)
+                              [Link] (19 responses)</p>
+<p>In the DRM case, your computer is siding with the music/movie/media industry and against you, because it's in their interest to not allow you to make copies.
+
+In the gaming case, your computer is siding with the "community" (as represented by the game vendor), because you might want to have it help you cheat, and they'd rather it didn't.
+
+In the gaming case, it also exposes a shortcoming of the game architecture, where either by necessity or lack of care, computations of interest to the overall community are pushed out to individual clients, instead of taking place on a centralized server under the control of said "community" and its representatives.
+
+Anyway, TL;DR, commercial interests find general purpose computing to be a bit of a nuisance, and "open source" "developers", nowadays mostly employed by big corporations, are happily playing along in the name of "security"...
+
+The future used to be a lot brighter in the 80s... :(</p>
+<p>In the gaming case, your computer is siding with the "community" (as represented by the game vendor), because you might want to have it help you cheat, and they'd rather it didn't.
+
+In the gaming case, it also exposes a shortcoming of the game architecture, where either by necessity or lack of care, computations of interest to the overall community are pushed out to individual clients, instead of taking place on a centralized server under the control of said "community" and its representatives.
+
+Anyway, TL;DR, commercial interests find general purpose computing to be a bit of a nuisance, and "open source" "developers", nowadays mostly employed by big corporations, are happily playing along in the name of "security"...
+
+The future used to be a lot brighter in the 80s... :(</p>
+<p>In the gaming case, it also exposes a shortcoming of the game architecture, where either by necessity or lack of care, computations of interest to the overall community are pushed out to individual clients, instead of taking place on a centralized server under the control of said "community" and its representatives.
+
+Anyway, TL;DR, commercial interests find general purpose computing to be a bit of a nuisance, and "open source" "developers", nowadays mostly employed by big corporations, are happily playing along in the name of "security"...
+
+The future used to be a lot brighter in the 80s... :(</p>
+<p>Anyway, TL;DR, commercial interests find general purpose computing to be a bit of a nuisance, and "open source" "developers", nowadays mostly employed by big corporations, are happily playing along in the name of "security"...
+
+The future used to be a lot brighter in the 80s... :(</p>
+<p>The future used to be a lot brighter in the 80s... :(</p>
+<p>Uh, "aiming" and other competitive aspects are by their very nature up to the individual client.
+
+You are not entitled to play a multiplayer game (especially one hosted on someone else's computer) under your own rules; all participants have to agree on the rules, and to adhere to them, as a condition of participation.  This is no different from any other formalized human competition.
+
+> In the gaming case, your computer is siding with the "community" (as represented by the game vendor), because you might want to have it help you cheat, and they'd rather it didn't.
+
+You explicitly opted-in to this game.   Don't like its rules?  Find (or make) a different game to play.  just don't expect anyone else to want to play with you.
+
+As the saying goes,  The right to swing your fist ends where the other person's nose begins.
+
+(Incidentally, I write this as someone who feels _very_ strongly about "my computer, my rules")</p>
+<p>You are not entitled to play a multiplayer game (especially one hosted on someone else's computer) under your own rules; all participants have to agree on the rules, and to adhere to them, as a condition of participation.  This is no different from any other formalized human competition.
+
+> In the gaming case, your computer is siding with the "community" (as represented by the game vendor), because you might want to have it help you cheat, and they'd rather it didn't.
+
+You explicitly opted-in to this game.   Don't like its rules?  Find (or make) a different game to play.  just don't expect anyone else to want to play with you.
+
+As the saying goes,  The right to swing your fist ends where the other person's nose begins.
+
+(Incidentally, I write this as someone who feels _very_ strongly about "my computer, my rules")</p>
+<p>> In the gaming case, your computer is siding with the "community" (as represented by the game vendor), because you might want to have it help you cheat, and they'd rather it didn't.
+
+You explicitly opted-in to this game.   Don't like its rules?  Find (or make) a different game to play.  just don't expect anyone else to want to play with you.
+
+As the saying goes,  The right to swing your fist ends where the other person's nose begins.
+
+(Incidentally, I write this as someone who feels _very_ strongly about "my computer, my rules")</p>
+<p>You explicitly opted-in to this game.   Don't like its rules?  Find (or make) a different game to play.  just don't expect anyone else to want to play with you.
+
+As the saying goes,  The right to swing your fist ends where the other person's nose begins.
+
+(Incidentally, I write this as someone who feels _very_ strongly about "my computer, my rules")</p>
+<p>As the saying goes,  The right to swing your fist ends where the other person's nose begins.
+
+(Incidentally, I write this as someone who feels _very_ strongly about "my computer, my rules")</p>
+<p>(Incidentally, I write this as someone who feels _very_ strongly about "my computer, my rules")</p>
+<p>Posted Nov 25, 2026 16:07 UTC (Wed)
+                               by mikebenden (guest, #74702)
+                              [Link] (17 responses)</p>
+<p>It either is your computer, or it ain't. It's that simple. No such thing as "a little pregnant" :)</p>
+<p>Posted Nov 25, 2026 16:28 UTC (Wed)
+                               by mikebenden (guest, #74702)
+                              [Link] (1 responses)</p>
+<p>They might, or they might not -- I wouldn't know, and don't care.
+
+I also have zero interest in online games, and whether anyone cheats, and whether anyone gets butt-hurt about that.
+
+But if you and/or your employer (and I mean that in the general sense, not "you bluca") start pushing for (and supporting) ways to make it hard for me to own a computer that will always and unconditionally obey me (and only me), you no longer get to call yourself one of the "good guys"...</p>
+<p>I also have zero interest in online games, and whether anyone cheats, and whether anyone gets butt-hurt about that.
+
+But if you and/or your employer (and I mean that in the general sense, not "you bluca") start pushing for (and supporting) ways to make it hard for me to own a computer that will always and unconditionally obey me (and only me), you no longer get to call yourself one of the "good guys"...</p>
+<p>But if you and/or your employer (and I mean that in the general sense, not "you bluca") start pushing for (and supporting) ways to make it hard for me to own a computer that will always and unconditionally obey me (and only me), you no longer get to call yourself one of the "good guys"...</p>
+<p>Of course.  
+
+But this game is talking to someone else's computer, and... well, their computer, their rules.  Compromise is the price you pay for voluntarily interacting with other people.</p>
+<p>But this game is talking to someone else's computer, and... well, their computer, their rules.  Compromise is the price you pay for voluntarily interacting with other people.</p>
+<p>Posted Nov 25, 2026 17:15 UTC (Wed)
+                               by mikebenden (guest, #74702)
+                              [Link] (12 responses)</p>
+<p>No. This sounds like you're advocating for relaxing the "your computer, your rules" principle (or whatever metaphor you're using for "general purpose computing") in certain circumstances, to "play along nicely with others", or whatever.
+
+Who gets to decide how much and how often and the exact circumstances of that relaxation? Once it's out of your hands a little, it's out of your hands completely.
+
+I *still* don't care about online games (like at all), but the problem seems to be a misalignment of "where" vs. "on whose behalf" computation is performed. If the business model or design or whatever is inherently flawed, then the whole thing deserves to fail, and propping it up at everyone else's expense is a dick move (yeah, it's endemic, but that doesn't make it a good thing). 
+
+And in before bluca tries to put more words in my mouth: "Cheating in online games (or anywhere else, really) makes one an arsehole" -- is a statement I completely agree with.
+
+But aiding and abeting in the war on general-purpose computing (using the above as justification, along with others like "think of the children", and all the other tired cliches) -- makes one a *much* bigger arsehole, like by many orders of magnitude. At least in my book...</p>
+<p>Who gets to decide how much and how often and the exact circumstances of that relaxation? Once it's out of your hands a little, it's out of your hands completely.
+
+I *still* don't care about online games (like at all), but the problem seems to be a misalignment of "where" vs. "on whose behalf" computation is performed. If the business model or design or whatever is inherently flawed, then the whole thing deserves to fail, and propping it up at everyone else's expense is a dick move (yeah, it's endemic, but that doesn't make it a good thing). 
+
+And in before bluca tries to put more words in my mouth: "Cheating in online games (or anywhere else, really) makes one an arsehole" -- is a statement I completely agree with.
+
+But aiding and abeting in the war on general-purpose computing (using the above as justification, along with others like "think of the children", and all the other tired cliches) -- makes one a *much* bigger arsehole, like by many orders of magnitude. At least in my book...</p>
+<p>I *still* don't care about online games (like at all), but the problem seems to be a misalignment of "where" vs. "on whose behalf" computation is performed. If the business model or design or whatever is inherently flawed, then the whole thing deserves to fail, and propping it up at everyone else's expense is a dick move (yeah, it's endemic, but that doesn't make it a good thing). 
+
+And in before bluca tries to put more words in my mouth: "Cheating in online games (or anywhere else, really) makes one an arsehole" -- is a statement I completely agree with.
+
+But aiding and abeting in the war on general-purpose computing (using the above as justification, along with others like "think of the children", and all the other tired cliches) -- makes one a *much* bigger arsehole, like by many orders of magnitude. At least in my book...</p>
+<p>And in before bluca tries to put more words in my mouth: "Cheating in online games (or anywhere else, really) makes one an arsehole" -- is a statement I completely agree with.
+
+But aiding and abeting in the war on general-purpose computing (using the above as justification, along with others like "think of the children", and all the other tired cliches) -- makes one a *much* bigger arsehole, like by many orders of magnitude. At least in my book...</p>
+<p>But aiding and abeting in the war on general-purpose computing (using the above as justification, along with others like "think of the children", and all the other tired cliches) -- makes one a *much* bigger arsehole, like by many orders of magnitude. At least in my book...</p>
+<p>If you want to talk to someone else's computer, you have to abide by their rules.
+Similarly, if someone else wanted to talk to your computer, they would have to abide by your rules.
+
+If your principles and their rules are in conflict, then it's up to you to decide what's more important.
+
+> Once it's out of your hands a little, it's out of your hands completely.
+
+It went out of your hands the moment you attempted to utilize someone else's computers/services/whatever.  
+
+> But aiding and abeting in the war on general-purpose computing
+
+You are attacking a strawman.</p>
+<p>If your principles and their rules are in conflict, then it's up to you to decide what's more important.
+
+> Once it's out of your hands a little, it's out of your hands completely.
+
+It went out of your hands the moment you attempted to utilize someone else's computers/services/whatever.  
+
+> But aiding and abeting in the war on general-purpose computing
+
+You are attacking a strawman.</p>
+<p>> Once it's out of your hands a little, it's out of your hands completely.
+
+It went out of your hands the moment you attempted to utilize someone else's computers/services/whatever.  
+
+> But aiding and abeting in the war on general-purpose computing
+
+You are attacking a strawman.</p>
+<p>It went out of your hands the moment you attempted to utilize someone else's computers/services/whatever.  
+
+> But aiding and abeting in the war on general-purpose computing
+
+You are attacking a strawman.</p>
+<p>> But aiding and abeting in the war on general-purpose computing
+
+You are attacking a strawman.</p>
+<p>In practice, this is functionally equivalent to saying that every multiplayer shooter should be implemented as a streaming cloud game. To clarify what that means: The game runs on a cloud server that you don't own, and you connect to it via something resembling VNC (but hopefully more responsive). If the company operating the game runs out of money or decides the game is no longer profitable, you lose access permanently.
+
+It may interest you to learn that there is an ongoing movement to get game studios to move *away* from models like this, precisely because of the ownership problem. Studios are already in the business of taking your money and then clawing back the game after a few years, even when the only thing their servers actually do is matchmaking and a little bit of cheat detection (far from enough to rule out all cases of cheating, just catching simple and obvious things like teleporting across the map or whatnot). You're suggesting that these companies restructure their software so that it is fundamentally impossible for consumers to own games, rather than merely an implementation detail specific to their current business models.</p>
+<p>It may interest you to learn that there is an ongoing movement to get game studios to move *away* from models like this, precisely because of the ownership problem. Studios are already in the business of taking your money and then clawing back the game after a few years, even when the only thing their servers actually do is matchmaking and a little bit of cheat detection (far from enough to rule out all cases of cheating, just catching simple and obvious things like teleporting across the map or whatnot). You're suggesting that these companies restructure their software so that it is fundamentally impossible for consumers to own games, rather than merely an implementation detail specific to their current business models.</p>
+<p>If the business model or design or whatever is inherently flawed, then the whole thing deserves to fail, and propping it up at everyone else's expense is a dick move (yeah, it's endemic, but that doesn't make it a good thing).</p>
+<p>In practice, this is functionally equivalent to saying that every multiplayer shooter should be implemented as a streaming cloud game. To clarify what that means: The game runs on a cloud server that you don't own, and you connect to it via something resembling VNC (but hopefully more responsive). If the company operating the game runs out of money or decides the game is no longer profitable, you lose access permanently.</p>
+<p>It may interest you to learn that there is an ongoing movement to get game studios to move *away* from models like this, precisely because of the ownership problem. […] You're suggesting that these companies restructure their software so that it is fundamentally impossible for consumers to own games, rather than merely an implementation detail specific to their current business models.</p>
+<p>Would the https://www.stopkillinggames.com movement (if I catch your drift?) object to a theoretical, pie-in-the-sky implementation where (a) both client & server software are available to customers (b) the system is structured so that most processing happens server-side; "local single-player" would just run a local server and involve a lot of silly redundant IPC between co-hosted client & server (c) multiplayer would just happen to have the client connect to a thirdparty-controlled server, streaming-cloud-gaming style?</p>
+<p>To be clear, (1) not aware of any game that really ships in this form (2) barely playing competitive multiplayer games (with Sea of Sorrow dropping in like 30 hours? are you kidding?) (3) I don't believe in streaming-cloud gaming (let's call my childhood with 250ms±200 ping and <1Mbps throughput "formative").  I'm just curious to see if the design space includes "trusted client" without "invasive kernel lockdown".</p>
+<p>Though taking a step back, I'm no longer sure I caught your original argument.  Was it "if you eschew kernel anti-cheat, then the only viable implementation is streaming-cloud style (which is bad because it jeopardizes game ownership & perservation)"?  Second-guessing because I'm not sure if streaming-cloud really satisfies the trust requirement - OT1H sure, the client software only sees a video stream so can hardly process what's going on, OTOH the client must still send player inputs, so cheats like autofire/macros/turbos remain possible?</p>
+<p>Some cheats are always possible, no matter what you do - any cheat that's implemented via a camera, microphone and USB HID device is pretty much impossible to distinguish from a skilled human player. What kernel-level anti-cheat gets you is a limitation on cheats that require abilities that a human cannot acquire no matter how hard they practice - such as seeing things that aren't currently being rendered at all,</p>
+<p>However, you don't have to solve the problem completely - you just need to keep cheating down to an "acceptable" level, such that your matchmaking algorithms can pair cheaters with a mixture of human players who are as skilled as the cheaters and other cheaters, you've succeeded, because the people who aren't cheating get to play games where they're having fun and not getting frustrated by continually running in to cheaters.</p>
+<p>Posted Nov 26, 2026 22:18 UTC (Thu)
+                               by Cyberax (✭ supporter ✭, #52523)
+                              [Link] (1 responses)</p>
+<p>These kinds of cheats require external hardware and are much harder to set up. You need to get a second powerful machine to run the computer vision software with a decent latency. Also from a purely practical standpoint, these kinds of dedicated cheaters will just quickly rank up in games and will be matched against similarly skilled natural human players.
+
+A kernel-level anti-cheat protects against cheaters who just buy some random software from Chinese developers for a couple of dollars (in bitcoin). These kinds of idiots are immediately obvious to anyone who likes playing competitive games. These players typically have zero game sense and can't rank up because of that. They just ruin a lot of matches, spoiling the game for everyone else.</p>
+<p>A kernel-level anti-cheat protects against cheaters who just buy some random software from Chinese developers for a couple of dollars (in bitcoin). These kinds of idiots are immediately obvious to anyone who likes playing competitive games. These players typically have zero game sense and can't rank up because of that. They just ruin a lot of matches, spoiling the game for everyone else.</p>
+<p>That's what I meant by my last paragraph - there's no need to get to "no cheating happens at all", as long as you can keep the level of cheating down to a point where it doesn't spoil the game for players who don't cheat, you've succeeded.</p>
+<p>In the end, if matchmaking can make the game fun for most players, it doesn't matter what proportion of the player base cheats; the need for anti-cheat is to ensure that the game is fun for as many people as possible, not to completely stop all forms of cheating.</p>
+<p>Posted Nov 25, 2026 19:14 UTC (Wed)
+                               by Cyberax (✭ supporter ✭, #52523)
+                              [Link] (5 responses)</p>
+<p>You have no idea what you're talking about, then.
+
+Cheating detection is not about computing somewhere else, the game server _still_ needs to run all the game state calculations. Recent changes in games like Counter-Strike even add server-side blinding so that players' computers no longer even _have_ the full gamestate. So players receive enemies' positions only milliseconds before they become visible, minimizing the impact of wallhacks.
+
+Cheaters use software to get super-human pointing, tracking, and reaction speed accuracy. And this is not something you can prevent with server-side computation.</p>
+<p>Cheating detection is not about computing somewhere else, the game server _still_ needs to run all the game state calculations. Recent changes in games like Counter-Strike even add server-side blinding so that players' computers no longer even _have_ the full gamestate. So players receive enemies' positions only milliseconds before they become visible, minimizing the impact of wallhacks.
+
+Cheaters use software to get super-human pointing, tracking, and reaction speed accuracy. And this is not something you can prevent with server-side computation.</p>
+<p>Cheaters use software to get super-human pointing, tracking, and reaction speed accuracy. And this is not something you can prevent with server-side computation.</p>
+<p>You also can’t prevent it with kernel-based anti-cheat.</p>
+<p>No, but you can make it more costly. To quote what I wrote a few comments above:
+
+> No mitigation or security measurement is perfect; it is always about making things more expensive for the attacker – expensive not only as in money, but also time and knowledge for example. And the harder it is to circumvent an anti-cheat trivially/unnoticed, the less people will cheat, and the more people will have a better game experience.
+
+And it makes a huge difference if 1/2 matches are poisoned by cheaters, or if only 1/5 games are poisoned, or even better only 1/10 games. Also, unlike with movies/DRM/data-at-rest encryption in general, cheats are usually online/active attacks and operate against a moving target – if a significant amount of players can find them online, the devs can too – and then they can detect-and-ban, or implement mitigations.</p>
+<p>> No mitigation or security measurement is perfect; it is always about making things more expensive for the attacker – expensive not only as in money, but also time and knowledge for example. And the harder it is to circumvent an anti-cheat trivially/unnoticed, the less people will cheat, and the more people will have a better game experience.
+
+And it makes a huge difference if 1/2 matches are poisoned by cheaters, or if only 1/5 games are poisoned, or even better only 1/10 games. Also, unlike with movies/DRM/data-at-rest encryption in general, cheats are usually online/active attacks and operate against a moving target – if a significant amount of players can find them online, the devs can too – and then they can detect-and-ban, or implement mitigations.</p>
+<p>And it makes a huge difference if 1/2 matches are poisoned by cheaters, or if only 1/5 games are poisoned, or even better only 1/10 games. Also, unlike with movies/DRM/data-at-rest encryption in general, cheats are usually online/active attacks and operate against a moving target – if a significant amount of players can find them online, the devs can too – and then they can detect-and-ban, or implement mitigations.</p>
+<p>This is also why most games apply bans in waves, rather than incrementally as cheaters are detected. The goal is to catch lots of cheaters by surprise, instead of banning a couple of people and tipping your hand to the rest.
+
+(And before anyone asks: Yes, a Sybil attack is possible, but costly, because each new account requires you to buy the game again. So getting banned is a real deterrent, not just a "rotate your IP address and try again" exercise.)</p>
+<p>(And before anyone asks: Yes, a Sybil attack is possible, but costly, because each new account requires you to buy the game again. So getting banned is a real deterrent, not just a "rotate your IP address and try again" exercise.)</p>
+<p>I agree with  the logic but not with the sample ratios given. These are all the same order of magnitude; you need some logarithmic scale. These numbers are all big enough to stop playing that game.</p>
+<p>Posted Nov 25, 2026 23:08 UTC (Wed)
+                               by Cyberax (✭ supporter ✭, #52523)
+                              [Link]</p>
+<p>It's certainly not _perfect_ but it becomes a cat-and-mouse game between cheater makers and cheat detectors.</p>
+<p>It's not just capability, it's also incentive that goes into the likelihood calculation for risk.</p>
+<p>Many videos on the internet now require EME; it’s not just paid services like Netflix.</p>
+<p>Copyright © 2026, Eklektix, Inc.
+            
+            Comments and public postings are copyrighted by their creators.
+            Linux  is a registered trademark of Linus Torvalds</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/decision" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://lwn.net/Articles/1109269/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

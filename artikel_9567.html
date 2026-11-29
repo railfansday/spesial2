@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>How I Built a First-Party Analytics Platform With Next.js Edge Middleware</title>
+    <title>Transformers Model Integration Contracts</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9567.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,44 +15,142 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>How I Built a First-Party Analytics Platform With Next.js Edge Middleware</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-28</p>
+        <h1>Transformers Model Integration Contracts</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-29</p>
         
         <div class="article-body">
-            <img src="https://hackernoon.imgix.net/images/2jqChkrv03exBUgkLrDzIbfM99q2-6g022e3.jpeg" alt="How I Built a First-Party Analytics Platform With Next.js Edge Middleware" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://huggingface.co/blog/assets/transformers-mic/mic-logo.png" alt="Transformers Model Integration Contracts" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://hackernoon.imgix.net/images/2jqChkrv03exBUgkLrDzIbfM99q2-6g022e3.jpeg" alt="How I Built a First-Party Analytics Platform With Next.js Edge Middleware" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/transformers-mic/mic-logo.png" alt="Transformers Model Integration Contracts" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Design engineer, AI product engineer and founder of Lunar Computing. I build products and write about the decisions underneath them.</p>
-<p>Design engineer, AI product engineer and founder of Lunar Computing. I build products and write about the decisions underneath them.</p>
-<p>Design engineer, AI product engineer and founder of Lunar Computing. I build products and write about the decisions underneath them.</p>
-<p>Every third-party analytics tool has the same shape: a JavaScript snippet in the page, a beacon request back to a data collection endpoint, a dashboard that reads from their database. It works. It also adds a 20-50 KB script to every page, one extra network round trip, a tempting target for ad blockers, and a consent banner because the tool is now a third party processing user data.</p>
-<p>None of that is necessary. Next.js Edge Middleware runs on every request, on Vercel's edge network, before the page is served. If you capture analytics there, you have:</p>
-<p>Glint is what you get when you take this seriously. The middleware captures the analytics in the same edge function that routes the response, and writes the data to a Postgres table you own. The dashboard reads from the same Postgres. There is no separate analytics service, no SaaS bill, no cross-domain script.</p>
-<p>Next.js middleware is a single file at src/middleware.ts. It runs on every request that matches its config.matcher path. For a normal page load, that means it fires once, and it has full access to the request headers.</p>
-<p>Every idea that matters about this is in the snippet above. Let me pull them out.</p>
-<p>You do not need MaxMind. You do not need a GeoIP database. Vercel's edge network runs an IP lookup against its own tables and injects the result into headers before your middleware sees the request. x-vercel-ip-city, x-vercel-ip-country, and x-vercel-ip-region are present on every edge request at zero cost and zero latency.</p>
-<p>The equivalent lookup from a Node server would cost either a paid API call or a GeoIP database file shipped with your deployment. Vercel's inclusion of these headers is one of those platform features that you only notice when you stop using them.</p>
-<p>The country header is the single most useful field in the data model. Country plus referrer is enough to answer almost every early-stage analytics question, and it costs a header read.</p>
-<p>The obvious risk of tracking in middleware is that any millisecond spent in middleware is a millisecond added to every page's time to first byte. So the tracking must not block the response.</p>
-<p>The pattern is Promise.all(...).catch(() => {}) without an await. The fetch requests are kicked off, their promises enter the event loop, and the middleware returns NextResponse.next() immediately. The page renders while the analytics request is still in flight.</p>
-<p>On Vercel's edge runtime, background fetches persist for a bounded time after the response is returned. This gives the tracking request long enough to complete without blocking anything user-visible. If the analytics endpoint is slow or down, the page still serves in the normal time. The .catch(() => {}) swallows any error so a failed analytics request cannot surface as a page error.</p>
-<p>The trade-off is that in the rare case where the edge function is killed before the background fetch completes, you lose that one event. This is acceptable for analytics, which is inherently sampled. It would not be acceptable for a write that the user was waiting on.</p>
-<p>Middleware runs on every matched request. The matcher must exclude everything that is not an actual page view, or you get exponential noise:</p>
-<p>The negative lookahead regex /((?!_next|api|favicon.ico).*) excludes these while still matching every real page. This is also the one file in a project where the regex matters: get it wrong and your analytics double or your database fills up with asset noise. There is no easy retry; the data is already dirty.</p>
-<p>Glint fires four payloads per request: an "average" record with the user agent data, a location record, a referral record, and a traffic record. Each one goes to the same trackAnalytics endpoint and lands in a different aggregation. This shape is load-bearing for the dashboard, because the queries it drives are grouped differently:</p>
-<p>Splitting them on write means the read-side queries never have to group-by on columns that are cheap to pre-aggregate on insert. The dashboard loads in a few milliseconds because the queries are aggregating over pre-shaped rows, not filtering a firehose.</p>
-<p>The events table is small. A text column for each major field, a timestamp, a B-tree index on (timestamp, path). Aggregations use date_trunc for time bucketing. Postgres handles this fine into the millions of events; most queries finish in under 50 ms.</p>
-<p>Track single-page-app route changes. Next.js App Router handles soft navigations without a new request, which means the middleware never fires for a client-side route change. If you care about per-view tracking inside a SPA, you still need a small client-side beacon.</p>
-<p>Track interaction events. Time on page, scroll depth, form abandonment, video completion: all of these are client-side. Edge middleware only sees the initial request.</p>
-<p>For most indie products, these limits are acceptable. The 80% use case is "how many people are hitting my site, from where, through what." Edge middleware nails that one, and it nails it without a third-party script, a beacon request, or a consent banner.</p>
-<p>The analytics industry has spent a decade training us to accept that tracking costs a script tag and a beacon. It does not. The capability was always on the server: every request already knows who is asking, from where, with what headers. The only reason we put analytics in the client was that we did not have a cheap server-side place to put it. We have one now.</p>
-<p>The other thing this proves is that first-party analytics, owned by you, in a database you control, with a dashboard you built, is an order of magnitude simpler than the SaaS version. Glint is under 2000 lines of code. The dashboard charts are divs rendered with computed widths. The whole product would fit inside a weekend if you already had the middleware idea.</p>
-<p>The third-party analytics market exists partly because nobody noticed edge middleware made the problem trivial.</p>
-<p>How I Built a Self-Hosted Alternative to LaunchDarkly in 300 Lines of Code</p>
-<p>Design engineer, AI product engineer and founder of Lunar Computing. I build products and write about the decisions underneath them.</p>
+                <p>On July 30, 2026, Transformers enabled PyTorch's scaled dot-product attention
+(SDPA) for T5. As a side effect, UMT5's decoder could attend to future tokens.
+During training, it could peek at the answer it was supposed to predict.
+Nothing crashed, and the bug stayed in main for almost two months.</p>
+<p>When we later replayed those commits, a small UMT5 model running on CPU flagged
+it on every one of them. This post is about that model and the tests built
+around it.</p>
+<p>Transformers supports over 750
+model types, and its test suite is big: 88,000+ CPU tests on main, plus
+200,000+ GPU tests in a daily run. Model tests are only part of it: we also
+test pipelines, training, distributed execution, quantization and attention
+kernels.</p>
+<p>The integration tests load real checkpoints and exercise the model's API on
+real hardware. Running all of that on every PR would mean keeping a lot of GPUs
+busy all day long, which isn't practical. By the time a scheduled run finds a
+regression, it may already be in main.</p>
+<p>Our approach is to shrink the model instead. We build a fixture: a small
+model made from the real checkpoint's configuration, with fewer and narrower
+layers but every kind of layer it has, and its tokenizer and processor files
+unchanged. It is published once, then reused. We run "fast integration tests"
+against it on a cheap CPU runner. In our
+CPU study,
+the experimental UMT5 fixture used 66 MB of weights; the source checkpoint
+is 1,227 MB.</p>
+<p>This also covers very large models: some don't fit on our standard GPU
+runners, but their fixtures run on CPU.</p>
+<p>Model integrators already build tiny test models (Transformers' tiny-random-*
+checkpoints). We wanted a common recipe, and
+checks that go beyond loading the model and running a forward pass. The UMT5
+bug would have passed a forward pass just fine.</p>
+<p>Fixtures won't replace full integration tests, but on PRs they give us a
+chance to catch bugs before they reach main.</p>
+<p>transformers-mic is a proposed
+standard for packaging these tests. A Model Integration Contract (MIC) has
+three parts:</p>
+<p>The contract holds if running the usage path on the fixture still produces the
+baselines.</p>
+<p>A contract covers an architecture and a usage path, not a single checkpoint:
+compatible checkpoints can share a fixture, while each keeps its own expected
+results. We publish them in huggingface-mic.</p>
+<p>For example, the SmolLM contract generates from prompts such as "The capital
+of France is" and compares its token IDs with a recorded answer. After loading
+the model and tokenizer, the generation code is, simplified to one prompt:</p>
+<p>It also compares training loss, checks that gradients are finite and verifies
+that an optimizer step changes the weights. See the full
+usage.md.</p>
+<p>A fleet dataset
+on the Hub pins each MIC to a frozen revision, along with the package versions
+used to record its baselines. Each CI run records the fleet revision it
+used, so we can reproduce it later.</p>
+<p>On a PR, we pick MICs based on the files the patch changes.</p>
+<p>We replayed frozen MICs over five months of Transformers commits. The small
+UMT5 fixture flagged the regression from its introduction on July 30, 2026
+until its fix on September 28.
+Label log-probabilities differed from the reviewed baseline by 1.22 and training
+loss by about 0.20.</p>
+<p>One detail mattered: the contract used SDPA, the default attention path.
+Running only the eager attention variant missed the bug. A fixture only
+helps if it goes through the same code as the real checkpoint.</p>
+<p>We then reverted the fix on a proof branch in Transformers' CI. The check
+failed with the same differences, and the selected T5 contract's runner step
+took 13.4 seconds on CPU, excluding setup.</p>
+<p>The replay results
+and the CI demo
+have the measurements and reproduction details.</p>
+<p>The first recipe was simple: make the dimensions smaller and keep fewer
+layers. That wasn't enough for mixed architectures. Keeping two layers is no
+use if both use sliding attention and the full-attention layers disappear.</p>
+<p>We also keep the original weights file format. Otherwise we would skip the
+conversion code that runs when a user loads the real checkpoint.
+The full recipe
+has more detail.</p>
+<p>The Llama 4 Scout shrink report
+shows what this looks like on a big model. 108.6 billion parameters become 44.7
+million. The vision stack goes from 34 layers to 2 and the language stack from
+48 to 4, keeping the checked layer kinds and MoE routing style.</p>
+<p>Our CLI, tmic, creates the contract and builds the fixture. For a new
+model, an LLM drafts the usage code and manifest, and CPU and GPU runs measure
+the candidate baselines. The LLM drafts; it doesn't approve. Changed
+expectations require human review.</p>
+<p>To try it on your machine, use your source checkpoint in place of org/model:</p>
+<p>It drafts the contract, builds the fixture and records its baselines on your
+machine, asking you to review each step, and stops before uploading anything.
+For a new model, the draft comes from an LLM through Inference Providers, billed
+to your own account (--bill-to ''). The
+CLI docs
+cover the individual steps.</p>
+<p>We used agents to build MICs across model families. When they hit an edge
+case, we fixed the recipe itself rather than the one fixture, with help from
+model experts. The published models and remaining gaps are in the
+coverage space.</p>
+<p>With random weights, our Whisper fixture barely responded to changes in
+the audio. It ran, but that made it a poor test of the audio path.</p>
+<p>So we trained it on a few tones paired with words such as "red" and "green".
+We weren't teaching it speech recognition, just making audio changes visible
+in its outputs. In our weight-initialization study,
+the random Whisper fixtures caught 18 of 24 injected faults. The overfit
+fixtures caught all 24.</p>
+<p>That gives us two ways to build the weights:</p>
+<p>The Whisper result doesn't settle which is better. Those were synthetic
+faults, and we haven't found a real regression caught only by the overfit
+version. Both versions missed an assisted-decoding bug that the real Whisper
+checkpoint exposed.</p>
+<p>So we keep random weights when they pass the checks, and overfit when we need
+better sensitivity or readable answers. Training takes seconds, but it is one
+more step that can fail to converge, and one more thing to maintain. The comparison
+has the results for both.</p>
+<p>As of November 1, 2026, the MIC job in Transformers CI
+reports failures without blocking PRs. Whether it should block depends on
+things we haven't measured yet:</p>
+<p>We also don't know how many bugs, like the Whisper assisted-decoding one, only
+show up with real weights, or whether overfitting catches real bugs that random weights miss.</p>
+<p>Coverage is still partial, across model families and the APIs people use.
+When a regression slips through, we can add the missing usage path and replay
+it on the broken and fixed versions. We'll keep existing tests until their
+coverage is accounted for.</p>
+<p>Finally, we'd like to link original Hub model pages to their MICs, so a
+developer or an agent using a checkpoint could start from an example tested on
+that checkpoint, its environment and its expected outputs.</p>
+<p>Want to help? Pick an uncovered model from the
+coverage space, try
+the tmic workflow,
+and contribute a usage path or review a generated contract.</p>
+<p>MIC contract coverage of Transformers model types</p>
+<p>t5/umt5 in a blog post in 2026, never thought I’d see the day 😍</p>
+<p>MIC contract coverage of Transformers model types</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://hackernoon.com/how-i-built-a-first-party-analytics-platform-with-nextjs-edge-middleware?source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://huggingface.co/blog/transformers-mic" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

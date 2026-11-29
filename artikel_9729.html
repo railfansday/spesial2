@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Spotify September Outage: What we learnt</title>
+    <title>Indie web browser Ladybird enters alpha testing</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9729.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,47 +15,54 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Spotify September Outage: What we learnt</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-28</p>
+        <h1>Indie web browser Ladybird enters alpha testing</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-29</p>
         
         <div class="article-body">
-            <img src="https://images.ctfassets.net/p762jor363g1/5Pj1XJpttH7jTwoNtzp0JK/6fe349c743b3f334580c783ee71b7804/tools-orange-c-cream.png" alt="Spotify September Outage: What we learnt" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://image.theregister.com/243744.jpg?imageId=243744&amp;x=0&amp;y=35.95&amp;cropw=100&amp;croph=61.43&amp;panox=0&amp;panoy=35.95&amp;panow=100&amp;panoh=61.43&amp;width=1200&amp;height=683" alt="Indie web browser Ladybird enters alpha testing" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://images.ctfassets.net/p762jor363g1/5Pj1XJpttH7jTwoNtzp0JK/6fe349c743b3f334580c783ee71b7804/tools-orange-c-cream.png" alt="Spotify September Outage: What we learnt" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://image.theregister.com/243744.jpg?imageId=243744&x=0&y=35.95&cropw=100&croph=61.43&panox=0&panoy=35.95&panow=100&panoh=61.43&width=1200&height=683" alt="Indie web browser Ladybird enters alpha testing" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>On September 29, Spotify experienced an outage that disrupted users’ access to the platform. This outage was triggered by a series of changes to our deployment platforms that resulted in a set of conflicts that ended up impacting our main authentication system. This had a cascading effect across our fleet, leading to a long tail in resolution. We’re committed to learning from each outage on our platform to improve our service, and we’re sharing those learnings here to hold ourselves accountable.</p>
-<p>Our deployment system deploys two main types of workloads; regular Kubernetes Deployments, and Argo Rollouts. These workload types are similar, but the schema for defining them differs slightly. We deploy these workloads via ArgoCD to one test environment, and to several production environments.</p>
-<p>We rolled out two changes to the deployment system that were independently tested, but conflicted when combined. The first change affected how our test environments are configured (e.g. testing runs fewer instances, and omits some automated health checks). The second change affected how we compute the difference between the current state and a desired new state, so that we can perform a deployment.</p>
-<p>The conflict was that one rollout changed the type of the deployed workloads (from Kubernetes Deployment to Argo Rollout), and the second changed which configuration parameters are excluded from the automated diff. Because of this, we accidentally included the field that sets the number of replicas - minReplicas. The correct behavior is for the Kubernetes’ autoscaler to manage the number of replicas, and the deployment system should leave the field untouched. Instead, the deployment system sets the replicas field to the minimum number of replicas, on every sync.</p>
-<p>This only happened under certain conditions: the affected services needed to use Argo Rollouts but also have a testing environment. Among the services affected was one that’s critical to keeping people logged in, and without it Spotify apps couldn’t load content or play music</p>
-<p>The re-issuing of tokens after downtime causes significant increases in load, even with best practices like client backoffs. This overwhelmed the remaining instances, causing those to fail. Combined with an erroneous reconciliation loop that lowered the number of instances, the system kept failing instead of scaling up and recovering automatically. The first attempt to manually scale up did not sufficiently account for this increase; at the start of recovery, the login system handled 200 times more traffic than before the incident to serve the backlog of users with missing tokens.</p>
-<p>Most regions, what we call the datacentres we use that are distributed across the world, recovered by 16:30 UTC. In one European region, the flood of returning apps then overwhelmed the services behind authentication and, as a result of this,  full recovery took until 19:34 UTC.</p>
-<p>Some key contributing factors to this particular outage that we learned along the way are;</p>
-<p>Deployment configuration mismatch: A rule derived from testing was applied to production despite different workload types, allowing Argo CD to repeatedly overwrite autoscaler-managed replica counts.</p>
-<p>Insufficient capacity safeguards: Our login service's minimum replica count was too low to protect against downscaling.</p>
-<p>Automation kicked in at the wrong time: Our automation reapplied the faulty configuration, which slowed manual recovery. We've since simplified how responders can pause this process during an incident.</p>
-<p>Ambiguous symptoms: It was difficult to distinguish crashes causing capacity loss, versus capacity loss causing crashes. A concurrent large deployment added competing hypotheses.</p>
-<p>Recovery overloaded other services: Services had scaled down during the outage; returning traffic created a thundering herd requiring more aggressive scaling than initially anticipated.</p>
-<p>Observability and operational friction: Overloaded services underreport request traffic if it is dropped early as part of loadshedding.</p>
-<p>13:56 - Our central incident management coordination team is paged.</p>
-<p>13:57 - Our login system “panic mode alert” paged the owning team.</p>
-<p>14:04 - Responders identify the specific login service that is impacted.</p>
-<p>14:50 - Infrastructure teams prepare additional Kubernetes cluster capacity for recovery.</p>
-<p>14:50-16:30 - Troubleshooting on versions for the specific affected services, attempts to scale up continuously fail.</p>
-<p>16:30 - Login is starting to recover; returning traffic puts pressure on other backend services. Deployments remain frozen.</p>
-<p>16:30 - Regions starting to recover and most come back online, deployments reactivated.</p>
-<p>17:25 - Preventing “thundering herd”: login set to 3x the normal CPU/memory resources.</p>
-<p>17:44 - Fixing failing downstream services as the problem continues to trickle down, issues scaling up some services.</p>
-<p>18:32 - Some services still showing peaks but self-correcting over time.</p>
-<p>19:31 - Suspected bug responsible for the incorrect downscaling.</p>
-<p>19:34 - The incident is declared “all-clear”.</p>
-<p>We’re committed to learning from each incident and are working on the following as priorities:</p>
-<p>Prevent deployment automation from overwriting autoscaler-managed replica counts, and evaluate stronger safeguards against accidental downscaling.</p>
-<p>Simplify our existing emergency controls for manual overrides, pausing deployment automation, and scaling services.</p>
-<p>Improve guidance and tooling for gradually restoring traffic from the thundering herd and scaling services together with their dependencies.</p>
-<p>Improve workload behavior during overload; improve loadshedding, and ensure reliable usage metrics.</p>
+                <p>Upstart engine gets downloadable macOS and Linux builds, but no security guarantees</p>
+<p>The independent Ladybird web browser has reached an important milestone: an alpha test version. What's more, it works well. These may not be the criteria by which some will judge it, though.</p>
+<p>Earlier this week, the developer behind the Ladybird web browser announced that Ladybird is now in alpha. We've given it a brief test, and it performed very well. It's more stable and works better than its alpha label would suggest.</p>
+<p>There are downloads available, covering macOS on Apple Silicon, as well as for Linux on x86-64; for the latter, there's a Flatpak package, as well as native Ubuntu and Fedora packages.</p>
+<p>It's an open source project, so you can download the source code from the GitHub repository and compile it yourself, but in an unusual move, back in June the project announced that the developers would no longer accept public code contributions.</p>
+<p>We first mentioned Ladybird as part of our early 2022 look at its original parent project – SerenityOS: Remarkable project with its own JS-capable web browser. Both the name and the date are significant: the former is a nod to the Serenity prayer, recited at the end of Alcoholics Anonymous meetings. The date of the article is because it's well before the launch of ChatGPT at the end of 2022.</p>
+<p>About a year and a half later, we reported that Serenity OS turns five and emits first offspring, Ladybird. Both the OS and the browser were still hand-coded, but now the browser could be compiled and run on other OSes. That freed it up to call upon external libraries which didn't exist for SerenityOS.</p>
+<p>Earlier this year, we wrote Ladybird flutters toward Rust with a little help from AI. At one point, developer Andreas Kling used Apple's Swift language, but this year, he changed course and adopted Rust instead, using LLM tools to convert some existing code. Some will dismiss Ladybird because of this, but as our first coverage shows, the browser and its original host OS were established projects before the current wave of AI-assisted development.</p>
+<p>Kling does use LLMs, but Ladybird is not some sloppy vibe-coded effort. The macOS download is 68.4 MB in size, which in 2026 is remarkably small. The Flatpak is larger – about 111 MB – but it also pulls in some KDE dependencies which increase its size.</p>
+<p>We tested it on Pop!_OS. It handles sites such as The Register and Hacker News and everything else we tried perfectly, and took just 6 percent of our Dell XPS13's CPU to play full-screen HD video from YouTube smoothly. In our short testing, we saw no crashes, hesitation, or any other problems at all.</p>
+<p>The developers nevertheless warn that the alpha can crash, some websites will not work, and they make no security guarantees at this stage.</p>
+<p>The use of LLMs will put some people off. However, this is not the only controversial thing about the project. As we have noted in our previous coverage, Ladybird belongs to the same political wing of the FOSS movement as Omarchy, XLibre, and other right-wing projects. If the LLM use doesn't put you off, the political views may. On the other hand, as we've seen from our earlier coverage of Omarchy and XLibre, the same factors also attract others.</p>
+<p>The modern Web is an entire complex compute platform in its own right, and currently, only three tools support it – and two of those are interrelated. The dominant engines are Google's Blink, used by Chrome and other Chromium browsers; Apple's WebKit, used by Safari; and Mozilla's Gecko, used by Firefox. Blink was forked from WebKit.</p>
+<p>Some day, when the Servo project matures some more, it may be another. Even so, today, the first preliminary release of Ladybird means that there are now four competitive modern browser engines. That's a significant step. ®</p>
+<p>A fun demo has the potential to flip computing inside-out</p>
+<p>Counterpoint forecasts another 6% shipment drop in 2027, with volumes still below 2025 levels by decade's end</p>
+<p>PARTNER CONTENT: PARTNER CONTENT: Hyperscalers and colos have distinct power strategies, but for both, securing flexible, fast power relies on self-generated solutions</p>
+<p>Ministers point to project-level environmental checks as petition passes 39,000 signatures</p>
+<p>If a service falls in the forest and nobody hears it...</p>
+<p>Black horse down (again), this time on Black Friday</p>
+<p>Ministers point to project-level environmental checks as petition passes 39,000 signatures</p>
+<p>Chip design software leans heavily into 3D packaging and multi-node assemblies</p>
+<p>Still slinging hardware – now with added AI and attendant risks or opportunities</p>
+<p>‘It’s like the Ottoman Empire banning the printing press for Arabic so they would keep in control of the dogma,’ he says</p>
+<p>Chip boss gets his old job back, but Washington isn't done investigating one of his former flame's businesses</p>
+<p>Pensioners assured their funds will arrive as normal</p>
+<p>India’s Digital Infrastructure for Governance Impact and Transformation tool can leak data</p>
+<p>Agentic offensive framework automates familiar attack techniques, with weak defenses potentially breached in minutes</p>
+<p>Independent review will examine leadership, accountability, and how staff concerns were handled before former commissioner John Edwards resigned</p>
+<p>The latest attack in spate of similar incidents targeting booking systems globally</p>
+<p>A fun demo has the potential to flip computing inside-out</p>
+<p>Upstart engine gets downloadable macOS and Linux builds, but no security guarantees</p>
+<p>A spatial classic Finder in the style of A/UX</p>
+<p>Canonical's stretch goal is to make the immutable OS standard in 30.04 – without retiring the traditional distro</p>
+<p>Cheap tiny e-readers and the perils of LLM-generated drive-by pull requests – plus much more</p>
+<p>Devuan-based distro swaps Wayland for XLibre and i3, with Xfce waiting if the tiling gets tiresome</p>
+<p>Contact usAdvertise with usWho we areNewsletter</p>
+<p>The Next PlatformDevClassBlocks and FilesSituation Publishing</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://engineering.atspotify.com/2026/11/september-29-outage-incident-report-what-we-learnt" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.theregister.com/software/2026/11/26/indie-web-browser-ladybird-enters-alpha-testing/5311914" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

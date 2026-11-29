@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Microsoft-Decision-1.1</title>
+    <title>How EnvMap records a privileged session, and seven things that broke on the way</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9446.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,24 +15,57 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Microsoft-Decision-1.1</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-28</p>
+        <h1>How EnvMap records a privileged session, and seven things that broke on the way</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-29</p>
         
         <div class="article-body">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fenvmap.tech%2Fassets%2Fog%2Frecording.png" alt="How EnvMap records a privileged session, and seven things that broke on the way" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fenvmap.tech%2Fassets%2Fog%2Frecording.png" alt="How EnvMap records a privileged session, and seven things that broke on the way" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p><p>
-            Microsoft's decision model: calibrated, 2x faster, now GA
-          </p>
-          <p>
-            <a href="https://www.producthunt.com/products/microsoft-decision-1-1?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
-            |
-            <a href="https://www.producthunt.com/r/p/1320696?app_id=339">Link</a>
-          </p></p>
+                <p>Posted on Nov 29
+•
+Originally published at envmap.tech</p>
+<p>A session recording is evidence. It has to show what happened, hold no secrets, and still be believed a year later. This is how EnvMap's privileged access manager does it, and what went wrong before it worked.</p>
+<p>EnvMap is an open-source, self-hosted control plane with a privileged access manager (PAM) in it. People open SSH, RDP and VNC sessions from the browser, the credential never leaves the server, and every session is recorded. This post is about the recording: the three decisions behind it, and seven bugs that only showed up when it ran against real servers.</p>
+<p>All of the code is in the repository, mostly in app/pam.py and app/kmanage.py.</p>
+<p>An SSH session is recorded as an asciinema v2 cast: one JSON header line, then one line for each chunk of output.</p>
+<p>Only output is written. Keystrokes never are. That one rule is what keeps passwords out: a password typed at a prompt with echo turned off never appears in the output stream, because the host does not send it back. A recording of keystrokes would hold it in full.</p>
+<p>The format was chosen because it is boring. asciinema play reads the file, and the replay page plays it with the terminal emulator the product already ships, so there is no player to bundle.</p>
+<p>Desktops go through guacd, the Apache Guacamole daemon, which draws RDP and VNC in the browser and writes the recording itself. It is told to leave key events out (recording-include-keys: false), for the same reason.</p>
+<p>A replay answers "what did the screen show". An auditor usually starts with a different question: "what did they run". So EnvMap also keeps the commands of an SSH session as text.</p>
+<p>A terminal has no command boundary. It has a stream of keystrokes. To turn that into commands, Backspace and Ctrl+U are applied rather than written down, so the log holds each line as the person finished writing it, and a line is closed when Enter arrives.</p>
+<p>Then there is the secret problem again. The rule is the same one, seen from the other side: a line is a secret if the host did not echo it. A shell echoes each character as it is typed, so by the time Enter is pressed the line has already come back in the output. If it did, it is recorded. If it did not, only its length is kept:</p>
+<p>The first version of that rule waited for the command to appear in the output after Enter. A shell never prints a command again after running it. So every real command was judged "not echoed" and written down as hidden, and the transcript of a busy session was a column of <hidden> lines.</p>
+<p>The echo is in what arrives while the line is being typed. The check now looks there, and keeps looking for a moment after Enter, because over a slow link the last characters of the echo can still be in flight.</p>
+<p>Modern shells ask the terminal for bracketed paste, so pasted text arrives wrapped in ESC[200~ and ESC[201~. The recorder dropped the ESC and kept the rest, so a pasted command was logged as [200~systemctl status nginx[201~. Worse, because those first characters are never echoed, some pasted commands were logged as hidden.</p>
+<p>An escape sequence is a key, not text. The fix was to skip the whole sequence, with one care: an ESC pressed alone, as in vi mode, must not swallow what is typed after it.</p>
+<p>On macOS, during development, every SSH prompt landed further right than the last one:</p>
+<p>The terminal was put in raw mode on the controlling side of the pseudo-terminal. On macOS the two sides share their settings, so that also switched off output processing on the other side. ssh -tt copies the local terminal's modes into its request for a remote terminal, so the remote shell stopped turning a line feed into carriage return plus line feed. The same code driving kubectl exec was fine, because kubectl negotiates the container's own terminal. SSH sessions now leave the mode alone and let ssh set it.</p>
+<p>Host keys are pinned on first use, in a known-hosts file for each session. With the data directory under a path containing a space, the first connection failed with a message that named half a path. ssh -o UserKnownHostsFile= takes a space-separated list of files, so one path with two spaces in it was read as three files. Quoting the value does not help: ssh keeps the quotes. Each session's key and known-hosts file now live on a path with no spaces.</p>
+<p>guacd's protocol is length-prefixed. An instruction looks like this:</p>
+<p>EnvMap builds those by hand, because it is the small relay that the Guacamole web application usually is. The length was counted in UTF-16 units, and guacd counts code points. The two agree for most characters and differ by one for each character outside the Basic Multilingual Plane. A password with an emoji in it made the connect instruction one longer than it claimed, and guacd refused the whole handshake. It showed up only against a real guacd.</p>
+<p>The framing is always computed, never glued together from strings. In a protocol whose delimiters can appear inside a password, that is the same discipline as passing arguments as a list instead of building a shell command.</p>
+<p>When a session ends, EnvMap takes a SHA-256 of the recording and stores it. Every time the replay page opens, it computes the checksum again and compares.</p>
+<p>The first desktop recordings all failed their own check. guacd goes on writing for a moment after its socket closes. A checksum taken at once was of a file that then grew: one RDP recording was filed at 10,640 bytes and found at 10,720. Every genuine recording reported itself tampered.</p>
+<p>The session now waits until the file has stopped growing for a second and a half before it files it. The lesson was about the claim, not the hash: a checksum is only a statement about the evidence if it is taken after the evidence is finished.</p>
+<p>The check has five answers, not two, because the dull cases matter:</p>
+<p>Without "expired", a retention policy doing its job looks exactly like evidence going astray.</p>
+<p>A web application can be recorded by opening it in a browser that EnvMap starts as a pod, and letting guacd record that browser like a desktop. A pod takes time to schedule, and the Guacamole client library gives up after 15 seconds without an incoming instruction. An RDP host answers in under a second, so nobody had noticed. The client reported "Server timeout", and the server filed a session zero seconds long.</p>
+<p>Two changes: the page waits longer, and while the browser is being built the relay sends the protocol's own nop every three seconds, so the client can tell slow from dead.</p>
+<p>A recording that exists only if the session ends cleanly is not evidence. Each session's row is written when it opens, with the path of its recording. If the process dies, the next start finds the rows that were still marked running, files them as interrupted, and indexes and checksums each recording as it stands. What happened before the crash is kept, and provable.</p>
+<p>A file copied over SFTP is not terminal output, so the recording cannot show it leaving. Every transfer is written to the audit log instead, by name, direction and size, and the refused ones are logged too. A failed attempt to read /etc/shadow is exactly the line somebody will want to find.</p>
+<p>One detail from that code: sftp -b reads one command per line, so a newline inside a file name is not a quoting problem. It is a second command, run with the target's credential. Such a path is refused, not escaped.</p>
+<p>The quickest look is the demo, which replays a recorded session in your browser. To run it on one machine:</p>
+<p>Then open http://localhost:8471. More about it: the PAM page, how it compares with JumpServer, Teleport, Warpgate and Guacamole, and the docs on recordings and sessions.</p>
+<p>If you have built a recorder and solved one of these differently, tell us how.</p>
+<p>First published on envmap.tech. Written with help from an AI assistant; every detail was checked against EnvMap's code.</p>
+<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
+<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
+<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
+<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.producthunt.com/products/microsoft-decision-1-1" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/ammarhassoun/how-envmap-records-a-privileged-session-and-seven-things-that-broke-on-the-way-d7h" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
