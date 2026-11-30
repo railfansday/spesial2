@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>The Definitive Fine-Tuning Guide for 3D Generation Models</title>
+    <title>Would you reconsider your Tufte CSS sidenotes?</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9662.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,85 +15,83 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>The Definitive Fine-Tuning Guide for 3D Generation Models</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-29</p>
+        <h1>Would you reconsider your Tufte CSS sidenotes?</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-30</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/3d-lora-finetuning/thumbnail.gif" alt="The Definitive Fine-Tuning Guide for 3D Generation Models" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="/favicon_128.png" alt="Would you reconsider your Tufte CSS sidenotes?" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/3d-lora-finetuning/thumbnail.gif" alt="The Definitive Fine-Tuning Guide for 3D Generation Models" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="/favicon_128.png" alt="Would you reconsider your Tufte CSS sidenotes?" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>TLDR; In this blog, we provide fine-tuning scripts and containers to fine-tune TRELLIS.2, a popular 3D model on your 3D assets, that can run both locally and on Hugging Face Jobs. If you are interested in fine-tuning, you can use our scripts with few arguments (assuming you updated your dataset to Hugging Face Hub) or tinker with them yourself with this repository. If you want to learn more, we go through how the script works. Let’s go!</p>
-<p>3D generation has many uses in robotics, simulation, media, and entertainment. In these fields, it is difficult to make generated objects obey strict rules and standardize model and data representations. There are many file formats, such as GLB and PLY. There are also many representations, such as neural radiance fields (NeRFs) and 3D Gaussian splatting (3DGS). Each one has different advantages and disadvantages.</p>
-<p>TRELLIS introduced a common internal representation, called a unified latent representation. Its decoders convert this representation into 3D models in the required output format. Thus, you do not have to use different models for each representation format.</p>
-<p>The same team then released TRELLIS.2, which improves the model's representation of 3D structure. But neither model gives an easy way to adapt it to a specific task.</p>
-<p>A general-purpose model, such as TRELLIS.2, can make errors in details that are important for a specific application. For example, a user may need accurate geometry for furniture models. Without fine-tuning for that task, the pretrained model can produce geometry that is insufficiently accurate. We use a subset of GSO that has 188 footwear objects for our experiment. In our initial tests, the pretrained model usually produced shoes that looked correct, but the soles were incorrect. We test whether a LoRA can make the soles more accurate.</p>
-<p>Our goal is to use the Google Scanned Objects (GSO) dataset to improve the performance of TRELLIS.2 on a specific object category. We will explain which pipeline components to fine-tune and which to leave unchanged during training. The pipeline separates structure, detailed geometry, and materials. Thus, we will fine-tune only the components that are important for our task.</p>
-<p>Choosing what to freeze matters as much as choosing what to fine-tune.</p>
-<p>LoRA, short for low-rank adaptation, fine-tunes a model by training small adapter matrices while keeping the original weights frozen. This reduces the number of trainable parameters and the memory needed for their gradients and optimizer state. We use Hugging Face’s PEFT library to add and train these adapters. For more information, read our LoRA guide.</p>
-<p>Hugging Face Jobs runs containerized workloads on cloud hardware. We use it for preprocessing and for training. To use your own GPU instead, see the local Docker commands below. Before you start, make sure that you have:</p>
-<p>Before we train, let’s look at how TRELLIS.2 generates a 3D object and where we’ll add LoRA adapters.</p>
-<p>TRELLIS.2 has five main stages: remove the image background, encode the image, predict the coarse structure, generate detailed geometry, and generate materials. The pipeline then exports the result as a textured mesh.</p>
-<p>First, BiRefNet removes the background from the input image. DINOv3-L then encodes the image into feature tokens. The generation models use these tokens to guide the 3D object.</p>
-<p>The sparse-structure flow DiT predicts the object's coarse shape. It is a diffusion transformer (DiT) that makes a small latent of size 16³ × 8. A variational autoencoder (VAE) decoder then changes this latent into a 64 × 64 × 64 occupancy grid. Each voxel in the grid shows if that location is part of the object. A voxel is a pixel in three dimensions. We add LoRA adapters to this model because its output guides the geometry stage.</p>
-<p>O-Voxel is the 3D format of TRELLIS.2. It is a sparse voxel grid. It keeps only the voxels on the object's surface. Each voxel keeps local geometry, such as a mesh vertex, and material attributes. Because the format is small, a CPU changes a mesh into O-Voxel in seconds. A GPU changes O-Voxel back into a mesh in seconds.</p>
-<p>Structured sparse latents come from TRELLIS. They keep 3D data in sparse tensors, which makes computation faster. The model uses only approximately 10% of the voxels in the grid, so it does not spend compute on empty voxels. Thus, the shape flow DiT and the texture flow DiT are sparse transformers. The sparse-structure flow DiT is a dense transformer.</p>
-<p>The shape flow DiT uses the occupancy grid and the DINOv3 feature tokens to make a latent. Another VAE decoder then changes this latent into O-Voxel geometry at a resolution of 512 × 512 × 512.</p>
-<p>We add LoRA adapters to the DiT at this stage because it controls the object's shape.</p>
-<p>In the last stage, the texture flow DiT uses the shape latent and the DINOv3 features as input. It defines the materials and textures of the geometry's surface. A VAE decoder then changes the latent into base color, metallic, roughness, and alpha values for each voxel. We do not add LoRA adapters to this stage. Our dataset has diffuse color maps, but it lacks the separate material maps this stage needs for training. Also, our problem is the shoe's shape. The base model already makes good colors and textures.</p>
-<p>Finally, the pipeline combines the geometry and material attributes into a textured mesh and exports it as a GLB file.</p>
-<p>We add LoRA adapters only to the sparse-structure flow DiT and the shape flow DiT. These DiTs control the object's shape and geometry. We freeze the texture flow DiT to keep its current capabilities.</p>
-<p>Our dataset contains diffuse color maps that include baked lighting effects. To train the texture flow DiT, we need separate material maps. The color maps in our dataset mix surface color with lighting. Thus, they are not correct targets for this training.</p>
-<p>If we train the texture flow DiT on these maps, it can learn to show lighting as a surface property. It can also forget what it learned before, a problem called catastrophic forgetting.</p>
-<p>Our subset has 188 shoes from the 1,030 objects in GSO. For a dataset this small, LoRA is a better choice than full fine-tuning. Full fine-tuning costs much more. It can also overwrite what the model already does well (its learned priors). Our configuration trains approximately 9.3 million adapter parameters in total for both targeted DiTs. We use rank 8 adapters in the attention and feed-forward (MLP) layers of the sparse-structure flow DiT. We use rank 16 adapters in the attention layers of the shape flow DiT. The rank sets the size of the adapter matrices. A higher rank lets the adapter learn more.</p>
-<p>A 3D model setup can need many dependencies and installation steps. We supply two Docker images (that you can run on Jobs or your own machine) with the necessary software. One image is for preprocessing, and one is for fine-tuning.</p>
-<p>To train your LoRA adapters and upload them to the Hub:</p>
-<p>Then we explain the fine-tuning script, its settings, and how each setting affects training.</p>
-<p>We’ll walk through three parts of the experiment:</p>
-<p>We save the preprocessed dataset so that all training runs can reuse it.</p>
-<p>The preprocessing container uses Blender to render 16 views of each object. LoRA training will use these views as conditioning images. Blender runs without a display, through the xvfb-run utility. The container also processes each object through the preprocessing pipeline. See the footwear dataset here for an example intermediate output. For our 188 objects, the full run took approximately 1 hour on an a100-large job. A compact version of the preprocessing pipeline is also available in this companion repository.</p>
-<p>For Hugging Face Jobs, we pass the following arguments:</p>
-<p>This container accepts a few more arguments (regardless of being run on Hugging Face Jobs or with Docker), that you can find documented over here. The steps taken in the preprocessing pipeline are documented in this section later.</p>
-<p>The training container loads the prepared dataset and a configuration preset or file. It records training metrics with Trackio. Use the Trackio dashboard to monitor the run.</p>
-<p>We use ‘ss’ and ‘shape’ to indicate the two modes we have for training the LoRAs. The ‘ss’ mode will finetune only the Sparse-Structure Flow DiT, whereas the ‘shape’ mode will finetune the Shape Flow DiT. Under the hood, they simply reference different config.json files to use for each stage. More details about the process is available in this section later.</p>
-<p>If you set --push-to, the container uploads adapter checkpoints to the Hub. The container accepts parameters that are also documented here for brevity. A compact script is also available in the same repository.</p>
-<p>If you want to play around and fine-tune with the already-processed dataset we have, feel free to use the following set of commands.</p>
-<p>The commands and flags are the same as for Hugging Face Jobs. Only the Docker options are different.</p>
-<p>If you want to use our already-preprocessed dataset locally on your machine of choice, use the following commands:</p>
-<p>Our trained LoRA adapters are in this repository: suvadityamuk/trellis-2-finetune-gso</p>
-<p>We use TRELLIS.2’s frozen encoders to convert the input meshes into training latents. We save these latents, so later runs do not have to encode the meshes again.</p>
-<p>We also render 16 views of each object in Blender. During training, we select one random view for each sample as the conditioning image. We keep 9 of the 188 objects for evaluation and train on the other 179. These held-out objects show whether the adapters work on objects unseen by the model during training.</p>
-<p>Some of the views that Blender rendered for one object</p>
-<p>The first snippet sets up the data. FLOW selects the flow DiT to train (ss or shape), and STEPS sets the number of optimizer steps. A batch size of 4 with 4 gradient accumulation steps gives an effective batch size of 16. Then, the snippet loads the LoRA config file for the selected flow DiT, makes the dataset in the TRELLIS.2 format, removes the held-out objects, and makes the data loader for fine-tuning.</p>
-<p>We use the peft library to insert LoRA adapters into the selected layers. TRELLIS.2 has a custom forward pass, so the standard PeftModel() wrapper does not work. Instead, we call inject_adapter_in_model(). This function adds the adapters directly to the model and keeps its custom interface.</p>
-<p>We keep the trainable adapter weights in 32-bit floating point (fp32) for numerical stability and use bfloat16 (bf16) autocasting for the forward pass. Autocasting lets PyTorch use lower precision for some operations, which decreases memory use. Autocasting does not change how the frozen backbone weights are stored.</p>
-<p>It’s important to note that our objective function here is good-old rectified flow matching (as seen in popular image-generation models like Stable Diffusion 3, Flux 2, and others). TRELLIS.2 used the same objective in pretraining, so it is a good choice for fine-tuning. For the theory, read this blog about flow matching.</p>
-<p>We update only the LoRA parameters in the sparse-structure and shape DiTs. All original model weights remain frozen.</p>
-<p>The snippets below show the core training loop for one stage. They are simpler than the container code and do not include some setup steps. For the full workflow, use the container commands.</p>
-<p>We initialize the optimizer and load DINOv3 to extract features from the input images.</p>
-<p>We then follow these steps within the training loop:</p>
-<p>The training loop computes the loss and updates the adapter weights. Gradient accumulation adds the gradients from 4 small batches before each optimizer step. Gradient checkpointing saves GPU memory by recomputing some intermediate values during backpropagation. The outer loop runs for a given number of optimizer steps, whereas the inner loop accumulates gradients over a set of batches.</p>
-<p>For each batch, DINOv3 encodes the conditioning image. For classifier-free guidance (CFG) dropout, the loop sets the conditioning to zero for a random fraction (p_uncond) of the samples. Then, it calculates the flow-matching loss with bf16 autocasting. After the inner loop, it clips the gradients to prevent very large updates and does an optimizer step. It logs the loss every 10 steps and saves an adapter checkpoint every 500 steps.</p>
-<p>We trained two adapters: one for the sparse-structure DiT and one for the shape DiT. The LoRA config files in the container image contain the full training settings: ss_flow_lora_gso.json for the sparse-structure flow DiT and slat_flow_img2shape_lora_gso.json for the shape flow DiT. Each run used one A100 80 GB on Hugging Face Jobs. The sparse-structure run took 7.2 hours, and the shape run took 3.6 hours.</p>
-<p>The training loss of the sparse-structure flow DiT falls quickly at the start, then more slowly. The loss of the shape flow DiT stays at approximately the same level. These curves show how the training objective changes, but they do not directly measure the quality of the generated geometry.</p>
-<p>Flow-matching loss varies with the sampled objects, noise, and timesteps. To find out if fine-tuning improves the geometry, we must also compare outputs on the held-out objects.</p>
-<p>The figure below compares outputs for five of the nine held-out objects. It shows the input image, the base model’s generated output, the base output after a rotation adjustment, the output with the footwear adapters, and the reference scan. In these examples, the soles from the fine-tuned model are closer to the scans.</p>
-<p>We also use three metrics to evaluate the geometry on the test set:</p>
-<p>In the chart’s nine-object comparison, the base model has a mean F-score of 0.276, compared with 0.803 for the model with the footwear adapters. Chamfer distance falls from 0.174 to 0.033, and normal consistency rises from 0.530 to 0.804. With both adapters, the F-score is better on all nine held-out objects.</p>
-<p>For the statistics of all runs, see this Trackio space.</p>
-<p>Phew, so there we go! We fine-tuned TRELLIS.2 for footwear generation by adding LoRA adapters to the two model components that control geometry. We prepared the data once, trained the adapters in separate jobs, and evaluated the outputs on held-out objects.</p>
-<p>The main lesson is to select a training target that agrees with the problem and the data that you have. For this experiment, we fine-tuned the structure and shape stages and froze the texture stage.</p>
-<p>Next, we can examine if the same choices help other 3D generation models, such as Pixal3D and UniLat3D.</p>
-<p>Gaussian-splat and world-generation models, such as HunyuanWorld 2.0 and NVIDIA Lyra 2.0, are also possible next steps. Their representations and training pipelines can need different methods.</p>
-<p>Thank you for following along, and see you in the next one! 👋🤗</p>
-<p>Visualize how noise transforms into images in your browser</p>
-<p>An interactive guide to 3D representations.</p>
-<p>You used the trainer given in the trellis2 repo and claim that this is something new? also I tried in kaggle and it doesnt work???</p>
-<p>An interesting application of LoRA for adapting models to specialized 3D generation tasks. It demonstrates how parameter-efficient training can make model customization more accessible without requiring the resources associated with full fine-tuning. Understanding the differences between LoRA, full fine-tuning, and other adaptation strategies is important when selecting an approach for a particular use case. This guide on LLM fine-tuning techniques provides additional insights into these methods and their trade-offs.</p>
-<p>Visualize how noise transforms into images in your browser</p>
-<p>An interactive guide to 3D representations.</p>
+                <p>2026-10-31 10:00 (updated @ 2026-11-05 08:11)</p>
+<p>TL;DR: Using âclever CSS tricksâ for Tufte CSS, or sidenotes, is probably a bad idea, as inlining sidenotes as the official Tufte CSS does can cause trouble for browser reader modes or mobile devices.</p>
+<p>This is an expansion of my rant in a comment on Lobsters about Tufte CSS. I think it might be helpful to have something you can link to, with screenshots/demonstrations of how things might fail. So here we go.</p>
+<p>However, before we start, please note that this page is not designed for viewing on narrow screens like phones. So if you are reading on a mobile device, I would recommend scrolling through the post for a feeling of sidenotes, and then turning on Reading Mode (if your browser has one).1</p>
+<p>I tested the page on Firefox and (Ungoogled) Chromium. If your browser supports Reading Mode but you canât open this page with it, please let me know!</p>
+<p>These two are footnote examples, by the way.</p>
+<p>Sidenotes are nice, and Tufte CSS beautifully demonstrates a way to incorporate sidenotes into the Web to be compatible with both wider views and narrower screens, with a little bit of CSS magic. 2</p>
+<p>Tufte CSS builds its sidenotes and margin notes upon inlined HTML elements plus a rather well-known CSS checkbox trick:</p>
+<p>You write your sidenote inline, like this:</p>
+<p>As it is one of the few styles that default to using serif fonts ( they use the ET Book font, a font designed by Dmitry Krasny, Bonnie Scranton, and Edward Tufte ), I love Tufte CSS nevertheless.</p>
+<p>Then, you wrap your note up with a span element with a label as the sidenote reference:</p>
+<p>As it is one of the few styles that default to using serif fonts  <label>...</label><span class="sidenote">  ( they use the ET Book font, a font designed by Dmitry Krasny, Bonnie Scranton, and Edward Tufte )</span> , I love Tufte CSS nevertheless.</p>
+<p>With tufte.css, the note should now be extracted from its context by browsersâ layout engines, and displayed on the side, just like any sidenote does:</p>
+<p>As it is one of the few styles that default to using serif fonts (  they use the ET Book font, a font designed by Dmitry Krasny, Bonnie Scranton, and Edward Tufte  ), I love Tufte CSS nevertheless.</p>
+<p>Sidenotes are automatically numbered using CSS counters in Tufte CSS. (This page doesnât do that, though.)</p>
+<p>Since sidenotes take a significant portion of horizontal space, they donât really fit on mobile screens or narrow browser windows:</p>
+<p>You probably donât want your text to get clamped to the left half of the already narrow screen:</p>
+<p>As it is one of the few styles that default to using serif fonts (  sidenote  ), I love Tufte CSS nevertheless.</p>
+<p>Or, if you are reading on a rather narrow screen right now, you probably donât want your text to look like this page. :p</p>
+<p>Tufte CSS makes use of the checkbox CSS hack to make sidenotes collapsible on narrower screens:</p>
+<p>As it is one of the few styles that default to using serif fonts (   they use the ET Book font, a font designed by Dmitry Krasny, Bonnie Scranton, and Edward Tufte  ), I love Tufte CSS nevertheless.</p>
+<p>(For the sake of demonstration, I didnât style the checkbox. You may try toggling the checkbox to see how it controls the display of the âsidenoteâ.)</p>
+<p>This sounds really good: mobile-friendly, JavaScript-less sidenotes! Also, arguably, sidenotes are actually better suited on the web than footnotes, as web pages are quite different from book pages, and the footnotes, if placed in the âfooterâ of a web page, can be a pain to navigate to.3 Iâve seen quite a few blog sites heavily using Tufte-CSS-like sidenotes and they all work pretty wellâ¦ until they donât.</p>
+<p>Unless they provide links and backlinks to jump back and forth between footnotes and their references.</p>
+<p>The main problem is that HTML does not really expect a less important, collapsible, floating, potentially display: block element to reside in a paragraph. And text selection, reader modes, screen readers, etc. all build on the same premise.</p>
+<p>Text selection can be non-intuitive with inline sidenotes:</p>
+<p>As it is one of the few styles that default to using  serif fonts  They use the ET Book font, a font designed by Dmitry Krasny, Bonnie Scranton, and Edward Tufte. , I love Tufte CSS  nevertheless.</p>
+<p>The above showcases what text you will actually select if you drag your mouse from âserif fontsâ to âTufte CSSâ. Iâm not sure what most people would expect when they try to select (and maybe copy) from âserif fontsâ to âTufte CSSâ, but I certainly donât want the sidenote to be included, as the selected/copied text will be:</p>
+<p>serif fonts  They use the ET Book font, a font designed by Dmitry Krasny, Bonnie Scranton, and Edward Tufte.  , I love Tufte CSS</p>
+<p>It can certainly get more chaotic if you put more sentences or block elements into your sidenotes; or it may be less so, depending on whether you spend the time to tailor the sidenote clauses to their context.</p>
+<p>Reader modes4 (and M-x eww, if I may, or any other text-mode browsers) and screen readers follow more or less the same DOM-based logic. They ignore those fancy CSS stylings and lay out text as it appears in the DOM, just like our previous text selection example. This means what looks like a pretty sidenote might turn out to be disastrous:</p>
+<p>See Firefox Reader View for clutter-free web pages and Use reading mode in Chrome for example.</p>
+<p>In print, Tufte has used the proprietary Monotype BemboSee Tufteâs comment in the Tufte book fonts thread. font.</p>
+<p>The above text copies and pastes (and also displays in Firefox Reader View) like this:5</p>
+<p>In print, Tufte has used the proprietary Monotype BemboSee Tufteâs comment in the Tufte book fonts thread. font.</p>
+<p>Yup, currently there is no space between âBemboâ and âSeeâ.</p>
+<p>In print, Tufte has used the proprietary Monotype Bembo[ ] See Tufteâs comment in the Tufte book fonts thread. font.</p>
+<p>And TalkBack reads it (when opened in Firefox for Android) as follows:</p>
+<p>In print, Tufte has used the proprietary Monotype Bembo _ one _ one _ space _ See Tufteâs comment in the _ Tufte book fonts _ link _ thread. _ font.</p>
+<p>Iâm not sure about TalkBack and other screen readers: to me, a sighted, English-as-a-second-language reader, inline sidenotes actually sound more âcontextualâ than sidenotes extracted into separate paragraphs. But as an Emacs user, I definitely wish these sidenotes worked better in text-mode browsers.</p>
+<p>Call me addicted or whatever. â  Sorry for the troll. Please read on. ð¥²  But I find buttons â¦ really tempting. Part of it might come from a bit of a fear of missing out, as this comment on Lobsters argues (emphasis mine):</p>
+<p>Footnotes are always a mandatory disruption to the flow of reading, because readers canât tell up front whether a footnote is worth the effort or not. Like when reading on paper, a footnote should always be in view and never require interaction, so it can be read with just a glance. â¦</p>
+<p>So, when I think clicking on a button might reveal more content, I click on it.</p>
+<p>Now, please tell me, did you notice that âââ checkbox label? If so, did you click on it at first sight? Well, at least for me, I would: I canât tell whether a footnote is worth the effort or not, so I just un-collapse it to see what it is. Sometimes, I unfortunately catch a glimpse of the very suspicious-looking symbol even before I start reading the paragraph, and have to hold back my thirst for click-click-clicks.</p>
+<p>Also, the âââ symbol might be quite confusing. I mean, I wouldnât expect an XOR or direct sum symbol there, but I also wouldnât think of it as a hint for collapsed content: for me, itâs typically used for collapsible lists, generally located over the left margin and definitely never inlined.</p>
+<p>Andâ¦ sometimes itâs even worse, as nice people may considerately make the symbol even larger so that it can be more mobile-friendly. âââ  I actually planned to make this button do nothing. But that would be too much of a troll. ð¥²  And, oh dear, how can I ever resist clicking on this juicy, squishy button?</p>
+<p>And this is when I usually reach for Reader Mode, which, as discussed above, doesnât really work with inline sidenotes.</p>
+<p>Anyway, this clicking, whether tempting or not, is quite against the philosophy of Tufte CSS in my opinion:</p>
+<p>Tufte CSS styles links with only underlines and no special colors, because:</p>
+<p>Blue text, while also a widely recognizable clickable-text indicator, is crass and distracting.</p>
+<p>It favors sidenotes over footnotes, because:</p>
+<p>Sidenotes are like footnotes, except they donât force the reader to jump their eye to the bottom of the page, but instead display off to the side in the margin.</p>
+<p>Collapsed sidenotes, likewise, donât force the reader to move their eyes. Instead, now they require the reader to move their fingers. And with certain styling, they can be as distracting as blue links.</p>
+<p>Tufte CSS also explains the collapsible design:</p>
+<p>The goal is to present related but not necessary information such as asides or citations as close as possible to the text that references them. At the same time, this secondary information should stay out of the way of the eye, not interfering with the progression of ideas in the main text.</p>
+<p>But when sidenotes are collapsed, they are nowhere to be seen and canât be âas close as possibleâ; when they are expanded, they do interrupt the text flow.</p>
+<p>Astute readers might have noticed that there are two (or three?) kinds of notes on this page:</p>
+<p>Fake sidenotes, for demonstration purposes only.</p>
+<p>I didnât bother implementing CSS counters for these notes, so they are always numbered â1â.  Like this, I guess? Also, they donât have backlinks.</p>
+<p>Like this! These footnotes are properly numbered and have backlinks.</p>
+<p>The fake ones are indeed written in raw HTML, but the footnotes are directly generated from my Org-mode file, with a few workarounds to split up the footnote section. If you can convince your markup compiler to let you place the footnotes as you wish, then the following should generate the same footnotes-as-sidenotes for you:</p>
+<p>Write your sidenotes as footnotes, and place them right below the paragraph that references them:</p>
+<p>However, as you might notice, other blog posts on this blog donât actually use any sidenotes: there are only footnote blocks, whether you are on a mobile device or not.9 One of the reasons is that I donât think I can make those sidenotes actually align with their references with CSS.10 But another reason is that I now think of âfootnote blocksâ as a way of manual âpaginationâ (or as lubricant, as a way to cheat when Iâm too lazy to make two paragraphs logically coherent). I insert them where I see fit to insert a slight disruption, and just make sure they also look good and read smoothly in their textual, markup form, as plain-text files should.</p>
+<p>I implemented this instead on another, more academically focused blog.</p>
+<p>Also, unfortunately this blog has a sidebar (intentionally hidden on this page), which leaves very little space for sidenotes.</p>
+<p>This work is licensed under Creative Commons Attribution-ShareAlike 4.0 International</p>
+<p>Contents Â© 2026 CC BY-SA 4.0 - Powered by Nikola & Emacs Org Mode with nikola-orgmode</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/3d-lora-finetuning" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://kyo.iroiro.party/en/posts/why-not-tufte-css/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

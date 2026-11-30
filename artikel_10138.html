@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Unlocking Stable On-Policy RL on TPU with Bitwise-Zero Train–Inference Mismatch</title>
+    <title>Reflection AI’s CEO on how America can beat China at open-source AI</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10138.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,48 +15,101 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Unlocking Stable On-Policy RL on TPU with Bitwise-Zero Train–Inference Mismatch</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-29</p>
+        <h1>Reflection AI’s CEO on how America can beat China at open-source AI</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-30</p>
         
         <div class="article-body">
-            <img src="https://storage.googleapis.com/gweb-developer-goog-blog-assets/images/zero_tim_tpu_blog_header_1600x900.2e16d0ba.fill-1200x600.png" alt="Unlocking Stable On-Policy RL on TPU with Bitwise-Zero Train–Inference Mismatch" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://storage.googleapis.com/gweb-developer-goog-blog-assets/images/zero_tim_tpu_blog_header_1600x900.2e16d0ba.fill-1200x600.png" alt="Unlocking Stable On-Policy RL on TPU with Bitwise-Zero Train–Inference Mismatch" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Reinforcement learning (RL) for large language models is notoriously sensitive to numerical instability: even tiny discrepancies between rollout generation and gradient updates can destabilize training or stall convergence. In LLM RL, the model serves as the policy, π(action | previous tokens), and true on-policy learning requires every action in an update to be generated and evaluated by that exact same policy. While a synchronous loop ensures each rollout batch is scored using the same weights that generated it, a critical numerical requirement remains: the sampler and trainer must evaluate that policy identically.</p>
-<p>In practice, production RL stacks run sampling and training through separate, specialized execution paths. The sampler chooses each action token during incremental decoding and records its behavior logprob. The trainer evaluates the same token in batched forward-backward passes to compute its current logprob and gradients. Under the same weights, these differing execution paths can still assign different logprobs to the same token and context. The training schedule is on-policy, but the numerical execution has introduced a hidden off-policy gap that compounds over multi-turn trajectories.</p>
-<p>Our zero train–inference mismatch (Zero-TIM) implementation, developed in Tunix and verified at multi-host scale across 64 TPU v5p chips (DP8×TP8), closes this numerical gap. At the same weights, the sampler and trainer assign bitwise-identical logprobs to the same action and token history—bringing state-of-the-art, true on-policy stability to TPU RL training.</p>
-<p>A reduction is a tree of floating-point additions. Floating-point addition is not associative, so changing the tree changes where rounding occurs. The effect is easier to expose in bfloat16, which retains less precision than float32.</p>
-<p>The following bfloat16 example isolates the effect of reduction order:</p>
-<p>The same issue appears in model reductions: matrix products accumulate partial sums, normalization computes statistics, and tensor-parallel shards combine partial outputs. In our original stack, sampler decode and trainer forward used different token-array shapes and forward implementations. JAX specializes computations to their input shapes, and the training forward also runs inside a differentiated program.</p>
-<p>Across these paths, reduction order and intermediate precision were not consistently aligned. Floating-point rounding turned those arithmetic differences into different logprob bits. The weights and model equations were identical; the arithmetic was not.</p>
-<p>The contract is simple: across sampler decode, serving prefill, and trainer forward, all three paths must produce bitwise-identical logprobs for every sampled action—comparing raw floating-point bytes under the same rollout weights, token history, and sampling settings, with zero rounding or tolerance.</p>
-<p>Why three paths instead of two? In a decoupled RL stack, a direct sampler–trainer disagreement shows that a numerical gap exists, but not where it enters. Introducing serving prefill as a middle checkpoint turns alignment into a systematic two-step diagnostic that any RL stack can adopt:</p>
-<p>Sampler decode vs. prefill verifies that the serving engine agrees with itself between incremental token generation and full-sequence re-scoring, while prefill vs. trainer verifies that the serving and training engines agree across compilation and differentiation boundaries.</p>
-<p>Achieving Zero-TIM does not require merging the sampler and trainer into a single monolithic engine. Instead, we use a generalizable four-part recipe that bridges separate serving and training pipelines across multi-host TPU meshes: locking within-shard kernel accumulation, ordering cross-shard reductions, standardizing the logprob scoring tail, and wrapping serving kernels with custom differentiation rules.</p>
-<p>Inside each tensor-parallel rank, batch-invariant Pallas kernels control accumulation order and intermediate precision. Projection kernels traverse fixed contraction blocks in order, keeping the reduction blocking independent of token-row count. Partial products accumulate in float32, with explicit output casts.</p>
-<p>The production kernel initializes its scratch accumulator before the tile traversal, then applies this core to each tile:</p>
-<p>The next tile continues from the float32 accumulator, not the cast output. This construction covers the attention and MLP projections and the LM head. Dedicated kernels fix RMSNorm reductions and SwiGLU’s intermediate casts. The existing Pallas paged-attention forward is retained.</p>
-<p>For row-parallel projections, each tensor-parallel rank produces a partial output. We separate communication from addition: ppermute transports the partials, then every rank adds them in the same source-rank order.</p>
-<p>The reduction order is explicit in the program rather than selected by a collective implementation.</p>
-<p>Alignment must extend beyond model logits to the probability of the sampled action. Decode, prefill, and trainer apply matching sampling transforms, use the same fixed Pallas log-softmax construction, and select the recorded action token.</p>
-<p>Prefill and trainer score the action generated during rollout rather than choosing another action. We also preserve sampled token IDs across environment turns so that every path evaluates the same token history.</p>
-<p>The trainer reuses the serving prefill computation. Custom vector–Jacobian products retain the serving kernels for forward evaluation and provide their backward rules. The matmul example shows this separation:</p>
-<p>The differentiable replica mirrors the kernel’s accumulation and casts, but is used only to construct the pullback. Forward values still come from the serving Pallas kernel.</p>
-<p>Training places that forward inside a differentiated JAX program. We pass --xla_allow_excess_precision=false through XLA_FLAGS to the compiler process, constraining excess intermediate precision in the operations surrounding the Pallas kernels.</p>
-<p>Long trajectories are evaluated in fixed-size chunks, carrying the paged KV cache forward. All action logprobs feed the complete train-batch RL loss. The reverse pass propagates gradients through those cache connections and combines parameter-gradient contributions before the optimizer update.</p>
-<p>Across the AI systems community, eliminating train–inference mismatch has rapidly become a state-of-the-art requirement for stabilizing large-scale RL convergence. Recent open-source efforts—including vLLM with TorchTitan and RadixArk/LMSys Miles—have demonstrated how batch-invariant kernels and bitwise numerical alignment prevent off-policy drift during policy optimization.</p>
-<p>Our work delivers an open-source, modular JAX/XLA and Pallas implementation of this contract for TPU in Tunix. Verified across a multi-host 64 TPU v5p (DP8×TP8) mesh, these kernel and collective patterns provide a reusable blueprint that teams can adopt to achieve bit-exact on-policy RL across distributed JAX/TPU stacks.</p>
-<p>To benchmark our TPU kernels, we run a 200-step numerical verification test on the synthetic FrozenLake environment using a public Qwen3-8B checkpoint as a baseline test case using 64 TPU v5p chips with a DP8×TP8 mesh. The recipe uses a GSPO-token loss with leave-one-out advantages. We compare Standard training with trainer-old logprobs and no additional sampler correction, token-level truncated importance sampling (TIS), and Zero-TIM.</p>
-<p>The Zero-TIM configuration also uses token-in/token-out (TiTO) handling to preserve sampled token IDs across environment turns. The comparison runs retain their existing tokenization paths.</p>
-<p>Zero-TIM records zero mean absolute sampler–trainer logprob difference at every logged step in this window, while its training solve rate increases. Standard and TIS retain nonzero differences: TIS adjusts their contribution to the update without removing the underlying mismatch. Zero-TIM reaches higher observed solve rates in these runs.</p>
-<p>We developed Zero-TIM prototype as part of Tunix, Google's open-source, JAX-native library for LLM RL and post-training on Cloud TPU. The kernel patterns and three-way verification contract are modular by design—making them straightforward to adopt across existing multi-host JAX/TPU serving and training pipelines—and we are actively extending support to linear-attention and Mixture-of-Experts (MoE) architectures.</p>
-<p>From Files to Cited Answers in One API Call: Managed Ingestion and SearchDocuments in Agent Retrieval</p>
-<p>Multi-Turn Agentic Reinforcement Learning with Tunix and Gemma 4 on Google TPUs</p>
-<p>Securing Your Agents: A Hands-On Guide to Agent Anomaly Detection</p>
-<p>Did the user ask for this? Securing AI agents against intent hijacking with Semantic governance policies</p>
+                <p><p class="wp-block-paragraph">Reflection <a href="https://www.fastcompany.com/section/artificial-intelligence" title="AI">AI</a> has quickly become the West’s best hope to rival China on open-source AI. Misha Laskin, its cofounder and CEO, joins Rapid Response shortly after the release of Beam, Reflection&#8217;s first open-weight model, to explain why he sees open models as a way to own intelligence rather than rent it. Plus, Laskin makes the national security case for American models that win on merit, and where Nvidia chips fit into the race with China.</p>
+
+
+
+<p class="wp-block-paragraph"><em>This is an abridged transcript of an interview from</em> <a href="https://mastersofscale.com/episode_category/rapid-response/?utm_source=chatgpt.com"><em>Rapid Response</em></a><em>, hosted by the former editor-in-chief of Fast Company Bob Safian. From the team behind the Masters of Scale podcast, Rapid Response features candid conversations with today’s top business leaders navigating real-time challenges. Subscribe to Rapid Response wherever you get your podcasts to ensure you never miss an episode.</em></p>
+
+
+
+
+
+
+
+<p class="wp-block-paragraph"><strong>The big AI frontier models from Anthropic, OpenAI, and Google are closed models, which, if I understand it right, means everything is controlled and owned by the model provider. Reflection AI is dedicated to open models. A month ago, you released Beam, which is open-weight. Can you explain what open or closed means?</strong></p>
+
+
+
+<p class="wp-block-paragraph">The difference between closed and open models is that it&#8217;s important to live in a world where you have both. The analogy I use for why you need both is real estate. In real estate, you have a rental market and an ownership market, and no one argues that it needs to be only rental or only ownership. It&#8217;s well understood that there are reasons both to rent property and to own property, and each has its pros and cons. What comes with rental is that it&#8217;s a turnkey, easy solution where you don&#8217;t have to worry about as many things, right? If your sink doesn&#8217;t work or something like that, you call the landlord. With the ownership market, you&#8217;re typically financially a bit more mature, but then you have to deal with all the overhead. Now you have to go fix your own sink or find someone who will fix it, right? You have to deal with all the complexities of it.</p>
+
+
+
+<p class="wp-block-paragraph">The intelligence market is a lot more nascent than the real estate market. Artificial intelligence started off in rental because that is the easiest way to consume intelligence. You just take it off the shelf and run with it. For enterprises, startups, and government agencies, as they get large in their consumption of AI, there are often reasons to start considering open models for certain workloads. Typically, if you&#8217;re consuming, let&#8217;s say, $100 million or more a year in closed models, there are reasons to bring it under your control as much as possible. You want to be able to drive better cost performance. By owning the model, you can customize it against your data. So now we&#8217;re moving into a market that supports both rental and ownership. I suspect we&#8217;ll be in a world where both coexist.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>For you guys, in building Reflection AI, you&#8217;re going into the purchasing market. You&#8217;re like a developer, I guess. I don&#8217;t want to overextend this analogy.</strong></p>
+
+
+
+<p class="wp-block-paragraph">What ended up happening, until very recently, was that Western open-model capabilities receded significantly, both relative to closed models and to Chinese open models. So we stepped into the role of building open models ourselves. We don&#8217;t view this in a China-hawkish way as a negative, in the sense that there are great models coming from China. But if there weren&#8217;t good open models coming from China, there would be no good open models at all, and I think that would be a much worse world to live in than a world where there are good open models coming from one place.</p>
+
+
+
+<p class="wp-block-paragraph">It&#8217;s important for national security, and it&#8217;s important that there&#8217;s a balance in the production of great open models, ideally from as many countries as possible. But the reality is that there are probably three geopolitical pockets that can support the development of such things: America, China, and potentially Europe.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>You guys said that Beam matches the performance of Chinese open models with less compute. So in one step, you sort of leapfrogged ahead of them?</strong></p>
+
+
+
+<p class="wp-block-paragraph">Over the last year, we assembled a frontier team. The team went from around 20 or 25 researchers to around 200. It&#8217;s quite a challenge to get the best people to come in and build this with you at that kind of cadence. After that, we scaled up the model training in a matter of months. Our big run for Beam 1 started in July. Within three months we shipped our first model.</p>
+
+
+
+<p class="wp-block-paragraph">This model, I&#8217;d say, landed a couple of months behind the overall frontier of open intelligence at the time. What that means is that it was as capable as certain Chinese models, but it was not overall as capable as the best Chinese models. It&#8217;s incredibly reasoning-efficient, so it solved the same tasks as other comparable models three to four times faster, with three to four times fewer tokens. I think when we launched it, it was one of the top two American open models.</p>
+
+
+
+<p class="wp-block-paragraph">The place where we&#8217;ve seen a lot of demand and pull for a model like Beam has been in regulated industry and the public sector in the U.S. Those companies will not, or cannot, use Chinese open models for one reason or another. And now we&#8217;re gearing up. We are training our next model. It&#8217;s already much stronger. You&#8217;re in that kind of cadence where you&#8217;re going to be releasing models, and the goal is to set a new frontier of open intelligence. We have our work cut out for us.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Nvidia&#8217;s invested about $800 million in Reflection, with some reports even suggesting an acquisition is possible. The allegations around a Chinese spy—</strong>i<strong>t&#8217;s all a little awkward. How has it impacted your relationship with Nvidia?</strong></p>
+
+
+
+<p class="wp-block-paragraph">The relationship between Nvidia and, I&#8217;d say, the open-source ecosystem broadly continues to be strong. Nvidia kind of went on record to say that they&#8217;re continuing to support the open-source ecosystem. What matters is incentives. It&#8217;s very important to this country, and very important to a company like Nvidia and other chipmakers, that strong open-source models exist. In the chipmaker case, they provide a diverse set of customers for those chipmakers, rather than all their business being concentrated among a small handful of customers.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Jensen was sort of encouraging looser chip sales to China. Aside from any China espionage story, if your business is around U.S. national security, I could see you having some relief, maybe some calm, that you might be able to have access to things that not everyone you&#8217;re competing with will have access to.</strong></p>
+
+
+
+<p class="wp-block-paragraph">If you&#8217;re able to secure certain resources that another country can&#8217;t, you have an edge in building better models there. But nonetheless, I think about how we win by merit. To beat an opponent in a race, you can run faster or you can trip your opponent, and I think running faster is the right mentality to have.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>I was backstage at a conference recently with a group of CEOs, and they were sort of confessing that they don&#8217;t really need AI models to advance very much from here, at least in the near term. They&#8217;re having a hard enough time implementing capabilities that already exist. Are they right in some ways? How good is good enough?</strong></p>
+
+
+
+<p class="wp-block-paragraph">Well, I do think that a lot of models have gotten good enough to solve a lot of tasks. When you&#8217;re an enterprise, you have to integrate these things into existing processes, and while they might be good enough, the integration of those systems into your processes is still a challenge.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>There are some enterprises that were less tech-mature, right, that I think were sort of hoping, or maybe it was hinted to them, that AI is a way you can make yourself more mature. What they&#8217;re finding is, no, they&#8217;ve got a lot of work they have to do. Yes, you&#8217;re moving faster than you ever have. Yes, you&#8217;re better than you ever have. And you&#8217;re falling further behind, right? Because other folks who are more integrated in this way can use the tools and get up to speed that much faster.</strong></p>
+
+
+
+<p class="wp-block-paragraph">That&#8217;s right. It depends who your competition is, but I think this is where young companies that are starting from scratch have a pretty large advantage. It&#8217;s much easier to design a new process from scratch that is fit for agentic workloads than it is to go in and replace something that&#8217;s already running with AI.</p>
+
+
+
+<p class="wp-block-paragraph"></p></p>
                 <p style="margin-top: 25px;">
-                    <a href="https://developers.googleblog.com/unlocking-stable-on-policy-rl-on-tpu-with-bitwise-zero-traininference-mismatch/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.fastcompany.com/91648657/reflection-ais-ceo-on-how-america-can-beat-china-at-open-source-ai" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

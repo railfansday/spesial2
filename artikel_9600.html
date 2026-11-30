@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Add Four Cost Guards to a Streaming Next.js AI Route with Upstash Redis (Step by Step)</title>
+    <title>What Chasing the Holy Grail of Hacking Was Like</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9600.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,64 +15,47 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Add Four Cost Guards to a Streaming Next.js AI Route with Upstash Redis (Step by Step)</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-29</p>
+        <h1>What Chasing the Holy Grail of Hacking Was Like</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-30</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fraw.githubusercontent.com%2Feng-AhmedMahmoud%2Fnextjs-ai-cost-guard%2Fmain%2Fdocs%2Fcover.png" alt="Add Four Cost Guards to a Streaming Next.js AI Route with Upstash Redis (Step by Step)" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://eu-images.contentstack.com/v3/assets/blt6d90778a997de1cd/blt64c5b91d356b8f36/695dcdfe65f0530fe8307f73/2WE59B9.jpg?disable=upscale&amp;width=1200&amp;height=630&amp;fit=crop" alt="What Chasing the Holy Grail of Hacking Was Like" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fraw.githubusercontent.com%2Feng-AhmedMahmoud%2Fnextjs-ai-cost-guard%2Fmain%2Fdocs%2Fcover.png" alt="Add Four Cost Guards to a Streaming Next.js AI Route with Upstash Redis (Step by Step)" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://eu-images.contentstack.com/v3/assets/blt6d90778a997de1cd/blt64c5b91d356b8f36/695dcdfe65f0530fe8307f73/2WE59B9.jpg?disable=upscale&width=1200&height=630&fit=crop" alt="What Chasing the Holy Grail of Hacking Was Like" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>This tutorial is sponsored by Upstash. What to write about, how to approach it and what to think of it were all my calls. Each behaviour described below is covered by a test that ran against a real Upstash database.</p>
-<p>You have a chat route that calls streamText and streams the answer to the browser. It works, and it has no idea what any single response costs. This tutorial bolts that awareness on in eight steps, without rewriting the route.</p>
-<p>If you read my notes on streaming AI responses in Next.js, your route already stops the model when someone closes the tab. The open question is how much it may spend while the tab stays open.</p>
-<p>All the code comes from a small open-source app, so you can check your work against something that runs:</p>
-<p>One function, admitChat(), runs before the model call. It either refuses the request with a 429 or 503 and a Retry-After header, or it returns a lease. The lease holds a worst-case token reservation and a stream slot. When the stream ends, lease.settle() replaces the reservation with the real usage, frees the slot and adds the request's cost to a daily spend counter.</p>
-<p>Four guards, because model providers charge per token and a per-minute request cap can't see tokens:</p>
-<p>The last three run inside a single Lua script on Upstash Redis, so admission is one round trip and all-or-nothing.</p>
-<p>Here's the kind of route this tutorial starts from:</p>
-<p>Create a Redis database in the Upstash console. Put it in the same region as your functions; that choice matters more for latency than anything in the code below. Copy the REST URL and token into .env.local:</p>
-<p>Install the two SDKs. Pin the rate limiter to the version the tests in this post ran against:</p>
-<p>Side note for anyone working with coding agents: Upstash can give an agent a temporary database from a single POST request, no sign-up needed. It lasts three days unless you claim it in the console. This project's first test runs used one.</p>
-<p>Out of the box, @upstash/redis retries a failing call five times with exponential backoff, roughly four seconds in all. A background worker can afford that wait. A user staring at a chat box can't, so give it one quick retry and cut every call off at two seconds.</p>
-<p>Next, put every number that decides cost in lib/config.ts:</p>
-<p>Create lib/guard/index.ts. Build the limiters at module scope: @upstash/ratelimit keeps an in-memory ephemeralCache of blocked identifiers, and on a warm instance it refuses those repeat offenders without touching Redis at all.</p>
-<p>Now start admitChat() with the request check:</p>
-<p>Both the catch and the reason check are there because of two behaviours I pinned in tests, run with @upstash/ratelimit 2.2.3, the latest release at the time of writing:</p>
-<p>Failing open is a reasonable default for most endpoints, since a flaky dependency shouldn't take your API down with it. An endpoint that spends money on every call deserves the reverse, so this code turns both cases into a 503.</p>
-<p>You may be tempted to reuse the rate limiter for tokens: limit(userId, { rate: estimatedTokens }) subtracts n units instead of one. The behaviour tests (same 2.2.3 release) show why that's a poor fit for a budget. Give a limiter 1,000 units, spend 900, then ask for 500. The request is refused, as expected. But with fixedWindow or slidingWindow the refused 500 units are still counted, so the window now shows 0 remaining and a 50-unit request fails too. tokenBucket refuses the 500 without consuming them, leaving 100. Counting refused units makes sense for punishing a hammering client. For a budget it means one oversized request can lock a user out.</p>
-<p>There's a second problem: you only learn the real token count when the stream finishes. So the budget works in two moves. At admission, reserve estimated input + maxOutputTokens. At settlement, add actual - reserved, which is almost always negative.</p>
-<p>Create lib/guard/scripts.ts. The admit script checks the spend cap, then stream slots, then the budget, and only writes once every check has passed:</p>
-<p>createScript tries EVALSHA first and only sends the full body with EVAL when the server hasn't cached it yet. A refusal returns before anything is reserved, so there's nothing to roll back.</p>
-<p>Back in lib/guard/index.ts, add the key helpers:</p>
-<p>Then continue admitChat() where step 2 stopped:</p>
-<p>The per-day keys carry a 48-hour TTL, so old counters disappear without a cleanup job.</p>
-<p>The slot logic is already in the admit script. Each user has a sorted set whose members are lease ids, scored by the time each stream started. Before counting, ZREMRANGEBYSCORE drops any member older than the slot TTL.</p>
-<p>That pruning line is what keeps a crash from locking people out. A function that dies mid-stream never reaches its cleanup code, so without an expiry its slot would stay taken until someone deleted the key by hand. Tie the TTL to the longest a healthy stream can live, which is the route's maxDuration. Add this to the route now:</p>
-<p>Free users get one slot and pro users get three. When the set is full the script returns code 1, and the route answers 429 too_many_streams with Retry-After: 5. You can see it in the demo by sending from two tabs, or with its Fire 3 requests at once button.</p>
-<p>Per-user limits bound each user. Nothing so far bounds the total. The breaker is a single counter per UTC day, spend:{YYYY-MM-DD}, that every settlement adds to. The admit script reads it first: past the hard cap it returns code 3 and the route sends a 503 until the day rolls over; past the soft cap it sets degraded, which moves new requests onto the fallback model.</p>
-<p>Store the counter in integer micro-dollars. A price quoted in USD per million tokens is numerically equal to micro-dollars per token ($3 per million is 3 micro-dollars per token), so the cost never needs a float. Add this to lib/guard/index.ts:</p>
-<p>Then map the tier to a model in lib/model.ts. The repo's version swaps in a built-in mock model when no AI Gateway credentials are set; the core is one line:</p>
-<p>Know the gap before you rely on it. The breaker compares against spend that has already been committed, so streams in flight can push past the hard cap by up to open streams × one request's maximum cost. Reserving spend at admission, as the budget does with tokens, would close it. I left the bound in place for a breaker.</p>
-<p>Finish admitChat() by building the lease. Add these types near the top of the file:</p>
-<p>The ??= is the important part. The first call to settle() starts the write, and every later call gets that same promise back. done resolves once the write has landed or failed, which step 7 relies on.</p>
-<p>Replace the route from the start of the tutorial with this:</p>
-<p>I tested what AI SDK 7 calls for each way a stream can end:</p>
-<p>Aborts, missing usage and crashes all lean towards charging too much. Provider errors are the exception: most happen before any text is generated, and billing a user for your provider's outage is worse than under-counting a little.</p>
-<p>Two more settings keep this honest in production. after() stops a serverless runtime from freezing before settle reaches Redis. And req.signal only fires on disconnect if the platform forwards it: on Vercel add this vercel.json, and on Cloudflare Workers add enable_request_signal to compatibility_flags in wrangler.jsonc.</p>
-<p>You don't need a cloud database to test. SRH is a container that speaks the Upstash REST API in front of a plain Redis, and the repo's docker-compose.yml runs both:</p>
-<p>The repo has 22 tests. Each run writes under its own key prefix and deletes its keys afterwards. Two files are worth copying into your own project as they are: test/ratelimit-behaviour.test.ts pins the timeout-versus-throw split and how each algorithm treats refused units, and test/stream-callbacks.test.ts pins the callback order above. If a library upgrade changes either, your CI goes red before your billing changes.</p>
-<p>Then start the app with the same two variables and run the end-to-end smoke script from another terminal:</p>
-<p>It checks that a finished stream settles to a real count below the 1,024-token reservation and frees its slot, that a second concurrent stream gets 429 too_many_streams, that an aborted stream frees its slot while keeping its reservation, and that an empty body is a plain 400. It reads state from the demo's /api/usage route, so copy that route too if you point it at your own app. The live demo runs on Cloudflare Workers, and the same script runs against it.</p>
-<p>You now have a route that refuses bursts, reserves the worst case before it calls the model, caps how many answers one user can stream at once, and shuts itself off when the day's spend runs out, with admission costing a single Redis round trip. I run the identical code locally with next start and in production on Cloudflare Workers.</p>
-<p>Compare your version against the repo, and try to break the demo from two tabs. If you wire this into your own route and hit a case the tests don't cover, tell me in the comments.</p>
-<p>Upstash docs used for this tutorial: Getting started with Redis · Ratelimit features · Ratelimit algorithms · Scripts and EVAL · Local development with SRH</p>
-<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
-<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
-<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
-<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
+                <p>Cybersecurity In-Depth: Getting answers to questions about IT security threats and best practices from trusted cybersecurity professionals and industry experts.</p>
+<p>Xint.io's Brian Pak shares how an AI system his team built surfaced a critical, unauthenticated remote-code-execution path in nginx in just 90 minutes — and why finding it raised bigger questions about the future of vulnerability research.</p>
+<p>For some, it's a zero-click exploit against the latest smartphone. For others, it's breaking out of a virtual machine, or finding a vulnerability in something that millions of people use every day.</p>
+<p>But for my team and me, it's an unauthenticated, remotely exploitable vulnerability in the software that runs the Internet. No credentials. No user interaction. No bizarre configuration that nobody actually uses. Just an attacker, a network connection, and a server that does something it was never supposed to do.</p>
+<p>The kind of bug that makes other hackers put down whatever they're working on and say, "Wait. You found *what*?" That's the holy grail. We've been chasing it for a very long time, and last week, we found it in nginx.</p>
+<p>If you've spent any time working with web infrastructure, you've encountered nginx. It's one of the most widely deployed web servers in the world. It handles requests, proxies traffic and quietly keeps an enormous number of websites and applications running.</p>
+<p>Related:The 'Industrial Accidents' Behind Rogue AI Agent Attacks — and the Sandbox Failures Exposed</p>
+<p>For a vulnerability researcher, a target like nginx is simultaneously irresistible and intimidating. It's mature, open source, performance-oriented, and has been scrutinized by security researchers for years. But we kept wondering. What if we could find a vulnerability in a system that millions of people depend on, that has been examined, tested, and hardened for decades? It's not that nobody has ever found bugs in it. But finding a remotely exploitable vulnerability with broad real-world impact, particularly under a default configuration? You can spend months digging through a mature codebase and come away with nothing.</p>
+<p>Over the years, we've learned that great vulnerability research is about knowing where to look, recognizing patterns, questioning assumptions, and having the intuition to pursue something that looks unimportant at first glance.</p>
+<p>When large language models began to reason about complex programs, we started asking ourselves a question that sounded a little crazy at the time: "What if we could take everything we've learned about hacking and teach a machine to do it?" Not just to highlight suspicious code or generate a report. Something that could investigate a codebase, come up with hypotheses, test them, realize when an idea didn't work, and keep digging.</p>
+<p>As a result, we built the machinery (harness) around the models — creating environments for testing hypotheses and tools for exploring complex codebases. Ways to reproduce findings, challenge assumptions, and distinguish something that merely looks vulnerable from something exploitable.</p>
+<p>Related:Hugging Face Breach Raises Big Questions About AI Security Controls</p>
+<p>Over time, what we built became something much more capable than simply asking an AI to review code. It was starting to feel like we had found a way to multiply ourselves. So we pointed it at something really difficult.</p>
+<p>When we turned Xint toward nginx, we didn't know what to expect. But during a 90-minute scan that covered roughly 50,000 lines of code (without a human researcher guiding it), the system surfaced what would become our most severe nginx finding. For context, 90 minutes is barely enough time for a human researcher to become properly acquainted with a complex codebase.</p>
+<p>Of course, we've been doing this long enough to know better than to celebrate immediately. So we did what hackers do. We tried to prove it wrong.</p>
+<p>We investigated the behavior, challenged the assumptions, worked through exploitability, and examined what an attacker could actually achieve. Eventually, we had identified five distinct, exploitable vulnerabilities in nginx, which we called nginx2root. A short celebration</p>
+<p>We had finally found something we had always wanted to find. And now we needed to make sure nobody got hurt because of it. This is software that sits at the heart of real infrastructure, serving real users, running real businesses. If we could find it, someone else could too.</p>
+<p>Related:'God Mode' Flaws Could Wreak Border-Control Havoc</p>
+<p>Suddenly, the most important question was how to make sure people were protected before the details became public. That meant working through the much less glamorous side of vulnerability research: understanding the affected configurations, communicating with maintainers, coordinating fixes with infrastructure providers, and deciding what information could safely be shared and when.</p>
+<p>We should be clear about something. AI didn't magically hack nginx on its own. There were years of research behind the system, countless experiments that didn't work, researchers building and improving its capabilities, and a lot of human effort involved in validating its findings.</p>
+<p>But that's exactly what makes the result interesting. We didn't build a machine that somehow replaced our collective experience. We built a system that could put that experience to work in ways we couldn't have imagined a few years ago.</p>
+<p>nginx2root left us thinking about something bigger.</p>
+<p>If a system can discover a vulnerability like this with so little human guidance, what happens when these capabilities become widely available? When models are even better?</p>
+<p>For the longest time, finding a truly exceptional vulnerability was an achievement reserved for an elite group of skilled researchers. But that may no longer be true. For years, we thought the holy grail was finding the ultimate exploit. But maybe it's getting to every exploitable bug before the attackers do. Either way, we have a lot more hacking to do.</p>
+<p>Brian Pak is the Co-founder and CEO of Xint, an offensive cybersecurity firm that helps enterprises and government organizations proactively identify and remediate security vulnerabilities. He leads teams that specialize in advanced penetration testing and AI-driven automation for vulnerability discovery and analysis. A world-class security researcher, Brian and his team have achieved nine championships at DEFCON CTF, the world’s most prestigious hacking competition. He also contributes to strengthening Korea’s cybersecurity ecosystem, serving as an advisor to initiatives such as the SK Group Information Security Innovation Committee. In recognition of his impact, he has received numerous government honors, including a Presidential Citation and Ministerial Awards from the Ministry of Foreign Affairs and the Ministry of Science and ICT.</p>
+<p>It's a Bot World. We're Just Living in It</p>
+<p>Behind the Alias: How One Researcher Unmasked a Decade of Ransomware Actors</p>
+<p>What We Missed: Nvidia CEO Scandal Rocks AI Industry</p>
+<p>Navigating Vulnerability Hysteria in the AI Era</p>
+<p>As Test Takers Turn to AI, Exam Security Plays Catch-Up</p>
+<p>Copyright © 2026 TechTarget, Inc. d/b/a Informa TechTarget. This website is owned and operated by Informa TechTarget, part of a global network that informs, influences and connects the world’s technology buyers and sellers. All copyright resides with them. Informa PLC’s registered office is 5 Howick Place, London SW1P 1WG. Registered in England and Wales. TechTarget, Inc.’s registered office is 275 Grove St. Newton, MA 02466.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/ahmed_mahmoud360/add-four-cost-guards-to-a-streaming-nextjs-ai-route-with-upstash-redis-step-by-step-11c" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.darkreading.com/vulnerabilities-threats/chasing-holy-grail-hacking" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

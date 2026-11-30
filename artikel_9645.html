@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>180B Parameters, 32GB of RAM: Pushing MoE Inference to the Limit with Transformers</title>
+    <title>Post-quantum cryptography is breaking government censors</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9645.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,176 +15,100 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>180B Parameters, 32GB of RAM: Pushing MoE Inference to the Limit with Transformers</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-29</p>
+        <h1>Post-quantum cryptography is breaking government censors</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-30</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/moe-expert-streaming/thumbnail.png" alt="180B Parameters, 32GB of RAM: Pushing MoE Inference to the Limit with Transformers" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://xetera.dev/_astro/og.BRscLWlv.png" alt="Post-quantum cryptography is breaking government censors" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/moe-expert-streaming/thumbnail.png" alt="180B Parameters, 32GB of RAM: Pushing MoE Inference to the Limit with Transformers" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://xetera.dev/_astro/og.BRscLWlv.png" alt="Post-quantum cryptography is breaking government censors" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Streaming MoE experts directly from SSD gets within 6% of Strata on token generation.</p>
-<p>I've been trying to rely less on online models and run bigger ones locally.
-At home I have a PC with two RTX 4090s (let's call it Orthrus - the two-headed hound
-of Greek mythology), and for work I have a MacBook M5 with 32G of unified memory.</p>
-<p>Orthrus runs on Windows 11, because my kids play games all the time. I had a
-dual boot with Ubuntu, but their games ended up taking most of the two
-terabytes of disk.</p>
-<p>I am also a huge fan of RMD (rooms moving development): one hour in the kitchen
-sipping my coffee, two hours at my office desk, then the sofa. A fixed desktop
-tower is not for me.</p>
-<p>My first experiment was to run Qwen 3.8 27B with llama.app on Orthrus and use
-it from my laptop through pi. That model does the coding tasks, an online
-model like Opus does the orchestration, and the second RTX runs a FIM model for
-auto-completion in Neovim.</p>
-<p>When I talked about this on social networks, I got very strong feedback: use
-Strata with Qwen3.8-Flash-Next.</p>
-<p>Strata is an inference engine for MoE models like Qwen. Only the hot experts
-stay in VRAM, the rest goes to RAM, or even to disk. Experts are 90%+ of a MoE
-model's weights, so a 180B model like this one can run on a GPU with much less
-memory. Like my RTX 4090!</p>
-<p>It works on a laptop too, and I stumbled on
-this blog post doing
-exactly that: Qwen3.8-Flash-Next on a 32 GB Mac M4, faster than llama.cpp, at
-13.5 tok/s.</p>
-<p>That's too slow for how I use coding agents, but it's an interesting itch to
-scratch. A whole range of MoE models don't fit in a MacBook's unified memory and
-could run at a decent speed.</p>
-<p>Before committing to Strata, I looked at what llama.cpp, vLLM and Transformers
-do when a MoE model doesn't fit. Three questions matter: where do the experts
-live, where does the expert matmul run, and what moves on each token?</p>
-<p>llama.cpp maps the GGUF file with mmap and can keep the experts on the
-CPU (--cpu-moe, --n-cpu-moe N, -ot "exps=CPU", or --fit on to pick for
-you). Those experts are also computed on the CPU, so only the activations
-cross PCIe, never the weights. Great when the experts fit in RAM. When they
-don't, the page cache thrashes. A GPU expert cache (--moe-cache-mib) just
-landed, but it fragments the graph (2 splits per token become 50) and loses
-~10% even when everything fits.</p>
-<p>vLLM's --cpu-offload-gb N puts N GB of weights in pinned RAM, and kernels
-read them in place over PCIe. For a MoE layer, that's only the routed experts,
-but nothing is cached: a hot expert crosses PCIe again on every token, and
-there's no disk tier. By default the offloaded weights include dense layers,
-read on every token; --cpu-offload-params experts keeps it to the experts. That fits vLLM's big
-batches, which touch almost every expert anyway, less so one user on one GPU.</p>
-<p>Transformers offloads through Accelerate (device_map="auto",
-offload_folder), one module at a time: hooks copy its weights to the GPU
-before forward. For a MoE, that module is a layer's whole expert bank, so
-every token copies every expert of every offloaded layer to use 8 or 10 of them.
-No cache, no notion of routing. And on a Mac, CPU and GPU share the same memory,
-so "offload to CPU" frees nothing.</p>
-<p>I ran all of them on Qwen3.6-35B-A3B on one A10G (24 GB), with plenty of RAM,
-and Harry Mellor reran vLLM with better flags:</p>
-<p>Offloading only the experts doubles vLLM's speed, and FP8 helps on top (half
-the bytes per expert, more of the model on the GPU). vLLM's other offload
-backend, which copies groups of layers ahead of time, ran under 1 tok/s.</p>
-<p>If the experts fit in RAM, llama.cpp is hard to beat. If they don't, you have to
-stream only what the router picks, through a bounded cache, fast enough that the
-SSD is the bottleneck and not Python, ideally reusing the model's fast expert
-kernels. That's Qwen3.8-Flash-Next on a 32 GB Mac, and Transformers couldn't do
-it out of the box.</p>
-<p>Strata was already too slow for me on the laptop, and Transformers was not going
-to beat it anytime soon. But the Accelerate path was so far off that I wanted to
-try fixing offloading in Transformers itself, with the big model on my laptop as
-the target, knowing it would probably stay too slow for how I work.</p>
-<p>All of the code was built with AI: the Transformers PR, the model-specific
-package and the Metal kernels. My part was choosing what to try, reading the
-profiles, and deciding what to keep. Everything is in a Space:
-tarekziade/moe-expert-streaming.</p>
-<p>I started with OLMoE-1B-7B, which fits in memory, so I could compare every token
-with vanilla Transformers.</p>
-<p>First version: experts on disk, an LRU cache on the device, and a Python loop
-running one expert at a time. With every expert already cached, it did 10.1
-tok/s. Vanilla did ~32. The I/O was fine, my loop was not: vanilla uses
-grouped_mm, which runs all the experts of a layer in one kernel.</p>
-<p>The fix, and the key idea of this project, was to turn the cache into a slot
-pool: one preallocated device tensor shared by all layers, plus a per-layer
-table from expert id to slot. Remap the router's expert ids to slots and the
-pool looks like a regular expert bank, so grouped_mm runs on it as is. No
-custom expert matmul needed. That got it to 34.6 tok/s, against 38.1 for
-vanilla.</p>
-<p>I then turned the standalone loader into an option of from_pretrained, in
-huggingface/transformers#50717.
-To try it, install Transformers from that PR:</p>
-<p>Then, moving from OLMoE to the real target, Qwen3.8-Flash-Next:</p>
-<p>That repo
-holds the output of the project's
-conversion script:
-the dense weights, the experts quantized to 3 bits, and the n-gram table.</p>
-<p>Experts mapped to "disk" go through the streaming path instead of Accelerate's
-offload: the loader skips their tensors and MoE layers switch to an offloaded
-implementation. Misses are read by 8 I/O threads, one contiguous read per
-expert. The next two layers' routers run early on the current hidden states to
-guess which experts to prefetch. Experts can be quantized offline so reads are
-smaller. It works for MoE models with the standard experts layout.</p>
-<p>The API is still being discussed with the Transformers maintainers. The
-device_map form came out of that, and quantized experts will probably go
-through the per-layer quantization plan of
-#50245 rather than
-their own option.</p>
-<p>Qwen3.8-Flash-Next has 48 layers of 512 experts (10 active), 121 GB in FP8.
-Streaming them isn't enough: there's also a 51 GB n-gram embedding
-table that needs its own disk path. So:</p>
-<p>The conversion takes ~5 hours. After loading, it uses ~18 GiB, and a 6K prompt
-peaks at 25.4 GiB. That's about the limit: I have to close the browser, or macOS
-starts swapping.</p>
-<p>The model-specific bits (the n-gram table, Metal kernels) live in a small
-package, moe-expert-streaming,
-on top of the PR. The first version ran at about 10 tok/s.</p>
-<p>Then I installed Strata on the same M5, with the same prompts:</p>
-<p>Strata 0.1.60 used IQ3_XXS experts. Both ran greedy, with thinking, MTP and
-speculative drafts off, and 1,024-token prefill chunks. The full setup and raw
-results are on the Space's
-details page.</p>
-<p>I also tried vllm-metal, vLLM on
-Apple GPUs through MLX, which recently got expert offloading. It streams the
-routed experts from an MLX checkpoint through a bounded cache, like this
-project. But it can't run Qwen3.8-Flash-Next on 32 GB, for the n-gram reason
-above: only the experts are streamed, and the n-gram tables stay in memory.
-That's 32 GB in the MLX checkpoints on the Hub, before the ~5 GB of dense layers and any expert cache.</p>
-<p>Most of the time wasn't spent on experts. Here's what helped:</p>
-<p>Here's one MoE layer for one token, as it runs now:</p>
-<p>These are the final results after these optimizations on the same M5 with the same prompts:</p>
-<p>That's about 6% behind Strata on short decode, with slightly faster prefill,
-all through Transformers.</p>
-<p>Most of what's left is host round trips, ~10 ms per token. Waking up after a
-sync is only ~1 ms of that. The rest is the GPU running dry while Python queues
-the next layer. Strata queues the whole token's work up front, and the GPU waits
-on a Metal shared event at each layer while the host reads experts. PyTorch
-doesn't expose that. I tried to fake it with a kernel spinning on a flag the CPU
-writes, and the GPU took anywhere from a second to never to see the write. The
-real fix would be a native op on PyTorch's MPS stream, with a risk of hangs, so
-I haven't built it.</p>
-<p>It runs at ~14 tok/s, close to Strata, and it's still too slow for how I use
-coding agents. Orthrus keeps doing the real work.</p>
-<p>Transformers didn't beat Strata, and closing the last ~6% would take deeper
-changes in the stack, starting with control over that per-layer sync, which
-PyTorch doesn't give you today. The interesting part is how it got that
-close: streaming only the routed experts, a bounded cache that grouped_mm runs
-on as is, and a few targeted Metal kernels. There's no C++ extension in the
-project: just Python, Metal kernels compiled at runtime with
-torch.mps.compile_shader, and prebuilt kernels from the Hub.
-All the Metal kernels written for this experiment are now
-published on the Hub,
-and the project loads them from there.</p>
-<p>Beating Strata was never the only goal, though. Building this was a great way
-to learn how MoEs and LLMs work from a systems perspective: how sparse the
-routing really is, how much an expert cache buys you, where memory bandwidth
-goes per token, and how much time the host and the GPU spend waiting on each
-other. Transformers makes all of that easy to poke at, one module at a time.</p>
-<p>The generic expert streaming implementation is in
-huggingface/transformers#50717,
-and the benchmarks are in the Space.
-Feedback on the approach and the API is welcome.</p>
-<p>Thanks to Pedro, Lysandre and Arthur for their excellent feedback, and to Harry
-for helping test vLLM.</p>
-<p>Finally, thanks to Niko Veit for Strata.
-Strata set the bar for what's possible with expert streaming on consumer
-hardware, and having those numbers to chase is what pushed this work as far as
-it went.</p>
-<p>Generate text with Qwen3.8 using streamed experts</p>
-<p>Generate text with Qwen3.8 using streamed experts</p>
+                <p>Ever since Discord got banned here in 2024, I've had my selfhosted Amnezia VPN turned on 24/7. It works great, but every once in a while, I'll have to turn off my VPN to do something with my real IP, and I'll forget to turn it back on. And somehow, if I wait long enough, Discord will MAGICALLY come back to life on its own!</p>
+<p>For almost two years I attributed this to race conditions in middleboxes because I could replicate a similar behavior by going to a website like  roblox.com (yes roblox too), and holding down refresh until it too magically loaded before breaking again on the next refresh. I didn't look into it much past that. I figured the censor was just getting overwhelmed and letting some requests it can't process through. Turns out the real explanation is far more interesting than anything I could've imagined. If you live in Turkey and your ISP isn't Superonline, you probably think I'm crazy because you've never experienced this before. But I promise I'll make it make sense.</p>
+<p>Internet freedom around the world looks something like this:</p>
+<p>Freedom on the Net
+2025
+scores out of 100 by Freedom House.</p>
+<p>Freedom on the Net
+2025
+scores out of 100 by Freedom House.</p>
+<p>Literally every country on Earth has some level of network interference, and it correlates heavily with real-life freedoms. Countries on the left of the graph tend to focus more on security and copyright enforcement, while more authoritarian-leaning countries take drastic measures to interfere with any kind of traffic they don't like.</p>
+<p>The cheapest and most common method is DNS poisoning, where your ISP returns you fake results to plaintext DNS queries. This works surprisingly well because every ISP has to run a DNS server, and very few people even know what that is or bother to change whatever DHCP hands out.</p>
+<p>For a while, Turkey was in a weird spot where it was banning popular services left and right like Youtube and even Wikipedia, but did so with primitive methods that were so easy to bypass, even non-technical people like my mom knew how to change their DNS settings to unblock every website.</p>
+<p>Graffiti showing Google's public DNS workaround after the  Twitter
+ban in
+2014
+captioned "let your bird sing."</p>
+<p>Graffiti showing Google's public DNS workaround after the  Twitter
+ban in
+2014
+captioned "let your bird sing."</p>
+<p>Many ISP routers in Turkey run custom firmware that disables the upstream DNS
+server option to prevent workarounds like these.</p>
+<p>Unsurprisingly, this quickly escalated into an arms race, where Turk Telekom was caught hijacking 8.8.8.8 traffic and returning poisoned responses to Google's DNS queries as if they were being made to the ISP resolvers.</p>
+<p>By 2018 latest, government controlled ISPs reportedly obtained PacketLogic DPI devices to step up their censorship game and crack down on DNS workarounds, which became ever more important as TLS reached near complete adoption. Superonline today is almost certainly running the same gear. Every RST it injects carries the 32120 TCP window Citizen Lab fingerprinted on PacketLogic boxes. †   † The 2018 report also found a hardcoded IP ID of 13330 on injected packets. They've all been random in my tests, so there's likely been a firmware update to change that.</p>
+<p>The next level in censorship is looking at and vetting specific packets passing through your infrastructure, which is way more computationally expensive and difficult to pull off. The machines doing this have to be fast enough to not slow down customer traffic, they have to be correct without letting requests slip through, and they have to be resilient without ossifying any specific protocol. It's a very difficult task to get a perfect score on.</p>
+<p>For some context, your device connects to websites by wrapping its requests in multiple different layers. For HTTP/2 (the most common HTTP protocol at the moment), it layers TLS on TCP on IP. Middleboxes that do deep packet inspection have to understand every protocol under the one they care about (in this case it's all of them) and be able to unwrap messages they were never meant to read. That's where the "deep" part of DPI comes from.</p>
+<p>The TLS protocol has a field on the ClientHello record your client sends when initiating its connection called Server Name Indication (SNI), that tells the server which domain it's trying to connect to. Sadly this gets sent in plaintext †   † ECH (Encrypted Client Hello) allows encrypting this entire process ahead of time, but it's only a meaningful improvement for infrastructure that fronts many websites like Cloudflare and Cloudfront where 1 ip != 1 domain. China and Iran already block this.   as the machine you're connecting to might be hosting multiple websites and will need to know which site's certificate to respond with. Censors take advantage of this to drop or reset connections to blocked domains without having to care about DNS or encrypted traffic.</p>
+<p>Let's take a closer look at that ClientHello record:</p>
+<p>The hostname the client wants to reach, in plaintext, so one IP can serve many certificates. It is the only field in the handshake that names the site, which makes it the field DPI reads.</p>
+<p>It has a few fixed fields and a cleverly designed extension system that allows the protocol to evolve without requiring brand new proposals. Each extension has a 2 byte identifier, a 2 byte length, and arbitrary data following it. Most middleboxes only care about the SNI field and will use that length prefix to skip everything they don't recognize.</p>
+<p>Observant readers will have noticed there's a maximum size to what the IP packet can fit. For many reasons, there is a cap to how much data you can put on a single Ethernet or Wi-Fi frame. Many layers on top of the physical / link layer have their own solution to split their payloads to not exceed that mostly universal 1500 byte cap. Even though TLS and ClientHello in specific have evolved many times over the years, it's never really come close to exceeding that cap until recently. Let's see how big that same packet gets when the client supports a post-quantum algorithm like X25519MLKEM768.</p>
+<p>The hostname the client wants to reach, in plaintext, so one IP can serve many certificates. It is the only field in the handshake that names the site, which makes it the field DPI reads.</p>
+<p>That's a more than 3x increase in size just to offer the server the possibility of a different algorithm! By the way, notice how the post-quantum key exchange bundles in two X25519 public keys, both for the hybrid exchange, and the old school key exchange. It would almost annoy me if that redundancy made any difference in size at all.</p>
+<p>I'm going to be honest, I don't have a good understanding of why this key is so big. I know that an X25519 public key represents a point on an elliptic curve, and that lattice cryptography isn't as compact with a neat input like that. But a 35x+ increase in key size is far beyond anything I would've expected.</p>
+<p>Either way, this packet no longer fits our MTU, and has to be split in some way. For the purposes of ClientHello, this is done the exact same way any generic large payload is split, by sending the rest in a different TCP segment.</p>
+<p>There's no TLS header on the second packet, because it's simply the continuation of the previous payload. You may already see where this is going. Because middleboxes are not used to seeing this message get segmented, the way they detect/handle reassembly is poorly tested if not outright broken. That's a problem people have known about for a while, but in our case, the middlebox breaking is a good thing because they tend to fail open and let traffic through when they do 😄.</p>
+<p>After doing some probing, I came up with a hypothesis that I thought was plausible. The censor was probably letting through packets that split perfectly between two extensions without checking whether there's more on the way if it hadn't already seen the SNI, with logic that could look something like this:</p>
+<p>Where the packet split would happen right at the end of one extension and the start of the next one.</p>
+<p>Because the censor hadn't seen an offending SNI record yet, and there was no incomplete extension indicating it had to wait for more bytes, it might blindly be letting the request through after seeing packet 1. And to my surprise this worked! But there was a problem. In my tests (pressing cmd + r until Discord comes back online) I was seeing ~5-6% success rate, not the near-100% success rate I would expect from the same client contacting the same server, since there's almost nothing variably sized in a ClientHello.</p>
+<p>I later remembered that Chromium - which Discord uses (for now) - had pushed out a TLS extension randomization update a couple years ago to fight TLS fingerprinting by shuffling the list of extensions it sends. That would explain why I was getting a low success rate, but if that were the case, I should've been seeing a much lower success rate. The chances of the SNI field being in the second packet while the cut happens exactly between 2 extensions should be astronomically low; well below 1%.</p>
+<p>I looked at the packet capture of a passing request, and this is where the two packets happened to be segmented:</p>
+<p>Not at the end of key_share like I thought it would be, but 3 bytes after it. Somehow, forcing a +2 split on the same packets also worked consistently, though not +4, +5 or onwards.</p>
+<p>These +2 and +3 byte offsets also seem to work for almost every other extension. I think what's going on here is that this specific part of the length processing codebase was never updated to account for multiple TCP packets, and fails open for what it thinks are malformed packets that end abruptly. Even though the part of the codebase for skipping the rest of the body waits for the next packet as expected.</p>
+<p>This begs the question, what happens if we split at +1, where the parser doesn't know what it's parsing yet, and saved the first byte of the extension while it waits for the second byte?</p>
+<p>The request goes through! But not because it thinks the packet is broken. After reading the second byte 0x2d, the DPI forgets what it was doing!! And it goes through the extension parsing code from the top, reading 0x0002 (extension length) as an unknown extension type, and 0x0101 (extension body) as a 257 byte long extension it has to skip.</p>
+<p>Even crazier yet, the buggy parser manages to re-synchronize for certain extensions that contain an inner length field like signature_algorithms.</p>
+<p>It reads 0x0012 (extension length) as an unknown extension type, then 0x0010 (list_len) as the extension length. By pure chance, that extension's inner length happens to equal how much more of that extension has to be read, and lands on the start of whatever the next extension is. They probably use these kinds of extensions in their test suite.</p>
+<p>To figure this out, I crafted a request to wattpad.com (yes even wattpad 😭) with a fake extension 0x0099 split across the middle, and a valid SNI extension immediately afterwards. This is now a completely broken ClientHello, but because the parser forgot what it was doing after receiving the second byte of the extension, it goes back to parsing the SNI successfully, and blocks the request after seeing what it thinks is a new SNI extension.</p>
+<p>Simply replacing the blocked host lets the (broken) request through, though we get a TLS alert back from the recipient since it can't decipher the nonsense we just sent it.</p>
+<p>These offset tricks don't work for every extension though. When the censor sees SNI, supported_groups, GREASE, ECH and even the ESNI draft proposal, it does wait for the next bytes correctly, meaning there's something "special" about those extensions that just happen to parse the length correctly.</p>
+<p>As a sidenote, it's a little bit ironic this happens with GREASE as well, since the whole point of it is to get ignored, yet it's specifically being detected here, and detected poorly. GREASE values are supposed to be repeating bytes ending with a, like 0x1a1a or 0xfafa, but it seems they've implemented their check lazily like:</p>
+<p>because an invalid GREASE extension like 0x1a2a also triggers their GREASE special-path despite not being real GREASE.</p>
+<p>Now all of this would be understandable for SNI, since that's the main thing they're looking for, and it really is "special." But why would a censorship middlebox have a different code branch for supported_groups?</p>
+<p>To check if those extensions are being treated differently, I took a capture of a failing 1 TCP segment request, and updated the body of supported_groups by setting the list_len field that immediately follows the extension length to an invalid length.</p>
+<p>The request went through the censor and got a TLS alert response! Which means the censor does read the body of that extension, and through some more experimentation, I found out that it fails open for any case where the extension length isn't validated to be exactly list_len + 2, unlike every other extension where the body is completely skipped.</p>
+<p>The same body-validation behavior exists for ALPN as well. We also see a repetition of the earlier extension length parser bug there, but now with the list_length fields, as well as splitting cleanly after one protocol. They must be calling the same length parsing function here. These are such mind-blowing revelations to me, I'm like Levent Alpöge if he dropped out of uni and was unemployed.</p>
+<p>At first I thought all this special-casing and body extraction was a sign of proprietary TLS fingerprinting to detect TLS based VPNs like OpenVPN or VLESS because it's specifically looking for GREASE. Not something off-the-shelf like JA3/JA4, because the boxes don't seem to care about important extensions like ec_point_formats, but a proprietary AppLogic (formerly Sandvine) algorithm. But thinking over it some more, I'm almost certain they do this to collect data on usage trends for some dashboard somewhere, and it makes sense when you think about why each one would be special:</p>
+<p>If there was ever going to be a special case, it would make sense for it to be this one.</p>
+<p>This contains important information about protocol usage. Based
+on my research, Superonline started censoring QUIC traffic sometime this year,
+so they are probably keeping an eye on HTTP/2 and HTTP/3 client support with
+this.</p>
+<p>As funny as it might seem, I think they're looking
+at post-quantum crypto adoption here. It's possible AppLogic might end up
+fixing some of these bugs as PQC adoption continues to get closer to 100%, but
+I honestly doubt it.</p>
+<p>This is the main danger to their censorship efforts that they
+probably want to be on the lookout for. It probably doesn't help that Chrome
+sends fake ECH extensions even when the server can't support it.</p>
+<p>This is what makes me sure this whole thing is not about fingerprinting.
+These guys have been monitoring workarounds for a long time, and still treat
+the earlier draft codepoints that saw real-world deployment (0xffce from ESNI and
+0xfe0a from early ECH) differently from everything else.</p>
+<p>It's also possible Superonline doesn't care about or see any of this information at all, and it's just that the generic extraction function that runs for every customer touches those fields before being discarded. We simply have no way to know, it's not like we're recompiling the GTA VI binary here.</p>
+<p>Putting it all together, my connection to Cloudflare for Discord has a maximum TCP segment size of 1,388 bytes because CF asks for a max size of 1400 bytes - 12 bytes of TCP options. The ClientHello header plus the leading GREASE extension BoringSSL always prepends take up 118 bytes, and key_share alone is 1,267 bytes, coming in at 1,385 bytes total. Since even an empty extension is 4 bytes, if any other extension gets shuffled in front of key_share, the 1,388-byte cut lands inside key_share's body and the censor blocks it.</p>
+<p>The only way through is if BoringSSL shuffles key_share into the very first slot, leaving exactly 3 bytes before the TCP segment splits and landing the cut at +3 into whatever extension comes next. That triggers the length bug for 11 of the remaining 14 extensions (everything except SNI, supported_groups, and ECH):</p>
+<p>That 5.24% chance matches the behavior I was seeing exactly! I use Discord as my example here, because connecting to the gateway is the one thing that stops you from chatting after you get disconnected.</p>
+<p>Annoyingly though, updates.discord.gg uses a different TLS stack that doesn't include PQC algorithms at all, so if you fully restart Discord and get stuck on the update gate, you can never win that 5% lottery on my ISP. @advaith pls fix with Discord Phoenix, literally unusable.</p>
+<p>Earlier, I mentioned that other ISPs don't have this problem. I tested the same thing on Vodafone's network and yes, they don't seem to have these specific problems, but they still have problems of their own.</p>
+<p>Both ISPs have no idea a ClientHello packet can be split into multiple records in a single TCP segment. But if you do use a different ISP like Vodafone, you've likely never run into this bug, because not all of them have problems reassembling larger TCP packets the way Superonline does.</p>
+<p>Every time the web evolves to become more secure or private, it pokes holes in brittle middleboxes and makes authoritarians play another round of whac-a-mole using hard-earned taxpayer money. What's the point of even having internet access if we end up turning into China and Iran to block everything?</p>
+<p>Once I have a little bit more time, I want to use my findings - along with this research paper Fingerprinting Deep Packet Inspection Devices by Their Ambiguities - to build a tool that can turn these behaviors into a fingerprint we can use to match software deployed in different countries across every possible dimension.</p>
+<p>Feel free to follow or reach out to me on Twitter 1 before it dies and
+          I have to move to a different Twitter.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/moe-expert-streaming" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://xetera.dev/article/post-quantum-crypto-is-breaking-gov-censors" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
