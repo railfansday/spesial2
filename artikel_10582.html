@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Automating Contract Signing in Node.js: Webhooks, Verification, and Storing Signed PDFs</title>
+    <title>5 Things Most Developers Get Wrong When Turning Images into HTML</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10582.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,53 +15,62 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Automating Contract Signing in Node.js: Webhooks, Verification, and Storing Signed PDFs</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-30</p>
+        <h1>5 Things Most Developers Get Wrong When Turning Images into HTML</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-01</p>
         
         <div class="article-body">
-            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_Icon_Padding_Bg_PNG_1024_9e9a885895.png" alt="Automating Contract Signing in Node.js: Webhooks, Verification, and Storing Signed PDFs" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_From_Mockup_to_Code_Web_Development_Errors_cda3876f4a.png" alt="5 Things Most Developers Get Wrong When Turning Images into HTML" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_Icon_Padding_Bg_PNG_1024_9e9a885895.png" alt="Automating Contract Signing in Node.js: Webhooks, Verification, and Storing Signed PDFs" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_From_Mockup_to_Code_Web_Development_Errors_cda3876f4a.png" alt="5 Things Most Developers Get Wrong When Turning Images into HTML" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
                 <p>Stay up to date with AI tools, model releases, and developer workflows that matter.</p>
-<p>Sending a document for signature is the easy part of an e-signature integration. One POST request and the signer gets an email. The work that actually breaks in production happens afterwards: knowing when the document was signed, trusting the notification that told you so, handling the same notification twice, and getting the final PDF into storage before the download link expires.</p>
-<p>This tutorial builds that whole loop in Node.js with Express. An event in your app (a deal is approved, a client is onboarded, a task moves to "ready to sign") sends a contract from a template. When the signer finishes, a webhook arrives, your server verifies it, and the signed PDF plus its audit trail get saved without anyone touching them.</p>
-<p>The code uses Firma.dev, the e-signature API I work on, because I needed a real API to make the examples runnable. The patterns are not specific to it, though. Signature verification, idempotent handlers, short-lived download URLs, and reconciliation jobs show up in almost every webhook-driven integration, and the same structure applies whether you're receiving events from a payment processor, a CI system, or another signing provider.</p>
-<p>There's a fifth part that tutorials usually skip: a reconciliation job that catches anything the webhooks missed. We'll build that too, because webhooks are a notification mechanism, not a delivery guarantee.</p>
-<p>Before sending anything, wrap the HTTP calls in one place. This is where authentication lives, and it's also where you handle 429 Too Many Requests once instead of in every caller. Most APIs, this one included, return a Retry-After header on a 429, so the client should honour it rather than guessing a backoff.</p>
-<p>The 503 branch matters later. When a document has just been completed, the final PDF and its completion certificate take a moment to generate, and the download endpoint says so with a 503 and a Retry-After instead of handing you a half-built file.</p>
-<p>The trigger depends on your product. It might be a route handler, a queue consumer, or a CRM automation calling into your service. What matters is that the function doing the sending is small and takes plain data:</p>
-<p>Two design choices are worth calling out.</p>
-<p>Use a single create-and-send call when you can. Many signing APIs split this into "create a draft" and "send the draft." That's useful when a human needs to review the document first, but for automation it creates a window where your process can crash between the two calls and leave an orphaned draft. A combined endpoint makes the operation atomic from your side.</p>
-<p>Store the provider's ID on your own record immediately. Webhook payloads reference the signing request, not your deal or customer. Without that mapping you'll end up searching by email address, which falls apart as soon as one client signs two documents.</p>
-<p>Here's the first place integrations quietly go wrong. Webhook signatures are computed over the exact bytes the sender transmitted. If Express parses the body as JSON first, you lose those bytes, and re-serialising the object won't reproduce them (key order, whitespace, and number formatting can all change). Signature checks then fail intermittently, which is the worst kind of failure.</p>
-<p>The fix is to use express.raw() on the webhook route only, so the handler receives a Buffer:</p>
-<p>Most webhook providers sign payloads with HMAC-SHA256 using a shared secret. The details vary, so read your provider's docs for the exact header format, but the scheme here is common: the header looks like t=1731456000,v1=5f2b..., and the signed string is the timestamp, a dot, and the raw body. Stripe uses a very similar format, and the Standard Webhooks spec describes the same idea as a vendor-neutral convention.</p>
-<p>Each line here defends against something specific.</p>
-<p>The OWASP guidance on cryptographic storage covers the other half of this: the secret belongs in an environment variable or secrets manager, never in the repository.</p>
-<p>Every serious webhook system delivers at least once, not exactly once. If your endpoint is slow, returns a 5xx, or the network drops the response, the sender retries. Firma.dev, for example, makes up to three attempts per event (immediately, then after at least five minutes, then after at least an hour) and treats anything other than a 2xx as a failure, including redirects. Other providers retry more aggressively. Either way, your handler will eventually see the same event twice.</p>
-<p>The defence is to record each event's unique ID and skip ones you've seen. In the server above that's alreadyProcessed and markProcessed. For a demo, a Set works:</p>
-<p>In production, use your database and let a unique constraint do the work, so two concurrent deliveries can't both pass the check:</p>
-<p>Also notice the order in the route: respond with 200, then do the work. Many providers time out deliveries after a few seconds (five, in this case). Downloading a PDF and uploading it to object storage can easily take longer than that, and a timeout counts as a failure, which triggers a retry, which triggers duplicate work. Acknowledging fast and processing asynchronously avoids that loop.</p>
-<p>setImmediate is fine for a tutorial, but it has a real weakness: if the process dies after sending the 200 and before finishing the work, the event is acknowledged and lost. In production, push the event onto a durable queue (BullMQ, SQS, a jobs table) before responding. Step 7 covers the safety net for whatever still slips through.</p>
-<p>Now the actual business logic. You'll usually see several event types (sent, viewed, a signer signed, declined, expired, completed). Only one of them means "the document is final":</p>
-<p>Three things in here are easy to get wrong.</p>
-<p>Don't treat "a signer signed" as "the document is done." With multiple signers, each one triggers its own event, and a per-signer "all complete" flag can be true on more than one of them. Key your storage logic off the single completion event.</p>
-<p>Don't persist the download URL. Pre-signed URLs expire (this one carries an expires_at). Saving the link to your database and serving it to users later produces broken links a few minutes or hours later. Download the bytes and store them in storage you control. Swapping the fs.writeFile calls for an S3 PutObject or a Google Drive upload is a drop-in change.</p>
-<p>Store the audit trail, not just the PDF. If a signature is ever disputed, the PDF shows what was signed, and the audit trail shows who signed it, when, and from where (timestamps, IP addresses, the sequence of views and signatures). That evidence is what makes an electronic signature defensible, which brings us to the legal side.</p>
-<p>Retries are finite. Endpoints go down during deploys. Some providers auto-disable a webhook after enough consecutive failures, and events aren't guaranteed to arrive in order. Any one of these can leave a completed document sitting unsaved.</p>
-<p>A small scheduled job closes that gap. Keep a list of signing requests your app considers "pending," and periodically ask the API for their real status:</p>
-<p>Since storeSignedDocument overwrites by ID, running it twice for the same document is harmless. That's the property you want from every step in a webhook pipeline: doing it again shouldn't change the result.</p>
-<p>None of this is legal advice, but a few facts shape how you build.</p>
-<p>In the US, the ESIGN Act and the Uniform Electronic Transactions Act (adopted by 49 states) give electronic signatures the same legal standing as handwritten ones for most commercial documents. ESIGN also has requirements around consumer consent and record retention, which is part of why you store the final PDF yourself rather than relying on a third-party link.</p>
-<p>In the EU, eIDAS defines three levels: simple (SES), advanced (AdES), and qualified (QES). SES and AdES cover most business contracts. QES requires a qualified trust service provider and certificate-based identity, and some documents (certain property transfers and court filings, depending on the country) require it or exclude e-signatures entirely. Check which level your document types need before you pick a provider, since not every API offers every level.</p>
-<p>Across jurisdictions, the evidence that holds up is the same: who signed, how they were identified, when it happened, and proof the document hasn't changed since. That's the audit trail and the completion certificate, which is why Step 6 stores both.</p>
-<p>If you're evaluating providers for a workflow like this, the questions that matter at the integration level are mostly not on the pricing page:</p>
-<p>The send call is one line. The reliability comes from everything around it: keeping the raw body for verification, checking timestamps and comparing in constant time, acknowledging fast and deduplicating by event ID, downloading files before their links expire, and running a reconciliation job for the events that never arrive. Get those right and contract signing becomes something your app does in the background, with no one chasing signatures or copying PDFs between folders.</p>
-<p>For the Firma.dev-specific details used here (event names, header format, rate limits), see the webhooks guide.</p>
+<p>Turning a design image into a working webpage can look simple.</p>
+<p>You have a picture (a mockup, a screenshot, a Figma export), and your job is to turn it into working HTML in a browser.</p>
+<p>But here is the catch. A design image is static, while a webpage is dynamic and responsive across different screen sizes and devices. A webpage needs to load quickly, adapt perfectly to different screen sizes, and allow touch interactions on mobile devices.</p>
+<p>Most mistakes in this process happen when the conversion is treated as copying a picture instead of rebuilding it.</p>
+<p>This section walks you through the mistakes developers often make, and more importantly, how to fix each of them.</p>
+<p>Whether you are slicing a client mockup or converting a screenshot into code, avoiding these mistakes can save you from hours of rework. Let’s get into the details.</p>
+<p>A screenshot reflects how a page appears at a particular display. But it doesn’t show how the layout will behave when the content changes or the screen gets smaller.</p>
+<p>Developers sometimes try to copy the exact positions and dimensions of every element. To match the screenshot, they may use fixed widths, large margins, and absolute positioning.</p>
+<p>This can work at one screen size, but the layout may break on smaller screens or when a heading wraps onto an extra line.</p>
+<p>The better approach is identifying the layout rules behind the design. CSS Grid can arrange the cards in columns. Flexbox can help align elements within each card. And media queries can adjust the layout for smaller screens.</p>
+<p>Pixel-level comparison can be useful in some cases, but it should not come at the cost of a flexible layout.</p>
+<p>When developers recreate a design, it’s easier for them to focus on shapes and spacing rather than the purpose of each element. So, they may use generic elements for headings, buttons, navigation areas, and content sections instead of choosing elements that reflect each element's purpose.</p>
+<p>This may produce the right appearance, but it often makes the code harder to maintain and understand. And when developers fail to use the right HTML elements, it can also create accessibility problems later.</p>
+<p>So don’t put everything inside several unnamed containers. Instead, use a clear structure with appropriate headings, meaningful alt text for informative images, and real buttons for actions.</p>
+<p>Semantic elements (e.g., header, nav, main, section, and footer) can also help organize a large page when they match the content’s purpose.</p>
+<p>A design image may have headings, descriptions, prices, labels, or button text.</p>
+<p>Reusing the entire image to reproduce the original design feels quick. But it can create problems when that text has to work as part of a responsive web page.</p>
+<p>For example, there’s a promotional banner that contains a heading, a short description, and a CTA button. If you use the entire banner as one image, you can’t easily change the heading, translate the text, or make the button work as a real element.</p>
+<p>So, don’t treat the image like that. Instead, use the original image where appropriate and recreate the text and button in HTML. CSS can control their position, size, color, and spacing.</p>
+<p>Make sure you distinguish between visual elements that should remain images and text that should be recreated as HTML.</p>
+<p>Not every part of turning images into HTML needs to be done manually.</p>
+<p>Developers sometimes spend too much time on recreating basic elements when there are free online conversion tools available. These tools can help them get an initial version much faster.</p>
+<p>An online conversion tool may be helpful when you need to extract text or generate a rough starting layout from a design image.</p>
+<p>For example, you can upload a design image into an online image to html converter to get a starting point (rather than starting from a blank file). Review the tool’s output. Identify the parts you can reuse (as they are) and tweak the parts that need adjustments.</p>
+<p>Keep in mind that the first result generated by the tool isn’t the final code. You may need to reorganize the HTML, refine the CSS, and adjust the layout to make it responsive.</p>
+<p>Use automation where it saves time and your own judgement where it matters.</p>
+<p>A screenshot shows just one view of a page. It doesn’t show how the layout may change on a phone or how people using a keyboard/screen reader can interact with it.</p>
+<p>So, developers who focus only on the desktop design may end up with:</p>
+<p>content that becomes too small on mobile devices</p>
+<p>There’s also a chance of accessibility problems when images lack suitable alt text/interactive elements.</p>
+<p>Let’s say a page has three cards in a row. On the desktop, this arrangement may work well. But on a phone, you may need to stack the cards vertically so their content remains readable.</p>
+<p>That’s why accessibility should be considered during the same process. Use meaningful headings and provide appropriate alt text for images. Also, maintain sufficient text contrast and make sure interactive elements can be operated with a keyboard.</p>
+<p>Lastly, don’t forget to test the page on both desktop and mobile screen sizes before finalizing it.</p>
+<p>HTML and CSS handle the structure and appearance of a webpage, but JavaScript makes it possible to add interactive features.</p>
+<p>For example, a design image may contain a navigation menu with a button. When recreating this design, developers should make sure the button performs an actual action rather than simply looking like a clickable element.</p>
+<p>You can use JavaScript's event listeners to handle these interactions.</p>
+<p>Now, add JavaScript to make the menu functional:</p>
+<p>In this example, clicking the button opens or closes the navigation menu. The aria-expanded attribute also communicates the menu's current state to assistive technologies.</p>
+<p>This is a simple example of why converting a design image into HTML involves more than matching its appearance. Developers also need to recreate the behavior of interactive elements using appropriate HTML, CSS, and JavaScript.</p>
+<p>The process of turning an image into HTML feels easy when you treat it the right way.</p>
+<p>Start by identifying the main sections, text, images, and interactive elements. Then create meaningful HTML and build the layout with CSS. Make the necessary adjustments to ensure it works across different screen sizes.</p>
+<p>Use a conversion tool when it can really save time. But don’t forget to review the generated output of the tool thoroughly before using it.</p>
+<p>A screenshot is a visual reference, not a complete set of development instructions. And the best result for you isn’t simply a page that looks like the image.</p>
+<p>It is a page that also works well, adapts well, and stays easy to maintain.</p>
 <p>Get the freshest news and resources for developers, designers and digital creators in your inbox each week</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.sitepoint.com/automating-contract-signing-in-node-js-webhooks-verification-and-storing-signed-pdfs/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.sitepoint.com/5-things-most-developers-get-wrong-when-turning-images-into-html/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

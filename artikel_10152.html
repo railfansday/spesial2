@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>How to Add Idempotency Keys to a Node.js API with PostgreSQL</title>
+    <title>Geospatial Data Visualization: How to Combine Charts and Maps for Better Analytics</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10152.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,52 +15,96 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>How to Add Idempotency Keys to a Node.js API with PostgreSQL</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-11-30</p>
+        <h1>Geospatial Data Visualization: How to Combine Charts and Maps for Better Analytics</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-01</p>
         
         <div class="article-body">
-            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_idempotency_featured_v2_dda4ead290.png" alt="How to Add Idempotency Keys to a Node.js API with PostgreSQL" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_Geospatial_Analytics_Dashboard_Overview_bcd24f1209.png" alt="Geospatial Data Visualization: How to Combine Charts and Maps for Better Analytics" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_idempotency_featured_v2_dda4ead290.png" alt="How to Add Idempotency Keys to a Node.js API with PostgreSQL" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_Geospatial_Analytics_Dashboard_Overview_bcd24f1209.png" alt="Geospatial Data Visualization: How to Combine Charts and Maps for Better Analytics" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
                 <p>Stay up to date with AI tools, model releases, and developer workflows that matter.</p>
-<p>A mobile app sends POST /orders. The server creates the order, but the response is lost when the phone switches from Wi-Fi to 4G. The app sees a timeout and retries. Now the customer has two orders, and your support team has a refund to process.</p>
-<p>Retrying is the right thing for a client to do. The problem is that POST is not idempotent: RFC 9110 defines GET, PUT and DELETE as idempotent methods, but not POST or PATCH. Repeating a POST can repeat its side effects.</p>
-<p>An idempotency key fixes this. The client generates a unique key for each logical operation and sends it with every attempt. The server does the work once, stores the response against the key, and returns the stored response for any retry. The IETF HTTPAPI working group is standardizing this pattern as the Idempotency-Key HTTP header field, and this tutorial follows its recommendations.</p>
-<p>We'll build it with Node.js, Express 5 and PostgreSQL. By the end you'll have a table that stores keys, a function that safely claims a key under concurrent requests, an Express route that replays stored responses, and a client that retries without creating duplicates.</p>
-<p>The client's job is simple: generate a key, usually a UUID, and send the same key on every retry of the same operation. The draft defines the header value as a quoted string:</p>
-<p>The server's job is harder, because every request falls into one of five cases:</p>
-<p>To tell case 3 from case 4, the server stores a fingerprint of the request alongside the key. A matching fingerprint means a genuine retry; a different one means key reuse. Case 5 is the one most implementations get wrong, because it only shows up under concurrency. A database constraint handles it for us.</p>
-<p>Create a project and install the two dependencies:</p>
-<p>The key table records who sent the key, the request fingerprint, whether the work has finished, and the response to replay:</p>
-<p>Two details matter here. The primary key includes client_id, so keys are scoped per client: two customers who happen to generate the same value can't see each other's responses. And locked_until lets the server recover a key whose request crashed halfway, which we'll use in Step 3.</p>
-<p>The draft defines the header value as a structured field string, which means it arrives wrapped in double quotes. Many clients send it without quotes, so the parser below accepts both and limits the characters and length it will store:</p>
-<p>The fingerprint has to be identical for identical requests, even if a client serializes the JSON body with its properties in a different order. Sorting object keys before hashing takes care of that. The hash uses SHA-256 from Node's built-in crypto module:</p>
-<p>Including the method and path means a key reused on a different endpoint counts as a mismatch, not as a retry.</p>
-<p>The tempting approach is to SELECT the key, and insert it if nothing comes back. Under concurrency that fails: two retries arriving a few milliseconds apart both see no row, and both do the work.</p>
-<p>Instead, let the primary key decide. INSERT ... ON CONFLICT DO NOTHING either inserts the row or does nothing, atomically, even across many application processes. The PostgreSQL INSERT documentation describes this behavior in detail. If the insert returns a row, this request owns the key. If not, we read the existing row and decide which case we're in:</p>
-<p>The UPDATE in the last step is also atomic. If two retries find the same expired lock, only one of them matches the locked_until < now() condition and gets the key. If the row disappears between the two queries, for example because it was released after a failure, the function reports in_progress and the client simply retries.</p>
-<p>Set LOCK_SECONDS comfortably above the slowest time your operation takes. If the lock expires while the original request is still running, a retry can take over and run the work a second time.</p>
-<p>Once a request owns the key, it creates the order and marks the key as completed. Both writes happen in one transaction, so there is no moment where the order exists but the key still says in_progress, or the other way round. Note that a transaction in node-postgres has to use a single client checked out from the pool, as the node-postgres transaction documentation explains:</p>
-<p>releaseKey runs when the work fails. Deleting the claim lets the client retry with the same key instead of waiting for the lock to expire. It only deletes rows that are still in progress, so a completed response is never thrown away.</p>
-<p>The route validates the body first. A request with invalid input never touches the key table, so the client can fix the input and resend with the same key. Error responses use the application/problem+json format from RFC 9457, which the idempotency draft also uses in its examples:</p>
-<p>The server side only works if the client keeps the key stable. The most common client bug is generating a new key inside the retry loop, which turns every retry into a new operation. Generate the key once per logical action, before the first attempt:</p>
-<p>The catch branch is the reason idempotency keys exist. After a timeout, the client can't know whether the order was created. With a stable key, retrying is safe either way: if the first attempt succeeded, the retry returns the stored order; if it didn't, the retry creates it. The random jitter spreads retries out, so many clients recovering from the same outage don't all hit the server at once.</p>
-<p>In a browser or mobile app, store the key with the pending action, for example in the form state or a local queue. If the user taps "Place order" again after an error, reuse it. Only generate a new key when the user starts a genuinely new action.</p>
-<p>Keys can't live forever, or the table grows without limit. The draft leaves the retention period to the server but says it should be published in the API documentation, so clients know how long a retry stays safe. Twenty-four hours covers most retry scenarios. A scheduled job can delete older rows in batches:</p>
-<p>Run it every few minutes from cron or your job scheduler until it deletes zero rows. Deleting in batches keeps each transaction short, and the created_at index from Step 1 keeps the inner query fast. A retry that arrives after its key has expired is treated as a new request, which is why the retention period belongs in your documentation.</p>
-<p>Start the server with node server.js, then send the same request twice:</p>
-<p>The second request lists the properties in a different order, and it's still recognized as a retry because of the canonical fingerprint. Both responses carry the same order ID, and the orders table contains one row.</p>
-<p>Now change the quantity while keeping the key. The server answers 422, because the key now belongs to a different request:</p>
-<p>To see the concurrent case, add await new Promise((r) => setTimeout(r, 3000)); before completeKey in the route, restart the server, and fire two requests with a new key at the same time:</p>
-<p>One request prints 201 and the other 409. Without the ON CONFLICT claim, both would have printed 201 and created two orders. Remove the delay when you're done.</p>
-<p>This design guarantees that the database work in Step 4 happens once per key. Two situations need extra care:</p>
-<p>Idempotency keys don't replace other safeguards either. A unique constraint on a natural business key, such as one payment per invoice, still catches duplicates that arrive with different keys, for example when a user submits the same form from two tabs.</p>
-<p>With one table, an atomic claim and a transaction that stores the response next to the work, POST endpoints become safe to retry. Clients get a simple rule: generate one key per action, reuse it on every retry. The server takes care of the rest, including the concurrent retries that a SELECT-then-INSERT approach misses.</p>
-<p>The same pattern works for PATCH endpoints and for webhooks you send to other systems. Start with the endpoints where a duplicate costs real money or confuses a customer, and publish your key format and retention period in the API documentation so client developers know what to send.</p>
+<p>Imagine a retail company analyzing sales across multiple regions. A geographic map reveals where revenue is concentrated, highlighting strong and weak markets. However, the map alone cannot explain whether sales are improving, which products generate the most revenue, or how regional performance has changed over time.</p>
+<p>These questions require more than geographic context.</p>
+<p>Combining maps with traditional charts allows developers to build dashboards that reveal both location-based patterns and the numbers behind them. A map shows where something happens, while charts help explain how much, how frequently, and how performance changes.</p>
+<p>This article explores practical approaches to geospatial data visualization, including effective map-and-chart combinations, real-world applications, and design considerations for interactive dashboards.</p>
+<p>Geospatial data visualization is the process of representing data associated with physical locations or geographic areas. It helps users identify geographic patterns, relationships, and variations that may be difficult to recognize in conventional tables or charts.</p>
+<p>Geographic information can include country names, administrative regions, cities, postal codes, or latitude and longitude coordinates.</p>
+<p>Common geographic visualization techniques include:</p>
+<p>Geospatial visualization is one component of the broader field of geospatial analytics, which may also involve spatial queries, distance calculations, clustering, and geographic modeling.</p>
+<p>For dashboard developers, the objective is often simpler: make location-based information understandable and useful for decision-making.</p>
+<p>Maps are particularly effective at communicating spatial relationships. They help users recognize geographic clusters, regional differences, and the distribution of activities across locations.</p>
+<p>However, maps are less effective when users need to compare precise numerical values or examine trends.</p>
+<p>Consider a sales dashboard displaying revenue across ten regions. A color-coded map may immediately highlight the strongest markets, but subtle color differences can make it difficult to determine which region ranks second or third.</p>
+<p>A sorted bar chart makes that comparison easier.</p>
+<p>Similarly, a map showing customer concentrations cannot explain whether those customers were acquired recently or accumulated over several years. A line chart provides the missing time dimension.</p>
+<p>Different visualizations answer different analytical questions:</p>
+<p>Combining these views allows users to move from identifying geographic patterns to understanding their significance.</p>
+<p>The most useful combination depends on the analytical question, the geographic detail available, and the type of numerical data being displayed.</p>
+<p>Choropleth maps use color variations to represent values across defined geographic regions.</p>
+<p>For example, a retail dashboard could shade regions according to revenue per customer. Darker regions might indicate higher values, while lighter regions represent lower values.</p>
+<p>A corresponding bar chart could rank the same regions from highest to lowest.</p>
+<p>This combination provides two perspectives: the map reveals geographic distribution, while the bar chart supports accurate comparisons.</p>
+<p>Developers should also consider how values are normalized. When comparing regions with different populations or customer bases, rates and percentages are often more informative than raw totals.</p>
+<p>For instance, a region generating $500,000 from 10,000 customers may perform differently from one generating $300,000 from 3,000 customers.</p>
+<p>Pairing a geographic map with a line chart adds a time dimension to location-based analytics.</p>
+<p>Consider a dashboard monitoring monthly customer growth across several cities.</p>
+<p>The map displays the cities being monitored. When a user selects a city, the line chart updates to show its customer growth over the previous twelve months.</p>
+<p>Users can determine whether a city's performance is improving, declining, or remaining stable.</p>
+<p>This approach is especially useful when a geographic pattern changes over time. A city with relatively low current revenue might be experiencing faster growth than an established market.</p>
+<p>Interactive selection helps users investigate these differences without navigating between separate reports.</p>
+<p>Marker-based maps are useful when data represents specific facilities, offices, warehouses, or other physical locations.</p>
+<p>For example, a logistics dashboard might display warehouse locations using geographic markers.</p>
+<p>Selecting a warehouse could update nearby KPI cards or charts showing:</p>
+<p>This approach connects individual locations with their operational performance.</p>
+<p>Marker size can also encode a quantity, such as shipment volume, provided the visual includes a clear size legend.</p>
+<p>Unlike choropleth maps, which summarize values across geographic areas, marker-based visualizations can represent individual operational sites.</p>
+<p>Geographic heat maps help identify areas where observations or events are concentrated.</p>
+<p>For example, a customer support organization could use a geographic heat map to visualize the concentration of reported service incidents.</p>
+<p>A corresponding line or area chart could display incident counts over time.</p>
+<p>Users could investigate whether an area with a high concentration of incidents has experienced a recent increase or consistently reports more incidents.</p>
+<p>An important distinction is that geographic heat maps and choropleth maps are not interchangeable.</p>
+<p>Choropleth maps assign values to predefined geographic regions. Geographic heat maps typically represent spatial intensity or density, often derived from point observations.</p>
+<p>Choosing between them depends on whether the underlying data describes regions or individual geographic locations.</p>
+<p>Combining geographic visualizations with conventional charts is useful across many industries.</p>
+<p>Retail businesses can analyze geographic revenue distribution, customer acquisition, and regional performance.</p>
+<p>A map might highlight sales by territory, while accompanying bar charts compare product categories and line charts show monthly revenue.</p>
+<p>This helps teams distinguish between established high-revenue markets and smaller markets experiencing rapid growth.</p>
+<p>Logistics applications often involve multiple locations, distribution networks, and operational performance indicators.</p>
+<p>Maps can display warehouse locations, delivery destinations, or distribution territories. Charts can then summarize shipment volumes, delivery times, and fulfillment performance.</p>
+<p>For example, selecting a distribution region could reveal whether delivery delays are increasing or whether performance differs across warehouses.</p>
+<p>Public-sector dashboards can combine geographic information with population statistics, infrastructure usage, and service demand.</p>
+<p>A map could display service requests by district, while a bar chart compares requests per 1,000 residents.</p>
+<p>A time-series chart could reveal how demand changes throughout the year.</p>
+<p>Using population-adjusted measures is particularly important because districts with larger populations may naturally generate more requests.</p>
+<p>An effective geospatial dashboard requires more than placing several visualizations on the same screen.</p>
+<p>Use choropleth maps for values associated with geographic regions and marker-based maps for individual locations. Consider whether a geographic view adds meaningful context before including one.</p>
+<p>2. Maintain consistent metrics and filters.</p>
+<p>When a map and chart represent the same measure, use consistent units, reporting periods, and filtering rules. Otherwise, users may interpret differences caused by inconsistent data as genuine geographic patterns.</p>
+<p>Sequential color scales work well for values progressing from low to high. Diverging scales are useful when values vary around a meaningful midpoint, such as zero or a target.</p>
+<p>Distinguish missing data from zero values, and avoid relying solely on color to communicate important information.</p>
+<p>Region selection, coordinated filtering, tooltips, and geographic drill-downs can help users explore data.</p>
+<p>However, interactions should remain predictable. Users should understand which filters are active and have an easy way to reset their selections.</p>
+<p>5. Avoid misleading geographic comparisons.</p>
+<p>Large geographic regions can appear visually dominant even when their numerical values are relatively small.</p>
+<p>Consider population size, geographic area, reporting granularity, and regional averages when interpreting mapped data.</p>
+<p>Providing exact values in accompanying charts helps reduce ambiguity.</p>
+<p>For frontend developers, building a coordinated map-and-chart dashboard generally involves five steps.</p>
+<p>Step 1: Prepare the data. Organize geographic identifiers, numerical measures, and time-based attributes. Use consistent region IDs and validate geographic coordinates where applicable.</p>
+<p>Step 2: Select the visualizations. Choose map types based on geographic granularity and charts based on the comparisons users need to make.</p>
+<p>Step 3: Establish shared application state. Maintain the selected region, reporting period, and other filters in a shared state or data layer.</p>
+<p>Step 4: Connect interactions. When users select a map region, update the corresponding charts using the selected geographic identifier.</p>
+<p>Step 5: Test the dashboard. Verify data consistency, interaction behavior, rendering performance, responsiveness, and accessibility.</p>
+<p>Developers can implement these workflows using mapping and charting libraries. For example, FusionMaps supports geographic visualizations, including region-based maps and location markers.</p>
+<p>Its documented map event handling capabilities also allow developers to respond to geographic selections and coordinate them with other application components.</p>
+<p>Regardless of the libraries selected, keeping geographic data, application state, and visualization logic appropriately separated makes dashboards easier to maintain and extend.</p>
+<p>Geospatial data visualization becomes more useful when geographic context is combined with numerical comparisons and historical trends.</p>
+<p>Maps help users understand where activities occur, while charts reveal differences in magnitude, performance, and change over time.</p>
+<p>For developers, the goal is not to add more visualizations but to select complementary views that answer meaningful questions.</p>
+<p>A well-designed geospatial dashboard should help users identify a geographic pattern, investigate the underlying data, and understand what that pattern means for their decisions.</p>
 <p>Get the freshest news and resources for developers, designers and digital creators in your inbox each week</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.sitepoint.com/how-to-add-idempotency-keys-to-a-node-js-api-with-postgresql/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.sitepoint.com/geospatial-data-visualization-how-to-combine-charts-and-maps-for-better-analytics/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
