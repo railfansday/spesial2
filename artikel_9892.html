@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>A Visual Guide to Agent Harnesses</title>
+    <title>Rebuilding AUTOMATIC1111 with Gradio Workflow</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9892.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,131 +15,59 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>A Visual Guide to Agent Harnesses</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-01</p>
+        <h1>Rebuilding AUTOMATIC1111 with Gradio Workflow</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-02</p>
         
         <div class="article-body">
-            <img src="https://substackcdn.com/image/fetch/$s_!O6ao!,w_1200,h_675,c_fill,f_jpg,q_auto:good,fl_progressive:steep,g_auto/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2Fa4ed0d90-d517-4254-9ca3-56c1434d6cd7_2048x1512.png" alt="A Visual Guide to Agent Harnesses" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://huggingface.co/blog/assets/gradio-workflow1111/thumbnail.png" alt="Rebuilding AUTOMATIC1111 with Gradio Workflow" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://substackcdn.com/image/fetch/$s_!O6ao!,w_1200,h_675,c_fill,f_jpg,q_auto:good,fl_progressive:steep,g_auto/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2Fa4ed0d90-d517-4254-9ca3-56c1434d6cd7_2048x1512.png" alt="A Visual Guide to Agent Harnesses" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/gradio-workflow1111/thumbnail.png" alt="Rebuilding AUTOMATIC1111 with Gradio Workflow" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Not all agent harnesses are created equally. Harnesses like Pi, OpenCode, Hermes, and OpenClaw each have their own philosophy and give you different capabilities. Choosing one over the other can have a significant impact on your application and choosing which one to use isn’t all that straightforward.</p>
-<p>In fact, if we place the exact same LLM inside each of them, we get four completely different agents:</p>
-<p>Pi is your most minimalistic agent whereas OpenCode uses a shared server to handle different clients. Hermes loops skills back into its memory while OpenClaw has over 30 chat channels. And these are only some of the differences...</p>
-<p>I dove into the source code and explored in more than 30 custom visuals how these harnesses work from the ground up. To do so, we start from an educational harness that my co-author and I created called TinyAgent for our book An Illustrated Guide to AI Agents.</p>
-<p>Because these frameworks update quickly, I thought it might be helpful if I focused on a specific snapshot. That will also make it easier to update this guide in a year ;)</p>
-<p>Here are the snapshots for you to inspect them yourself:</p>
-<p>To explore agent harnesses, let’s start from the beginning!</p>
-<p>By itself, an LLM is nothing more than a text-in -> text-out machine. It reads tokens and it generates tokens. To have it become something more, we augment the LLM (typically a reasoning model) with additional capabilities like Memory and Tools so that it can interact with the environment.</p>
-<p>While the LLM does the reasoning, these augmentations connect it to the world outside of tokens. This essentially gives us two pieces of the puzzle:</p>
-<p>Agent Harness: What augments the LLM and converts its tokens into actions</p>
-<p>It’s an interesting boundary to draw and neatly explains what the difference then is between an LLM and a Harness:</p>
-<p>The model itself is stateless (which means it doesn’t change or remember what happened in the past). The agent harness is everything around the model and creates the prompts, executes tools, stores sessions, enforces guardrails, etc.</p>
-<p>Together, they create what we call the agent!</p>
-<p>These agents can be quite different from each other. If we choose a small LLM then we can expect worse performance over a frontier model. However, the harness arguably has an equal and perhaps even greater influence on the output.</p>
-<p>Some harnesses are small. Some use many tools. Some have fewer guardrails. Some have more connectors. Etc. Once we look inside the harness, we can see many differences between frameworks, especially regarding their scale:</p>
-<p>On the left, we start with the TinyAgent, an educational framework that essentially shows you what it means to build a harness by yourself. It’s small because it has to fit in the book ;)</p>
-<p>Production-grade frameworks are quite a bit bigger to handle things like guardrails, states over multiple sessions, more complex memory systems, etc. Pi and OpenCode have a decently sized codebase whereas especially OpenClaw is quite hefty. Note that I differentiate here between the core app and whatever plugins/extensions a framework might have. I’m not sure it’s fair to count those, but it gives you an idea of how much plugins can add to a framework.</p>
-<p>Although they are all coding agents, Hermes and OpenClaw focus more on the “personal assistant” use case rather than the other two frameworks. That’s not an easy thing to do which makes their codebases a bit bigger:</p>
-<p>As such, all four harnesses share a “Coding“ core that can read/edit/execute code. Hermes and OpenClaw have an additional “Personal Assistant“ layer that allows for chat connectors (like Slack), personal memory, scheduled wake-ups, etc.</p>
-<p>This increase in complexity of their codebases allows me to nicely build up from small (TinyAgent) all the way to complex (OpenClaw) one step at a time.</p>
-<p>So... let’s explore each framework starting with our tiny baseline to understand the fundamental components of an agent harness that turns the LLM into an agent.</p>
-<p>In the book (and all code is of course open-source), we create a TinyAgent entirely from scratch in Python. TinyAgent is the harness that converts a local Gemma 4 model into an agent. Compared to the other four frameworks, this is not meant for production but is purely educational. It only has around 600 lines of code to demonstrate what the core of the loop looks like. We cover things like reasoning, memory, tools, planning, subagents, and more!</p>
-<p>It has a number of small modules that connect the TinyAgent to different chapters, like LLM(), Memory(), Tools(), and more. Together, they form the most minimal agent we could think of with no server, chat connectors, or anything else fancy ;)</p>
-<p>Inside that tiny codebase, the core loop that is being used is called Reason and Act or ReAct. Although it seems like an “old” technique (2022!), it is the loop that is still being used in every framework that we talk about in this guide. Instead of answering in one pass, ReAct instructs the model to go through loops of reasoning, acting, and observing.</p>
-<p>At every single loop the model first reasons about what it should do next, then it executes that particular action, and finally observes the consequence of taking that action. This repeats until the model decides it has gathered enough information to answer the question. Modern reasoning LLMs are trained specifically for this pattern and will use specific tokens to indicate when to reason, call a tool, and stop.</p>
-<p>Let’s visualize these steps by mapping it onto the core loop of TinyAgent. At each step, it will:</p>
-<p>Reason: The model will think about the next best step to take.</p>
-<p>Call a tool: It will output a tool call that the harness will execute.</p>
-<p>Observe: Add the output of the tool call to its memory.</p>
-<p>This core loop in TinyAgent actually fits in fewer than twenty lines of Python:</p>
-<p>And that is more than enough to build a working educational agent!</p>
-<p>“Pi is a minimal, extensible agent harness that you can make your own.”</p>
-<p>It is the first production-grade harness in our comparison with a bit more than 100K lines of code. It runs in your terminal with no server and just four default tools (read, write, edit, and bash).</p>
-<p>Compared to TinyAgent, it adds better compaction, specific tools, can be steered during a run, and more!</p>
-<p>Coding sessions will eventually reach context limits as it goes through large codebases, does research, writes code itself, etc. Rather than dropping old turns, Pi uses a technique called compaction. In compaction, a part of the conversation history is trimmed to free up this context window. In Pi, when the context window fills up to 184k tokens, its conversation history is compacted.</p>
-<p>During compaction older turns are put through an LLM to summarize its history. Meanwhile, the most recent 20k tokens stay exactly the same so the model has an accurate understanding of what it was doing.</p>
-<p>Even if we were to add compaction to TinyAgent, it does not save its conversation. So when we close the terminal, the entire conversation is gone. In contrast, Pi writes each turn to JSONL linked through id and parent pointers:</p>
-<p>A huge benefit of this system is that you can easily revert an earlier turn in the conversation and create a new branch. Much like you would do with git!</p>
-<p>Tools are arguably one of the most important components of an agent. They typically target an agent’s capability of writing, editing, and creating files. In TinyAgent we gave it tools to write entire files. However, when you only want to update a single line of code, you would have to rewrite the whole file. In contrast, Pi has an edit tool that allows it to update a very specific line which significantly reduces the amount of writing the model has to do.</p>
-<p>The Pi harness also allows for a better handling of logging information. If you were to run a pytest for instance, you might get back a very large logfile (e.g., pytest.log). With Pi, all that information will be stored locally and only the last 2,000 lines plus the file path are given back to the model.</p>
-<p>Since test failures can usually be found at the end of the trace, the model can still see the error and search pytest.log when needed with Agentic RAG.</p>
-<p>As such, both explicit tools that the model can use (e.g., edit) and the harness tools (e.g., truncating logs) are important components of the agentic harness.</p>
-<p>Finally, Pi has another interesting capability we can explore, namely steering it while it is running!</p>
-<p>This means that while the model is running you can steer it by querying the model and it will continue. The way it does that is by running independent tools in parallel and right before it gives that output back to the LLM, it injects the query. The model will see the tool output and notice that the user will have had something to add that he/she might have forgotten.</p>
-<p>We essentially have two types of messages, a steer message that redirects the next LLM call and a follow-up message that waits until the model is completely done.</p>
-<p>In Pi’s engine (agent-loop.ts#L294-L308), that split takes only a couple of lines:</p>
-<p>getSteeringMessages() runs inside the active inner loop, while getFollowUpMessages() waits until the agent would otherwise stop. All four production harnesses adopt compaction, surgical edits, and truncation from this baseline. Next, let’s see how OpenCode decouples this loop from the terminal.</p>
-<p>OpenCode‘s codebase is roughly the same size as that of Pi but it adds an HTTP server in front of the agent such that various clients (terminal, desktop, etc.) share one SQLite session.</p>
-<p>Compared to Pi, OpenCode introduces that shared server, a SQLite database for tracking sessions, a special Code Mode with subagents, and more!</p>
-<p>If we close Pi’s terminal, the loop will stop as everything is being executed in it. With OpenCode, it decouples this behavior by writing all of its traces to a database (e.g., opencode.db). This means that if you close the terminal, you can continue the process with the web app.</p>
-<p>On every step, the server reads the session history from the database, runs one pass of the model, and saves that new information to be queried in the next step. That next step can be run from anywhere.</p>
-<p>When an agent has to face complex use cases it might need to run several tools in the right order. With simpler harnesses, that would mean that the LLM runs one tool per turn and waits for the output of each tool before calling the next one.</p>
-<p>OpenCode does it a bit differently and uses something they call the Code Mode. Essentially, this mode allows the LLM to write one short script that chains those calls. Instead of having to execute tools one per step, it now calls them all at once and only sees the output when they are all finished.</p>
-<p>This Code Mode is a nice example of a methodology called CodeAct. CodeAct is a pattern where a model writes executable code (for instance Python) to orchestrate its list of tool calls. With how capable these models are becoming, we can leave it to them to write their own scripts. As such, they can leverage it not only to orchestrate multiple tool calls, but create new ones as well!</p>
-<p>Something interesting I noticed while going through the codebase was how it handled its planning mode. I was expecting some sort of specialized or complex planning architecture. Instead, they used a rather simple but elegant way of switching between Build Mode and Plan Mode.</p>
-<p>In this method, the agent loop stays identical and nothing changes. It is still the same ReAct-like loop we have seen before. However, when you switch to the Plan Mode, the harness blocks the edit tool for everything except plan.md. That limitation steers the model to focus on planning. It cannot do anything else anyway!</p>
-<p>When you switch to Build Mode, the edit tool can edit your selected files again.</p>
-<p>These simple tricks feel like a nice example of the direction we are headed in. As LLMs are becoming more and more capable, there is less need to create these complicated systems.</p>
-<p>Compaction is a great technique to manage large traces that take up too much space from the model’s context window. However, it is not a perfect technique. Let’s say you want the agent to explore a new repository to find a specific function. The agent might use thousands of tokens just to find that specific function. Although compaction can then be run to reduce its conversation history, it is a rather inefficient technique!</p>
-<p>OpenCode has a more efficient way of performing compression: use subagents!</p>
-<p>Whenever the model has to execute read-like tasks (read, grep, glob), it asks a subagent to do that instead. The subagent will perform the task, fill up its context window, but only give back a summary of the things it has done:</p>
-<p>This turns a large context window into a summary that the main agent can leverage. All of the search the subagent did is essentially thrown out.</p>
-<p>This is another nice example of using simple techniques to prevent bigger problems. Spin up a subagent to handle a task and throw away its context window to prevent noise from entering the main agent.</p>
-<p>Hermes is already a much bigger framework mostly because of one reason: it adds a Personal Assistant layer that allows it to go beyond coding. As a result, it has integration with various chat apps (like Slack and WhatsApp), more tools (> 50), and has a large variety of skills (>50) you can use.</p>
-<p>Compared with coding-only harnesses, Hermes adds a multi-chat gateway, self-learning skills, an approval judge and parallel workers inside, and several pluggable sandbox backends.</p>
-<p>Memory in a primarily coding harness versus a personal assistant has to be a bit different. With coding, an AGENTS.md is typically enough and will get you there most of the way. A harness to create a personal assistant has to go beyond that and often requires learning your preferences.</p>
-<p>Hermes is a great example of how you can approach personalization by using markdown files. It has a USER.md and MEMORY.md that the agent can write to and update what it knows about you and your preferences.</p>
-<p>These markdown files contain different types of ever-changing information:</p>
-<p>MEMORY.md: Environment facts, project structures, tooling quirks, and technical lessons the agent discovered.</p>
-<p>USER.md: Facts about the user, like their role, communication style, workflow habits, and preferences (for example, always using pytest).</p>
-<p>As such, there is a split between the technical environment and structure (MEMORY.md) and the user (USER.md). This modularity allows the model to easily differentiate between project information and user preferences.</p>
-<p>Hermes has more than 50 skills baked in for various purposes:</p>
-<p>Productivity: obsidian, notion, google-workspace, etc.</p>
-<p>Software: github-pr-workflow, test-driven-development, docker-management, etc.</p>
-<p>External agents: claude-code, codex, etc.</p>
-<p>These skills are all bundled with Hermes and easily allow it to do a wide variety of tasks without the user needing to install many different skills themselves.</p>
-<p>As is typical for skills, Hermes only loads in their header to understand which skills are accessible. When the agent needs to read the full skill, it can use the skill_view("...") tool to selectively load skills.</p>
-<p>When the agent starts working, it only sees the small YAML header with the name and description of a skill.</p>
-<p>As shown before, Hermes has a bigger focus on learning flows (and the user) compared to other harnesses. Although MEMORY.md and USER.md are a part of that, what if the agent wants to learn a specific pattern? Dumping all of that information in those markdown files will make them quite noisy.</p>
-<p>It does so with a review agent that triggers at the end of a session and reviews whether it needs to create a new skill or update an existing one:</p>
-<p>The review agent will trigger after a session has called more than 10 tools. When it does, the review agent will look at the entire trace and think about whether it should be compressed into a pattern. For instance, the model could have used 3 tool calls instead of more than 10. Capturing this pattern will make future runs much more efficient.</p>
-<p>It’s an interesting approach and seems to combine ideas from Voyager for a growing skill library and Reflexion for reflecting on its own behavior.</p>
-<p>Much like OpenCode, Hermes can spawn subagents to do some of its work for it. However, compared to OpenCode, Hermes can spawn them in parallel and combines the output of these subagents to create a set of summaries for the main agent to look at:</p>
-<p>These subagents are asked to focus on one particular piece of the puzzle (a single file or a folder) and give back a summary of its results. The summaries are then passed back to the main agent for it to look at.</p>
-<p>Hermes is a great example of the personal assistant layer, but there is always room for even more functionalities. Let’s take a look at the biggest framework, OpenClaw.</p>
-<p>OpenClaw is one of the most well-known harnesses and is definitely the largest framework. A big part of that has to do with the many chat channels, tools, and backends it has to essentially do it all.</p>
-<p>This harness essentially can do everything the previous harnesses could, with a couple of differences and additional capabilities.</p>
-<p>It is split into two sessions, the Main Session and the Group Session. The Main Session contains all of your personal direct messages whereas Group Sessions are separate group chats to make sure nothing personal leaks into them.</p>
-<p>One thing that OpenClaw made famous was the introduction of the heartbeat. A heartbeat is essentially a 30-minute trigger that wakes up the agent and asks it to check if there are new messages and whether it should start a new task.</p>
-<p>If the agent decides there is no need to work on something, it stays quiet. If it sees there is an important e-mail for instance, it can notify the user on one of the chat channels. The rules are captured in HEARTBEAT.md so it knows what to look out for every 30 minutes.</p>
-<p>In this example, there is a cron-job that starts every morning at 08:00 to create and send a summary of new emails. At 8:30 (the first heartbeat) and 9:00 (the second heartbeat) the agent checks whether an action is needed. If not, nothing happens. At 9:30, an important email comes in and the agent notifies the user.</p>
-<p>OpenClaw is meant to be always on. However, as sessions can run for multiple days or even weeks, compaction will eventually remove important information from the traces.</p>
-<p>Instead, OpenClaw will run something called a memory flush right before compaction, which is a fancy way of saying that it writes the memory to disk:</p>
-<p>To query all of that information, OpenClaw uses Agentic RAG to easily be able to query that information when needed. It uses a hybrid variant of RAG which leverages both a classical technique (BM25) and a more modern technique (embeddings):</p>
-<p>It then applies a 30-day recency decay to reduce the relevance of files that are older. Maximal Marginal Relevance (MMR) is used to then de-duplicate and rerank the output. This re-ranked information is then fed to the LLM so that it can be up to date on important information.</p>
-<p>Daily logs are likely to still accumulate noisy information over weeks. To prevent this from happening, OpenClaw runs a second pass called Scheduled Dreaming:</p>
-<p>Every night, the agent will go through three stages of “sleep”, namely light, deep, and REM. The agent will score the daily logs as we’ve seen before (light), search for and extract important facts (deep), and finally save that into its long-term memory, namely MEMORY.md (REM).</p>
-<p>I like how the framework tries to mimic what we are doing. Since the user is sleeping anyway, why not take that opportunity to consolidate what happened during the day?</p>
-<p>To end this guide, I thought it would be nice to put these harnesses side-by-side and see where they differ, starting with the system prompt.</p>
-<p>Before you type a single word, every harness already fills part of the context window with system instructions, workspace files, and tool schemas.</p>
-<p>Hermes and OpenClaw are quite interesting to see. They spend almost the same amount of tokens but for very different reasons. Hermes focuses on tool schemas (21 default tools) while OpenClaw exposes only 7 core tools by default and focuses on workspace files (SOUL.md, MEMORY.md, rules).</p>
-<p>Then, when a session grows toward a given context window, each harness uses a different compaction mechanism:</p>
-<p>Hermes compacts relatively early compared to all other harnesses, whereas OpenClaw also saves much of its context to daily logs for tracking purposes.</p>
-<p>Finally, we can compare how all five harnesses manage session storage, durable files, and cross-session recall side-by-side:</p>
-<p>You can see how memory evolves as harnesses become more complex. It’s interesting to see, for instance, OpenCode using a database to track its sessions whereas OpenClaw saves daily files.</p>
-<p>It just shows you how much different harnesses can be!</p>
-<p>Choosing one though isn’t all that straightforward. It very much depends on what you are looking for. Here’s an overview of some of the considerations:</p>
-<p>Jay and I spent quite a bit of time making sure there is this one overarching idea of what an agent is. So when you use that and connect it back to everything we discussed here, we can create a nice overview of some of the principles in the context of the harness:</p>
-<p>The LLM is at the center of the harness but the harness does not alter it. Instead, it is everything around the LLM that turns it from a great chatbot into something that interacts with the world.</p>
-<p>It’s quite beautiful to see how the world of AI changed in the last couple of years:</p>
-<p>“From words to actions and from LLMs to agents.”</p>
-<p>This ends our visual journey through open-source agent harnesses!</p>
-<p>Hopefully, seeing these frameworks side-by-side gives you a clear mental map when choosing a harness or even designing your own. If you want to build these foundations from scratch with full code and hundreds more visuals, check out our book An Illustrated Guide to AI Agents.</p>
-<p>Thank you for writing this so well. It is very helpful! I read new research today showing that an LLM is much more important than the harness around it for everyday tasks (https://arxiv.org/abs/2611.32946v1). I always felt otherwise.</p>
-<p>Same LLM, four harnesses, four completely different agents is the cleanest argument I've seen that the model is the engine and the harness is the whole car. In the agent economy that flips the moat question, because weights commoditize every quarter while memory, permissions and skill loops are where an agent actually becomes yours. Curious which harness choice you think ages worst once these things start transacting with real money.</p>
+                <p>In our last post, we built five small gr.Workflow graphs and hinted at what it would take to build something as complex as AUTOMATIC1111's stable-diffusion-webui. In this post we walk you through Workflow1111, where we have rebuilt most of AUTOMATIC1111's feature set as a single workflow canvas.</p>
+<p>Workflow1111 is a graph of eleven media pipelines built using seventy-three nodes. It brings together SOTA models for text-to-image, hi-resolution fix, image-to-image, prompt-matrix grids, VLM interrogate, detection-to-inpaint masks, ControlNet-style annotators, background removal, PNG Info storing, and image-to-video.</p>
+<p>You can run any of these pipelines by signing in with your Hugging Face account or providing an access token. Once you sign in, the model calls use your own quota.</p>
+<p>👉 Try Workflow1111, or duplicate the Space and start rewiring it for your own use case.</p>
+<p>All the media pipelines are built from the same four operator kinds covered in our last post and the official guide. Each node on the canvas wraps one operator, and the operator's inputs and outputs become the ports you connect edges to. As a quick reference on our four operator kinds: fn is a Python function, model is a model called through InferenceClient, space is another Gradio Space, and dataset is a row from a Hub dataset.</p>
+<p>Let's go through the pipelines one by one.</p>
+<p>This is the core pipeline. It has the controls you'd expect from A1111's txt2img tab: negative prompt, steps, CFG, seed, width and height, plus a model_id field for choosing the checkpoint. The prompt goes through a prompt-builder fn node first, which appends the selected style preset and cleans up the text, then into a model node that calls the checkpoint through Inference Providers. A post-process fn node writes the generation parameters into the PNG's metadata on the way out, which is what the PNG Info pipeline reads back later.</p>
+<p>In Automatic1111, hi-resolution fix first upscales the txt2img output and then runs a second denoising pass. Here it's a two-node detour instead. The text-to-image result goes into a FLUX.1-Kontext model node with a refine instruction ("enhance fine detail and micro-texture, keep the composition identical") and comes back sharper and larger.</p>
+<p>That same Kontext node doubles as the image-to-image tab. Upload an image, describe the change you want, and it returns the edited image.</p>
+<p>Start with a rough prompt like "A lighthouse in a storm." This pipeline sends it to a Qwen3-4B model node, and a small fn node turns the reply into a clean list of tags, capped at forty: "stormy sea, wet rocks, dramatic composition, low angle shot, volumetric lighting, ominous tone." You can connect any diffusion model node to this output to render the image.</p>
+<p>There's no custom node involved, unlike in ComfyUI. In a Gradio workflow the LLM and the diffusion model are both ordinary model operators on the same canvas.</p>
+<p>This is like AUTOMATIC1111's Interrogate button, with a VLM doing the interrogating instead of CLIP. Qwen2.5-VL looks at a night-market photo and writes a prompt that could have produced it. A ViT classifier node reads the same image and returns labels: restaurant 51.9%, tobacco shop 15.6%, toyshop 9.1%.</p>
+<p>Both nodes use the same image input, so gr.Workflow runs them in parallel and you get both answers in roughly the time it takes to run one.</p>
+<p>AUTOMATIC1111 makes you paint an inpaint mask by hand. This pipeline generates one from a detector instead. DETR finds six objects in a street photo (three people, a dog, a bicycle, and a car), and from there the workflow splits into two branches: one draws the detected boxes on the original image, the other turns them into a mask you can feed into an inpaint pipeline downstream.</p>
+<p>The drawing and the mask creation both happen locally with Pillow and NumPy. Only the detection call leaves the machine.</p>
+<p>This is like AUTOMATIC1111's prompt matrix. A base prompt, "a lone oak tree," gets combined with four suffixes (at sunrise, in a thunderstorm, under the Milky Way, in autumn fog) by a fn node, and each variant goes to its own text-to-image node. A final node stitches the four results into one contact sheet.</p>
+<p>gr.Workflow has no loop operator, so the four text-to-image nodes sit side by side on the canvas. Since they're at the same dependency depth they run in parallel, and all four images start generating at once.</p>
+<p>This is like the Extras tab in Automatic1111. There are two upscaler nodes, and they take different routes. The first is a local Lanczos resample in an fn node, which needs no network call and finishes as fast as Pillow can resize. The second is AuraSR ×4, and it's the first space node on the canvas: it calls a Space on the Hub and treats the result like any other node output.</p>
+<p>Background removal works the same way. BRIA RMBG-2.0 is another space node, so the whole model lives in its own Space and this canvas just calls it in.</p>
+<p>Canny, line art, sketch, luma-depth, and posterize are the preprocessors you'd normally get from the ControlNet extension in Automatic1111. Here, each one is a fn node written in plain NumPy, with no model behind it. On a pre-loaded example photo of a building facade, each annotator takes about half a second on CPU.</p>
+<p>There are 36 operator nodes in the app, 32 are fn nodes, and 22 of those run entirely in-process without a network call. Roughly two-thirds of the canvas keeps working if you lose your connection. Since these are regular Python functions, you can also test them directly, with no canvas, server, or GPU involved.</p>
+<p>AUTOMATIC1111 stores generation details in the PNG's parameters text chunk, and the PNG Info tab reads them back. Workflow1111 does the same. The post-process node on the text-to-image pipeline writes the metadata, and this pipeline reads it back out, including the prompt, negative prompt, steps, CFG, seed, image size, and model.</p>
+<p>The image node that PNG Info reads from also feeds a Wan 2.2 I2V A14B node, which animates it; in the demo example a sleeping fox wakes up and starts moving. There's no second upload box because one reference node can feed as many downstream pipelines as you need, so a single upload gets its metadata read and gets animated on the same canvas.</p>
+<p>So far every model call has gone to someone else's hardware, through Inference Providers or a Space. That's why you can build and run something like Workflow1111 without a GPU of your own.</p>
+<p>A fn node is just Python, though, so it can equally load a model locally and run it on your own GPU. FastVideo/fastvideo-fasth3-preview is a gr.Workflow app that does exactly that. It runs FastH3, a four-step distillation of MiniMax-H3, and generates video with a soundtrack on ZeroGPU.</p>
+<p>The whole app comes down to one bound function:</p>
+<p>ZeroGPU gives the function a GPU when it needs one, then releases it when the call is done. gr.Workflow doesn't need to know about any of that. It just calls the fn node.</p>
+<p>This isn't specific to Spaces either. Point bind= to a function that loads a local checkpoint, run .launch() on your own machine, and the Workflow1111 canvas can drive your own GPU.</p>
+<p>Every output node on the canvas becomes a REST endpoint, with no routes written by hand. Workflow1111 exposes nine of them: /image, /edited_image, /generated_prompt, /recovered_prompt, /detected_objects, /x_y_grid, /upscaled_local, /annotator_map, and /png_info.</p>
+<p>The same endpoints are also MCP tools. Launch with mcp_server=True (guide) and every output node shows up as a tool an AI assistant can call. Point Claude Code, Cursor, or any MCP client at the server URL:</p>
+<p>Now an agent can generate an image, read a prompt back out, or run detection as steps in a larger task, with no glue code. Each caller sends their own token in the X-HF-Token header, so the Space holds none of its own.</p>
+<p>AUTOMATIC1111 gave us the feature list, but the tool Gradio Workflow really gets compared to is ComfyUI, since both are node graphs. For a lot of what people want to build and ship, gr.Workflow covers the same ground.</p>
+<p>The result is a multi-model pipeline that people can open in a browser, sign into, use right away, and call from code.</p>
+<p>Workflow1111 has 73 nodes, but it started with just this:</p>
+<p>bind= turns your functions into nodes, edges= connects them, and .launch() opens the canvas in your browser so you can keep editing there. When it's ready, gradio deploy puts the whole thing on a Space. The gr.Workflow guide has the full details, including the JSON schema and every operator type.</p>
+<p>If you'd rather start from something that already works, open Workflow1111, hit Duplicate, and pick one of the eleven pipelines to change: delete nodes, swap models, rewire the flow. If you'd rather start smaller, the previous post has five workflows you can get running in about a minute each.</p>
+<p>Whatever you build, post it on X and tag @gradio. We'd be happy to amplify your workflows.</p>
+<p>4-step MiniMax-H3 — video with a matching soundtrack</p>
+<p>Automatic1111-style studio on one gr.Workflow canvas</p>
+<p>Really impressive breakdown the part that stands out most is how the graph structure gives you free parallelism (the prompt-matrix and interrogate examples) without any extra orchestration code. The mix of fn, model, and space node types on one canvas also makes the ComfyUI comparison land well: you get custom-node flexibility from plain Python, but zero-code REST/MCP endpoints for free. Curious how complex a canvas can get before performance or maintainability becomes a concern has anyone pushed past 73 nodes</p>
+<p>Analisis yang sangat mengesankan, bagian yang paling menonjol adalah bagaimana struktur graf memberikan paralelisme gratis (contoh prompt-matrix dan interrogate) tanpa kode orkestrasi tambahan. Perpaduan tipe node fn, model, dan space pada satu kanvas juga membuat perbandingan dengan ComfyUI tepat: Anda mendapatkan fleksibilitas node kustom dari Python biasa, tetapi endpoint REST/MCP tanpa kode secara gratis. Saya penasaran seberapa kompleks sebuah kanvas dapat dibuat sebelum kinerja atau pemeliharaan menjadi masalah, apakah ada yang pernah melampaui 73 node?</p>
+<p>4-step MiniMax-H3 — video with a matching soundtrack</p>
+<p>Automatic1111-style studio on one gr.Workflow canvas</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://newsletter.maartengrootendorst.com/p/a-visual-guide-to-agent-harnesses" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://huggingface.co/blog/gradio-workflow-1111" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

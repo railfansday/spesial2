@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Introducing AnySpeechRecognizer and AnyDecisionModel: Open Models for Speech and Decisions on Apple Platforms</title>
+    <title>A design for a mechanical computer</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9772.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,255 +15,94 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Introducing AnySpeechRecognizer and AnyDecisionModel: Open Models for Speech and Decisions on Apple Platforms</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-01</p>
+        <h1>A design for a mechanical computer</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-02</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/anydecisionmodel/banner.png" alt="Introducing AnySpeechRecognizer and AnyDecisionModel: Open Models for Speech and Decisions on Apple Platforms" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/anydecisionmodel/banner.png" alt="Introducing AnySpeechRecognizer and AnyDecisionModel: Open Models for Speech and Decisions on Apple Platforms" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Language models can do a lot.
-They write, summarize, translate, and call tools.
-But they're only a small part of what machine learning can do.</p>
-<p>Say a customer calls your support line.
-First, you want to know what they said (speech recognition).
-Then, you want to decide where to send them (decision).
-You could hand both to a language model,
-but there are models built for each that are
-better, faster, and less expensive.</p>
-<p>In our AnyLanguageModel 1.0 recap,
-we looked at a year of local and hosted models in Swift.
-With AnyLanguageModel and swift-huggingface now on their 1.x releases,
-we're extending the same approach to speech and decisions:
-familiar Swift APIs with a choice of model.</p>
-<p>Both packages can download open models from the Hugging Face Hub
-and run them on device.</p>
-<p>Computers have been transcribing speech for decades,
-and in the past few years, they've gotten very good at it.
-Apple platforms already have an API for it.
-macOS 26 and iOS 26 introduced SpeechAnalyzer,
-Apple's new speech-to-text API.
-You add modules such as SpeechTranscriber and SpeechDetector to an analyzer,
-give it a file or a stream of audio buffers,
-and read results from async sequences as they arrive.
-AssetInventory installs the models,
-so your app decides when downloads happen.</p>
-<p>It's a well-designed API,
-but the only engine behind it is Apple's.
-AnySpeechRecognizer keeps the API and lets you choose the engine:</p>
-<p>The package mirrors SpeechAnalyzer, SpeechTranscriber, DictationTranscriber,
-SpeechDetector, and AssetInventory,
-with Apple's Speech framework as the default engine.
-If your code uses that shared API, changing the import is enough.
-To use Parakeet instead,
-change only how you create the transcriber:</p>
-<p>The steps for installing assets, running the analyzer,
-and reading results stay the same.
-The README
-has a complete example
-and lists the differences
-from Apple's framework.</p>
-<p>Parakeet v3 is NVIDIA's Parakeet TDT 0.6B v3.
-It's a polyglot:
-it recognizes 25 European languages and works out which one it's hearing,
-so you don't pass a locale.</p>
-<p>Parakeet Ultra is Moondream's post-trained take on v3.
-It was more accurate in most of our measurements.</p>
-<p>Parakeet Unified is NVIDIA's
-English-only Parakeet.</p>
-<p>All three Parakeets run on the package's own Core ML runtime,
-which supports file and live input, volatile results, word timing,
-and word confidence.</p>
-<p>Qwen3-ASR is Alibaba's speech model,
-in 0.6B
-and 1.7B sizes.
-It recognizes 30 languages and 22 Chinese dialects,
-including Mandarin, Cantonese, Japanese, and Korean, which Parakeet doesn't cover.
-It detects the language automatically, or you can set one:</p>
-<p>Qwen3-ASR gives one final result for each segment of up to 40 seconds,
-without volatile results, word timing, or confidence.
-It runs on the GPU and is slower than Parakeet,
-so it's better suited to transcribing files than live input.</p>
-<p>To add another engine, implement SpeechRecognitionModel for its configuration
-and SpeechRecognitionExecutor for one module's session.
-The README includes a small provider
-that reports placeholder text to help you get started.</p>
-<p>To run these models in apps,
-we converted them to Core ML and published them on the Hub:</p>
-<p>Each repository records its source checkpoint
-and a checksum for every file,
-and the package pins it to a fixed revision.
-The Parakeet repositories add an 8-second encoder for live input,
-which cuts live analysis time by about a third
-at the cost of a somewhat higher word error rate.
-The repository also has the conversion workflows,
-most of which follow FluidInference's mobius scripts,
-and checks each conversion against the original model.</p>
-<p>Downloads happen only when your app asks for them:
-about 600 MB for each Parakeet, plus about 590 MB for the live encoder,
-0.9 to 2.4 GB for Qwen3-ASR, and about 250 MB for Sortformer.
-Files go in the standard Hugging Face cache,
-so a Mac app outside the sandbox shares them with Python and other Hugging Face tools.</p>
-<p>When you transcribe a conversation,
-you often want to know who said what.
-That's speaker diarization,
-and Apple's Speech framework doesn't have a module for it,
-so AnySpeechRecognizer adds one.
-SpeakerDiarizer runs NVIDIA's
-Streaming Sortformer
-on Core ML alongside an Apple or Parakeet transcriber,
-on the same timeline:</p>
-<p>The diarizer tracks up to four speakers,
-even when they talk over each other.
-A SpeakerTimeline collects its results
-and attributes each timed word to a speaker,
-so you can print a transcript by speaker turn.
-Like image support in AnyLanguageModel,
-this goes beyond what Apple's API offers today.</p>
-<p>The diarizer uses Sortformer v2 by default.
-You can also choose v2.1,
-which NVIDIA trained with more meeting data
-and which was more accurate on meetings in our measurements, too.</p>
-<p>We measured the package with its hear command-line tool
-on an M4 Max Mac Studio with macOS 27.0.1.
-Here are the word error rates on LibriSpeech files of 3 to 8 minutes:</p>
-<p>Parakeet transcribes an hour of audio
-in about 20 to 40 seconds from a file,
-or about 1.5 to 2.5 minutes live,
-with about 100 MB of memory once Core ML has compiled the model.
-Qwen3-ASR is much slower and needs a few gigabytes of memory.
-Meetings are hard for everyone:
-on AMI recordings, where people talk over each other,
-every engine we tested had a word error rate above 23%.</p>
-<p>These numbers come from one machine and a few datasets,
-so measure with your own hardware and audio.
-hear evaluate works on your own files,
-and the repository's natural-speech-eval.py tool
-reproduces these measurements.
-So far, we've tested only on macOS 27, not on an iPhone.</p>
-<p>Next, we'd like to add more engines, including Core AI on macOS 27 and iOS 27.</p>
-<p>AnyDecisionModel is a different story.
-There's no Apple framework to map onto,
-and decision models aren't new, exactly.</p>
-<p>It's only a decision model if it comes from the Décision region of France;
-otherwise, it's sparkling zero-shot classification.</p>
-<p>What's new is the name, a lot of hype,
-and a crop of models trained to make decisions.
-We think that's where things are going,
-so we wanted a Swift API that's ready for them.</p>
-<p>Apps often ask language models to make decisions.
-Is this message urgent?
-Which team should handle this ticket?
-How frustrated is this customer?
-The usual approach is to prompt a language model
-and parse the text that it generates.
-That gives you one answer,
-but doesn't show the probabilities it assigned to the alternatives.</p>
-<p>Here's what a decision looks like in Swift:</p>
-<p>urgent is a Double.
-team is a Choice<Department> containing the selected case,
-a probability for each option, and a confidence value.
-anger is a Score containing the expected level,
-a probability for each level, and a confidence value.
-Because Department conforms to Choosable,
-team.value is a Department that you can use in an exhaustive switch.</p>
-<p>If you've used Foundation Models or AnyLanguageModel,
-the model-and-session pattern will look familiar.
-A DecisionSession holds a single state, which can be text or JSON,
-and every question is about that state.
-Questions are independent:
-an answer never becomes input to a later question.
-To ask several questions at once,
-pass them to decide(_:) as a batch.</p>
-<p>For each question, the MLX backend builds a prompt
-with a one-token label for each allowed answer,
-then reads the probability of each label from one forward pass.</p>
-<p>Emoji Magnet is a macOS app with a text field above a pile of 343 emoji.
-Type a phrase, such as "things you wear",
-and the emoji that match rise out of the pile.
-Refine it to "things you wear in winter",
-and the emoji that no longer match fall back.</p>
-<p>The app has no built-in keyword rules;
-the model decides everything at inference time.
-When you pause typing, it asks the model one yes-or-no question for each emoji,
-for example:</p>
-<p>The session's state holds the phrase.
-The demo above uses the hosted Jev backend,
-which answers all 343 questions in one request,
-so the emoji settle in about half a second for each phrase.
-Without a TYPESAFE_AI_API_KEY, the app runs Qwen3 4B on your Mac with the MLX backend.
-That backend uses prefix caching to evaluate the state once,
-then answers 16 questions per forward pass.
-On an M4 Max, a group of 16 takes about 0.45 seconds after the model loads.
-A full pass over all 343 emoji takes about 10 seconds,
-and each group's results appear as soon as they arrive.</p>
-<p>Emoji Magnet is in the AnyDecisionModel-Examples repository.</p>
-<p>Reading next-token probabilities works with general-purpose language models,
-but those models weren't trained to make decisions.
-Cloudflare's Clef models
-are an example of a newer approach:
-a model with a trained decision head
-that turns a state and a schema of typed questions into decisions,
-returning probabilities for all allowed options across the questions
-in one forward pass.
-Clef-Flash is the 9B variant.</p>
-<p>AnyDecisionModel runs Clef-Flash on a Mac with MLX:</p>
-<p>You use the same sessions and questions,
-but MLXHeadDecisionModel reads each decision from Clef's trained decision head
-instead of from next-token probabilities.
-The 4-bit model is a 6.2 GB download,
-and its model card recommends a Mac with at least 16 GB of memory.
-Clef can read images and video,
-but this backend accepts only text and JSON states.</p>
-<p>Raw probabilities from language models are often overconfident.
-The local backends accept a Calibration,
-which applies a temperature to every answer and a bias to yes-or-no answers.
-Use separate datasets to fit the calibration and evaluate the results.</p>
-<p>Language models can also favor an option because of its position in a list.
-On the MLX, Core AI, and llama.cpp next-token backends,
-turn on rotationDebiasing to ask a choice question
-once for each rotation of the options and average the probabilities.
-That costs one prompt evaluation per rotation.</p>
-<p>Each local choice and score also includes a confidence value
-based on the entropy of its probabilities.
-It measures how concentrated the probabilities are,
-not whether the answer is right,
-so check the error rate on your own data before you pick a threshold.
-The next-token backends' diagnostics report how much probability
-the model assigned to the allowed answers.
-A low value means it assigned most of the probability elsewhere.</p>
-<p>The next-token backends label answers "yes" and "no", A to Z, or 0 to 9,
-so a choice can have at most 26 options, and a score at most 10 levels.
-Decision heads have no such limit.</p>
-<p>Like AnyLanguageModel, the package uses Swift package traits.
-Without traits, it has no third-party dependencies.
-You get the core types and the Jev and Ollama backends,
-which also build on Linux.
-Enable the MLX, CoreAI, or Llama trait for the local backends.</p>
-<p>Both packages require Swift 6.2 or later and macOS 26 or iOS 26 or later.
-The Parakeet and Sortformer runtimes and the MLX backend require Apple silicon.
-AnyDecisionModel's MLX build tasks use Xcode's Swift 6.4 or later
-and the Metal toolchain; Core AI requires Xcode 27 and an OS 27 runtime.</p>
-<p>For now, AnyDecisionModel's CoreAI trait can't be combined with AnySpeechRecognizer,
-because coreai-kit 0.7.3 requires swift-huggingface below 1.0
-and AnySpeechRecognizer requires 1.x.</p>
-<p>Each README has more examples and details about requirements and backends.
-AnySpeechRecognizer also includes a command-line tool, hear,
-that transcribes local files, labels their speakers, and evaluates the results.
-Every hear command requires --backend apple, --backend parakeet, or --backend qwen;
-run hear prepare with the same backend and model options before analysis
-to install the needed assets.</p>
-<p>Try them in your apps and tell us what works and what doesn't.
-Issues and pull requests are welcome on both repositories.</p>
-<p>Thanks to NVIDIA for Parakeet, Sortformer, and NeMo, to Moondream for Parakeet Ultra,
-to FluidInference, whose FluidAudio and mobius projects
-documented the conventions that the Parakeet runtime and the Core ML conversions follow,
-to Cloudflare for Clef,
-and to everyone who contributed to AnyLanguageModel,
-whose patterns both packages borrow.</p>
+                <p>Contents: Background - Operation - FAQs - License</p>
+<p>Discussion: https://mathstodon.xyz/@timhutton/117650488083356414</p>
+<p>Github page for the project: https://github.com/timhutton/MechanicalComputer</p>
+<p>Archived files: rule110.blend, rule110_script.py, rule110_components_table.ods</p>
+<p>A few years ago I went to a talk by Sydney Padua, about her book and the project to build Charles Babbage’s Analytical Engine. She showed some 3D animations she had made of some parts of it. It was inspiring stuff and got me interested in the idea of making a mechanical computer. But Babbage’s machine is enormous and may never be built!</p>
+<p>Image: A Lego model of part of the Difference Engine I made for a workshop. It has two numbered wheels, with cogs underneath showing that when you rotate one they both rotate. You can interpret their movement as adding two numbers together.</p>
+<p>In 2010 I made a computer in a 2D cellular automata, based on a design from 1968. But it was enormous and may never be run to completion!</p>
+<p>More recently (October 2026) I went to an exhibition by Madeleine Shepherd where she showed some of her cellular automata knitting.</p>
+<p>Images: Madeleine Shepherd demonstrating her work on a knitting machine.</p>
+<p>She was using a knitting machine which if you haven’t seen one is a device of some complexity. A carriage is pulled left and right across a bed of needles. Punched cards or a computer can be used to tell the machine which color to use for each stitch.</p>
+<p>These cellular automata are simple systems, could we implement them on the knitting machine with some cogs or something?</p>
+<p>Furthermore, if we used one of the universal cellular automata, it would actually become a full computer in its own right!</p>
+<p>And thus the Rule 110 Knitting Computer project was born.</p>
+<p>Rule 110 operates on a binary tape: 00000011010111011101111101010110000000</p>
+<p>At each step the new value at a position is given by the current value and those of its neighbors:</p>
+<p>Starting from 000000010000000 (a single black cell) we get this pattern:</p>
+<p>Image: The output of rule 110 starting from a single cell in state 1.</p>
+<p>In our implementation we use sliding pegs as the data tape:</p>
+<p>Image: A tape of pegs. Most are in the 0 position (down). One of them is in the 1 position (up).</p>
+<p>These pegs are designed to have a little friction, so that they don’t vibrate out of position. But not too much, as we need to push them around.</p>
+<p>The pegs are designed to work together with the sensors, which are little diamond shapes attached to rods. The rods are constrained to only move along their length, so as the carriage comes along the sensors translate the 0,1 position of a peg into a vertical motion of the rod.</p>
+<p>Images, video: Sensors moving past fixed pegs. Firstly one sensor, then a group of three sensors reading from three neighboring pegs.</p>
+<p>The pegs cannot move beyond their end stops, which gives the sensors something to push against. This is what powers the mechanism.</p>
+<p>Note that the sensors don’t normally alter the peg positions but if the pegs are slightly out of position then the sensors will nudge them back. If the pegs are dramatically out of position then the sensor could go to the wrong side, or get jammed.</p>
+<p>Following the work of Anthony Zhang we make use of components that perform the following operations:</p>
+<p>Image: A dark blue cog on a fixed axis inverts one rod (light blue) into another (magenta).</p>
+<p>By adding a gear with a fixed axis between two rods as shown we can perform the following operation: b = 1 - a</p>
+<p>Note that the values here are in reference to the direction of the first rod.</p>
+<p>Image: A dark blue cog with its axis mounted on a dark purple rod.</p>
+<p>By mounting a cog on a moving rod we can take the average of two rods: c = (a + b) / 2</p>
+<p>A gear with two radii can be used to multiply up the movement of a rod: b = a * 2</p>
+<p>Of course it could also divide by 2, or apply any other factor.</p>
+<p>It is actually trivial to add or subtract a value - simply make the rod longer or shorter. You’ll see the occasional -1 mentioned below which is there to make the math work but these are just absorbed in the placement of the rods and don’t need extra components.</p>
+<p>Image: A red rod is pushed by an orange rod, and held back by a light blue rod and a magenta rod.</p>
+<p>Rods can push/pull each other, applying a min/max operation. In the example shown: d = max(min(a,b), c)</p>
+<p>One simple way to express the 110 rule is: rule110(A, B, C) = (not(A) AND B) OR (B XOR C)</p>
+<p>With our gears we can achieve this as follows:</p>
+<p>The names of components here correspond to the objects in the Blender file which you can download to explore.</p>
+<p>To check the logic, see rule110_components_table.ods which computes the truth table:</p>
+<p>Note that our mechanism isn’t a simple composition of AND, OR and NOT gates - we have saved a few gears and rods. And it might be possible to use still fewer moving parts.</p>
+<p>Image: Cogs and rods in different colors, computing the 110 rule from the values on three sensors.</p>
+<p>The three sensors A, B, C run along the pegs as seen before. At the moment when each is directly aligned with a peg the output rod (dark blue) is in the correct position for the output of rule 110.</p>
+<p>To store the output we push a peg. But we can’t write it straight back to the input tape because this would affect the computation for the next step when the carriage moves along. So we write it to a separate tape for now, using actuators:</p>
+<p>Image: An actuator (dark blue) pushing a peg.</p>
+<p>This device physically pushes the peg one way or the other. Due to the way the sensors work, the range of movement isn’t the same as the full range of movement of the pegs, so we use little correctors (dark green) to nudge the pegs the remaining distance. These correctors are fixed to the carriage body (connections not shown) and don’t move with the actuator.</p>
+<p>Instead of using correctors we could use a gear to extend the movement of the actuators. This would work but would mean having more moving parts.</p>
+<p>Having written the output value to a peg in the second tape, we update the first tape after the machine has passed:</p>
+<p>Image: An updater (yellow) senses a peg in the bottom strip and pushes a peg in the top strip.</p>
+<p>We directly connect a sensor to an actuator using a rod as shown.</p>
+<p>Note that we need two of these, as the carriage must work when travelling in either direction. The updater on the leading side doesn’t do any harm since the tapes are the same at that point.</p>
+<p>So by moving the carriage back and forth across a length of pegs we run the rule 110 cellular automata:</p>
+<p>Image: The machine after a few passes has computed a few iterations of the rule.</p>
+<p>Note that the second tape has inverted pegs compared to the first one. This is just a quirk of how the sensors and actuators work.</p>
+<p>With the two updaters there is a total of 33 moving parts (22 rods, 11 gears) not counting the pegs.</p>
+<p>The pattern shown in the background of the image above is a visual placeholder for the output of the machine. The idea is that this will be knitting, which would actually hang down in the front. We haven’t worked out the details of the yarn selector but it would be controlled by sensor B, as shown with a little rod in the above image.</p>
+<p>Q: What stage is this project at?
+A: The design stage. A sketch of the machine in action has been animated but lots of details are missing: support structures, output mechanism.</p>
+<p>Q: Can I 3D print the files?
+A: No not yet! Lots of work will be needed to add the support structures that will hold the rods and gears in the right place. Much experimentation is needed. Please let me know if you want to try!</p>
+<p>Q: Will the machine work?
+A: Not proven. There might be too much friction. Anthony Zhang showed that his components work but the sensor-peg interaction in particular is unknown.</p>
+<p>Q: How will the machine produce knitting?
+A: Not designed yet. I have hope that we can make it work - in theory we just need to hold the right yarn in the right place at the right time. See the videos by Sparks Curiosity for more about how knitting machines work. The separation of the pegs will likely need to be the same as the separation of the needles (typically 9mm or less) which could be tricky to manufacture.</p>
+<p>Q: How will the boundary conditions work? What happens at each end of each row?
+A: In the current design this is unanswered, we just provide lots of pegs.</p>
+<p>Q: Can we program the machine to knit any pattern we want?
+A: No. The output in the current design is simply the output of the rule 110 cellular automata. It’s Turing-complete so can compute any output but that output is encoded in the pattern in some way, not just appearing directly on the tape.</p>
+<p>Q: Can we get the machine to run rule 30 instead?
+A: With a few different gears, yes! You could swap out the ‘CPU’ for a different one, or even one that has switches for different behavior.</p>
+<p>Q: How does this machine compare with other projects?
+A: Anthony Zhang does some comparison of his gates to historical machines. I’ve seen a few other projects on youtube: 1, 2, 3, 4, 5. In general they seem slow or fragile.</p>
+<p>Q: Will we be able to use the machine to compute something useful?
+A: No. Running rule 110 isn’t an efficient way to compute anything. Even the simplest programs would need tens of thousands or millions of pegs. This project is more of a proof of concept, as a demonstration of a simple computer.</p>
+<p>Q: What are the next steps?
+A: Let me know if you think we should actually try to build this thing. We would need to add the support stuctures, make some test components, and design the knitting bits.</p>
+<p>The rule110.blend file is available under CC BY-NC-SA 4.0 as work derived from that of Anthony Zhang: https://anthony-zhang.me/blog/rod-logic/</p>
+<p>The Python scripts are available under GPL3, as work derived from the Blender Python API: https://www.blender.org/about/license/</p>
+<p>All other files are available under CC BY-NC-SA 4.0.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/anydecisionmodel" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://timhutton.github.io/2026/11/30/mechanical-computer.html" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
