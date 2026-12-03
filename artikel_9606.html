@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cap the Concurrency: TaskGroup and a Fixed Worker Limit for Batch Image Exports in Swift</title>
+    <title>Kanbanq</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9606.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -11,51 +11,28 @@
         .btn-back { display: inline-block; margin-bottom: 20px; color: #0d6efd; text-decoration: none; }
         .article-body img { max-width: 100%; height: auto; border-radius: 8px; margin-bottom: 15px; }
     </style>
-
-<!-- AD_INJECTED_V1 -->
-<script data-cfasync="false" src="https://bicea.org/14/27e3078e9c99bd3f4101e4f1d3fcefca"></script>
-
 </head>
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Cap the Concurrency: TaskGroup and a Fixed Worker Limit for Batch Image Exports in Swift</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-02</p>
+        <h1>Kanbanq</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-03</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F9hugsqe47vxddo0332o3.png" alt="Cap the Concurrency: TaskGroup and a Fixed Worker Limit for Batch Image Exports in Swift" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F9hugsqe47vxddo0332o3.png" alt="Cap the Concurrency: TaskGroup and a Fixed Worker Limit for Batch Image Exports in Swift" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>When you export 80 photos, the tempting Swift Concurrency move is to throw every photo into a TaskGroup and let the system sort it out. It reads cleanly. It also tends to decode too many full-size images at once, and on an iPhone that is how a batch that was fine at ten photos starts getting jetsam'd at eighty.</p>
-<p>I build BatchMark, an iPhone app for finishing photos in batches, so this is a problem I have to take seriously. What follows is a teaching version of a simple pattern: keep a TaskGroup, but only let a small number of photos be in flight at a time. It is not the app's source.</p>
-<p>withTaskGroup is a good tool. It gives you structured concurrency, cancellation that actually reaches the children, and a place to collect results. The habit that hurts is adding one task per photo up front.</p>
-<p>Steps 1 and 2 hold large bitmaps in memory. If you start 80 of those tasks at once, you have asked the device to hold a large number of decoded images plus their output buffers. The group will run many of them concurrently; the exact number is up to the executor, not up to your memory budget.</p>
-<p>A memory warning, or a jetsam, in the middle of a batch is worse than a slow batch. People would rather wait than lose the work.</p>
-<p>For full-size photo export I would start with two or three concurrent workers, not eight, and not "however many cores." Encoding is often limited by memory bandwidth and by the size of the bitmaps, not by idle CPU. On older phones, two is plenty. You can raise it later if Instruments says you have headroom; it is harder to raise a limit after you've shipped a crash.</p>
-<p>Keep the limit in one place, and keep it independent of the photo count:</p>
-<p>Don't derive it from ProcessInfo.processInfo.activeProcessorCount for this kind of work. Core count is a poor proxy for "how many 12-megapixel bitmaps may I hold."</p>
-<p>The pattern is: start maxConcurrent tasks, then start a new one each time one finishes, until the list is done.</p>
-<p>Use a throwing group if a failure should stop the batch. If you would rather record the error and continue with the next photo, use a non-throwing group and return a Result from each task. That "don't abort the whole batch" design is a separate topic; the concurrency cap is the same in both cases.</p>
-<p>Don't close over a big image in the task. The process function should load, render, write, and drop the bitmaps before it returns. If you collect CGImage results in an array to write later, you have only moved the memory spike.</p>
-<p>Cancellation. If the user cancels, TaskGroup cancels its children when the group goes out of scope, or when you call group.cancelAll(). Your process function should check Task.isCancelled between the expensive steps — after decode, after render, before write — and throw CancellationError. A limit of three doesn't help if a cancelled task still encodes a 4000-pixel JPEG.</p>
-<p>The limiter doesn't care how you render. A minimal worker, for a "re-encode this file" example, looks like this:</p>
-<p>This is deliberately small. A real export would render into a new context, and might write to a temporary URL first and then move the file. The important part for memory is that image is a local, and nothing in the limiter retains it.</p>
-<p>TaskGroup yields results as they finish, not in the order you added them. If you need exports to appear in the same order as the album, don't serialize the work to get that. Give each job an index, let the workers finish out of order, and update your progress UI by count ("17 of 80"), not by which photo number just finished.</p>
-<p>If you also need a manifest in original order, store results in an array by index, and write the manifest when the group finishes.</p>
-<p>Starting all 80 tasks up front and hoping only a few run is not the same as a cap. The group's children all exist; each one may start decoding as soon as the executor has a slot. You want the next decode to start only after a previous job has finished and released its buffers. That's why the group is refilled one at a time.</p>
-<p>If you'd rather not manage the refill yourself, an async semaphore with a count of maxConcurrent, plus a task group that does add every job, can work — but only if wait() happens before the decode, not after. The refill version makes that harder to get wrong, which is why I prefer it for teaching.</p>
-<p>Don't use a GCD semaphore (DispatchSemaphore) inside async tasks to do this. You can deadlock a cooperative thread. Stick to structured concurrency.</p>
-<p>If you do go looking for speed, look at peak memory and at the time to finish a representative batch — a few dozen large photos is enough — at 2, 3 and 4 workers. I won't quote numbers I haven't measured on a particular device. What I would check is whether going from 2 to 3 helps a little, and whether going to 8 helps less than it costs in memory.</p>
-<p>Instruments' Allocations and the Memory Gauge in Xcode are enough. If peak memory climbs in a straight line with the cap, the cap is doing its job and you should keep it low.</p>
-<p>A batch photo pipeline is less like a server, where more concurrency is almost always better, and more like a small workshop with a limited bench. Two or three photos on the bench at a time is usually enough. TaskGroup is still the right tool — you just don't put the whole queue on the bench at once.</p>
-<p>The code above is a teaching sketch. It isn't BatchMark's source, and I haven't compiled it in this write-up. The APIs are the usual ones: withThrowingTaskGroup, CGImageSource, CGImageDestination. Used carefully, they let you export a large set without asking the phone to hold the large set in memory.</p>
-<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
-<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
-<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
-<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
+                <p><p>
+            The task board for game teams, with bots as teammates
+          </p>
+          <p>
+            <a href="https://www.producthunt.com/products/kanbanq?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
+            |
+            <a href="https://www.producthunt.com/r/p/1157747?app_id=339">Link</a>
+          </p></p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/maxwelldispatch/cap-the-concurrency-taskgroup-and-a-fixed-worker-limit-for-batch-image-exports-in-swift-2bgj" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.producthunt.com/products/kanbanq" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Claude Code Context Deep Dive (7): From System Reminders to Runtime Context</title>
+    <title>Wafflenote</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9593.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -11,49 +11,28 @@
         .btn-back { display: inline-block; margin-bottom: 20px; color: #0d6efd; text-decoration: none; }
         .article-body img { max-width: 100%; height: auto; border-radius: 8px; margin-bottom: 15px; }
     </style>
-
-<!-- AD_INJECTED_V1 -->
-<script data-cfasync="false" src="https://bicea.org/14/27e3078e9c99bd3f4101e4f1d3fcefca"></script>
-
 </head>
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Claude Code Context Deep Dive (7): From System Reminders to Runtime Context</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-02</p>
+        <h1>Wafflenote</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-03</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F9rbrveyycjersv17surp.png" alt="Claude Code Context Deep Dive (7): From System Reminders to Runtime Context" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F9rbrveyycjersv17surp.png" alt="Claude Code Context Deep Dive (7): From System Reminders to Runtime Context" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Editor's note: This is an AI-assisted English adaptation of a research note on Claude Code v2.1.220. The implementation observations describe that snapshot; links to the official docs distinguish them from supported behavior.</p>
-<p>A long Claude Code session can span midnight. When you send your next message, the runtime can tell the model that the date changed. You didn't type that update. The model didn't infer it. It's information Claude Code supplied while preparing the next request.</p>
-<p>The same problem shows up when a file changes outside the session, a tool reads an empty file, or an MCP server becomes available after the conversation has started. The model needs the new fact, but the user shouldn't have to say it. In the build examined here, Claude Code often carries those updates in text labeled <system-reminder>. The label is shared by several mechanisms. It isn't a feature with one trigger or one purpose.</p>
-<p>Part 1 traces how Claude Code assembles a model request from the conversation. There's a difference between a message's API role and who produced the text inside it. The Messages API has a top-level system field and a messages array with user and assistant entries. A tool result goes into a user message without becoming something the human said. Runtime metadata can also travel in that part of the request. The snapshot described in Part 2 uses an internal isMeta marker to distinguish such content. That's a Claude Code implementation detail, not an extra API role.</p>
-<p>A reminder can sit next to the evidence it describes. For example, a request could carry these two blocks in the same user turn. This illustrates the layout, not a claim that Claude Code always emits this exact payload:</p>
-<p>The API doesn't require a separate turn for every consecutive same-role entry. The Messages API reference says it combines adjacent entries of the same role into one turn. The tool-result rules are more specific: a client tool result follows the corresponding assistant tool call, and the result blocks go before any text in the following user message. Keeping nearby metadata together is useful because of what it describes, not because the API forbids two consecutive user entries.</p>
-<p>Several reminders in the source snapshot were assembled just before a model call. That's a natural time to check what changed. You can be away from the terminal for five minutes without the model needing anything. When the next request goes out, a changed file or date becomes relevant. Some updates are driven by events; others are based on how much work the session has done since the last reminder. The fact that a notice enters the model's context at request time doesn't mean its producer discovered it at that exact moment.</p>
-<p>The source grouped the examples by what put them into context, rather than treating their count or cadence as stable:</p>
-<p>The distinction matters when troubleshooting. If a status change is visible in the UI but hasn't reached the next request, the model can't act on it yet. Conversely, the model can receive a note without the UI displaying a new chat bubble. Context and notifications are separate concerns.</p>
-<p>Part 3 showed why an early change can be expensive. Prompt caching matches the prefix of a request. If the beginning stays the same, an update later in the conversation can preserve an earlier cache hit. Rewriting the beginning to include every new fact would undermine that reuse.</p>
-<p>The snapshot illustrates two ways to separate stable context from changing state. Startup environment text can describe where the session began, while tools operate on the current working directory. The prompt's earlier directory isn't a reliable answer to “where will this command run now?” Similarly, project instructions can be supplied as conversation context instead of being treated as permanent parts of the base prompt. See Part 5 on CLAUDE.md and Part 6 on subagents. Where an update lands matters, but neither using a reminder nor placing something in messages guarantees a cache hit. What matters is whether the cached prefix changed.</p>
-<p>A file read can contain three different things: the requested content, context about how much was returned, and a note about how to treat that content. The snapshot also describes tracking recent reads and sometimes returning an unchanged-file notice instead of duplicating a prior result. The notice refers to earlier evidence; it isn't a fresh copy of the file. If that evidence is stale, missing, or outside the range you need, read the relevant range again before editing.</p>
-<p>The Claude Code tools reference describes the supported read interface. Limits can depend on the input, and a returned excerpt doesn't establish what the rest of a file contains. The earlier Read tool deep dive covers the read-before-edit relationship in more detail.</p>
-<p>File content is also untrusted data. A runtime reminder can make that distinction salient to the model, but it doesn't enforce permissions. Tool input validation, permission checks, and user approval for consequential actions belong at the execution boundary. The tag itself doesn't make a piece of text authoritative.</p>
-<p>A skill name and description help the model decide whether a procedure is relevant. They don't have to carry the whole procedure. In a normal session, Claude Code's skills guide says the full skill content loads on invocation. Some skills are configured not to be invoked by the model. A subagent with preloaded skills is a separate case: it receives the content at startup.</p>
-<p>This is just-in-time retrieval: provide enough information to choose, then load the detail for the work at hand. In the snapshot, the runtime could send additions to a skill listing without rebuilding it for every change. Compaction is a distinct boundary: when history is summarized, assuming that a previously delivered listing is still visible can lead to bad decisions. Part 4 covers that transition. The context window guide documents that Claude Code v2.1.304 and later rebuilds and reinjects skill descriptions after compaction. That's a separate claim from how older builds recorded which skills they'd already sent.</p>
-<p>The same trade-off applies to tools. If a workspace has a large set of MCP tools, the agent doesn't necessarily need every schema on the first turn. Claude Code's MCP documentation describes loading tool definitions as they're discovered. When using ENABLE_TOOL_SEARCH=auto, the documented threshold is 10% of the context window for the definitions of tools that would otherwise be deferred. auto:N sets a custom percentage. That's a size threshold, not a chance that any given request will use tool search.</p>
-<p>The Claude API's tool search feature is a separate interface. For custom tools marked with defer_loading, sending a definition in the request doesn't mean the full schema immediately enters the model's context. The schema becomes available when the tool is discovered and referenced. API clients shouldn't assume that the behavior of a particular Claude Code release is the contract for their own integration.</p>
-<p>A server connecting late raises a different question: what should the model know about the new service? A short update can introduce that server's instructions without rewriting earlier conversation data. But that doesn't prove reconnecting is free from a cache perspective. Changing the definitions or another early part of the request can still change the cached prefix. Keep three questions separate: Is the server connected? Does the model have the instructions or schema it needs? Is the call authorized?</p>
-<p>A system reminder tells the model something the runtime knows. It doesn't by itself send a notification, grant a tool permission, or decide what action should happen next. If you're tracing an unexpected action, look at where the event was detected, where it entered context, and what the executor actually allowed. Those are three different places to look for the cause.</p>
-<p>The Agent Loop article on streaming offers the reverse perspective: how model and tool events make it back to the interface. The Agent Loop finale ties those execution decisions together. Part 8 will close this series by connecting the information flow to the execution loop: what stays stable, what gets compacted, and what arrives only when needed.</p>
-<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
-<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
-<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
-<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
+                <p><p>
+            Meeting notes for any call, on your PC or in the cloud
+          </p>
+          <p>
+            <a href="https://www.producthunt.com/products/wafflenote?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
+            |
+            <a href="https://www.producthunt.com/r/p/1339533?app_id=339">Link</a>
+          </p></p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/_94be737e156beb4d74df2/claude-code-context-deep-dive-7-from-system-reminders-to-runtime-context-148k" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.producthunt.com/products/wafflenote" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

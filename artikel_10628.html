@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>How Much Latency Does a Self-Hosted LLM Gateway Add? Langfuse vs LiteLLM vs AcruxCore</title>
+    <title>Data-Driven Pages That Never Go Stale: A Practical Guide</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10628.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -11,55 +11,44 @@
         .btn-back { display: inline-block; margin-bottom: 20px; color: #0d6efd; text-decoration: none; }
         .article-body img { max-width: 100%; height: auto; border-radius: 8px; margin-bottom: 15px; }
     </style>
-
-<!-- AD_INJECTED_V1 -->
-<script data-cfasync="false" src="https://bicea.org/14/27e3078e9c99bd3f4101e4f1d3fcefca"></script>
-
 </head>
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>How Much Latency Does a Self-Hosted LLM Gateway Add? Langfuse vs LiteLLM vs AcruxCore</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-02</p>
+        <h1>Data-Driven Pages That Never Go Stale: A Practical Guide</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-03</p>
         
         <div class="article-body">
-            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_cover_46a3ec16c3.jpg" alt="How Much Latency Does a Self-Hosted LLM Gateway Add? Langfuse vs LiteLLM vs AcruxCore" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_data_driven_pages_never_go_stale_3d711c1f42.webp" alt="Data-Driven Pages That Never Go Stale: A Practical Guide" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_cover_46a3ec16c3.jpg" alt="How Much Latency Does a Self-Hosted LLM Gateway Add? Langfuse vs LiteLLM vs AcruxCore" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_data_driven_pages_never_go_stale_3d711c1f42.webp" alt="Data-Driven Pages That Never Go Stale: A Practical Guide" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
                 <p>Stay up to date with AI tools, model releases, and developer workflows that matter.</p>
-<p>A self-hosted LLM gateway sits between your app and the model provider, so every call pays for one extra hop. We measured that cost for three open-source gateways: the Langfuse AI Gateway, the LiteLLM proxy and AcruxCore. Each one ran on the same machine, in front of the same OpenAI model. LiteLLM added 61 to 67 ms to every non-streaming call. AcruxCore added 15 to 24 ms. Langfuse's number could not be told apart from zero.</p>
-<p>The bigger lesson was about the measurement itself. Before we controlled for it, one OpenAI network address moved our results by more than any gateway did.</p>
-<p>Each number is the median time a gateway added to a direct OpenAI call, with its 95% interval in brackets. A gateway can log each call, and logging takes time, so we ran the test three times with three logging levels.</p>
-<p>The direct call took 781 to 831 ms at the median, so even LiteLLM's cost is under 9% of a short call. Read the tables this way:</p>
-<p>The obvious test is to time 100 calls through the gateway, time 100 direct calls, and compare the two medians. That test gives the wrong answer, for two reasons.</p>
-<p>The first reason is noise. OpenAI's own response time moved by hundreds of milliseconds between calls in our runs. The direct call's p95 was 1,047 to 1,233 ms against a median near 800 ms. A gateway that adds 20 ms is hidden inside that spread unless the test removes it.</p>
-<p>The second reason is the network path to OpenAI. It does not stay the same between a direct client and a gateway, and that difference can be larger than the gateway itself.</p>
-<p>api.openai.com resolves to more than one address. From our network, DNS returned two Cloudflare addresses, and one was much farther away than the other. We measured both with a script that pins one address at a time:</p>
-<p>On a connection that is already open, both addresses answer in the same time. On a new connection, the far address adds about 250 ms, because the TCP and TLS handshakes take that much longer.</p>
-<p>A gateway keeps its connection to OpenAI open between calls. It pays the setup once and then stays on whichever address it reached first. A client that opens a new connection for each call pays the setup again on every call. How much it pays depends on which address DNS returns that time.</p>
-<p>Node's built-in fetch closes an idle connection after about 4 seconds. So a test client that calls OpenAI every few seconds reconnects on almost every call. In our first, uncontrolled run, the Langfuse gateway came out 43 ms faster than calling OpenAI directly. A gateway cannot be faster than the call it forwards. The direct client paid for new connections, and the gateway did not.</p>
-<p>The fix has two parts. First, pin api.openai.com to one address on every path. In Docker, that is an extra_hosts entry on each gateway container:</p>
-<p>Second, let the direct client keep its connection open, as a gateway does. With undici, the HTTP client behind Node's fetch, that is a custom Agent:</p>
-<p>We then listed each container's open connections to confirm that every path used the same address. The edge-check script is in the repository linked at the end, and it takes about a minute to run from your own network.</p>
-<p>This advice also applies outside benchmarks. If your app calls OpenAI directly from Node, keep the connection open between calls. Otherwise some of your calls pay the handshake, and on a far address that costs about 250 ms.</p>
-<p>Each test sent 150 rounds after 5 warm-up rounds. One round calls OpenAI directly and through each gateway, once without streaming and once with streaming. The order rotates every round, so no path always goes first or last.</p>
-<p>For each round, the script takes the gateway's time minus the direct call's time in that same round. Calls in one round are made within a few seconds of each other, so a slow moment at OpenAI hits all four paths together and cancels out of the difference. The script then reports the median of the 150 differences.</p>
-<p>The interval comes from a bootstrap. The script draws 150 differences at random, with replacement, and takes their median. It repeats that 2,000 times, and the middle 95% of those medians is the interval. This is a shortened version of the script's function:</p>
-<p>An interval that includes zero means the test could not separate the gateway's cost from zero. That is what the Langfuse rows show. It does not prove that the cost is zero.</p>
-<p>Every call used OpenAI gpt-6-luna with reasoning_effort: "none", the same short prompt and a cap of 5 output tokens. A short answer keeps the model's own time small, so more of the measured time belongs to the path. Each streamed call measured the time to its first token. Each non-streamed call measured the time to the full response.</p>
-<p>All three gateways did real work on every call, which made the comparison fair:</p>
-<p>The three logging levels mapped to these settings:</p>
-<p>The machine was an AMD Ryzen 9 5900X with 62 GB of RAM, running Fedora Linux and Docker 29.9. All three stacks ran on it at once, and the test was run on 10 November 2026.</p>
-<p>LiteLLM added 61 to 67 ms to the full response, but only 9 to 43 ms to the first streamed token. The first token arrives as soon as the model starts to answer, so time spent before that point shows up in both numbers. The larger cost without streaming suggests that most of LiteLLM's extra time is spent after the model has answered. We did not profile LiteLLM to confirm this.</p>
-<p>Logging level made no clear difference for any gateway. Adding LiteLLM's Langfuse callback did not raise its cost. AcruxCore's median rose from 15 ms with logging off to 24 ms with full logging, but its intervals overlap across all three runs. AcruxCore's median is 16 to 24 ms above Langfuse's, and those intervals overlap too, so this test does not rank the two of them.</p>
-<p>If 60 ms per call matters to you, as in a chat app that makes several model calls per user message, LiteLLM's cost is real and repeatable. Langfuse and AcruxCore stayed near or within the noise. If your calls take several seconds, any of the three costs less than OpenAI's own variation from one call to the next.</p>
-<p>Before you trust a gateway number, your own or anyone else's, check two things. Was each gateway compared with a direct call in the same round? And did the direct client keep its connection open on the same OpenAI address as the gateway? Without both, the result measures the network path and not the gateway.</p>
-<p>The scripts, Compose files and raw results are on GitHub: scripts/comparison/langfuse-gateway-vs-litellm-vs-acruxcore.</p>
-<p>Talha Anwar is a senior AI and full-stack engineer and writes about building and running AI systems.</p>
+<p>Every developer has shipped the other kind of page: a lovingly written article or landing page that peaks on launch day and then quietly rots. Screenshots age, statistics expire, rankings slide. Data-driven pages play the opposite game. Built from a living dataset, they republish themselves daily, grow to thousands of URLs, and answer questions nobody had asked when the site launched. This guide breaks down how they work, using a real fan-run stats site as the running example: one public dataset in, more than ten thousand fresh pages out.</p>
+<p>Static pages lose ground because the web moves and they do not. Facts expire, competitors publish fresher answers, and search engines reward pages whose information matches today. A page that cannot update itself must be rewritten by hand, so most sites update a few pages and abandon the rest.</p>
+<p>Freshness is not one rule for the whole web; it depends on the query. Nobody needs a CSS tutorial rewritten weekly, but statistics, prices, availability and anything with a season attached decays on a schedule. Developers misjudge this constantly, treating every page like documentation when half their catalogue is really a perishable good. Serve a three-month-old stat as if it were current and readers learn the most damaging lesson a site can teach: do not trust the numbers here.</p>
+<p>Then there is the maintenance maths. A hundred hand-written pages each needing one review a year is a hundred small debts, and the interest compounds as the catalogue grows. The team updates the flagship pages, promises to return for the rest, and quietly never does. Data-driven architecture is really a staffing decision disguised as a technical one: humans design the system once, and the system does the updating forever.</p>
+<p>A data-driven site has three layers: a dataset that refreshes on a schedule, templates that turn records into pages, and URL patterns that map every meaningful combination users might search for. Change the data and every page changes; improve a template and ten thousand pages improve at once.</p>
+<p>The running example makes this concrete. A fan-built Overwatch stats tracker republishes Blizzard's public hero data on a daily cycle. From that one feed it generates hero profiles, head-to-head matchup pages and multi-condition tier lists: 10,291 URLs in its sitemap, across six languages, with matchup pages alone accounting for 8,586 of them. Nobody wrote those pages. Somebody designed the system that writes them, which is a very different, and much more scalable, job.</p>
+<p>The example runs on Next.js behind a CDN, but the stack is the least important layer of the three. The same pipeline feeding WordPress, Astro or a static site generator would look identical from the reader's side of the glass. Choose boring technology you already know, and spend your originality budget on the dataset and the templates, because that is where readers will feel the difference.</p>
+<p>Generated pages stay useful when every URL must earn its existence with data. Set minimum thresholds before a page is published, give each template unique modules its siblings do not have, and noindex combinations with nothing to say. The line between a resource and spam is not automation; it is emptiness.</p>
+<p>Quality gates work best when they are public and mechanical. The example site publishes its tier formula openly: 70% of the score from win rate, 30% from pick rate, and a hard floor that excludes heroes picked in under 0.5% of matches from topping the ranking, because a tiny sample cannot prove anything. That single floor is editorial policy expressed as code. Your version might be a minimum number of data points, a minimum price history, or a minimum review count — the number matters less than the fact that the gate exists and applies to every page equally.</p>
+<p>Each template also needs modules its siblings cannot copy. A hero profile carries a seven-day trend and its best and worst matchups; a matchup page carries the head-to-head history; a tier list carries the movement since yesterday. Add a short human layer on top — a methodology page explaining the scoring, changelogs narrating what moved — and the catalogue stops reading as output and starts reading as a publication. Google's scaled-content rules target pages manufactured to manipulate rankings with little value; a page that answers a real query with real, current data is the opposite of that. The honest test for any generated URL is simple: if it vanished tonight, would a searcher lose an answer?</p>
+<p>Start embarrassingly small: one dataset, one entity type, one template. A football club's results archive, a property portal's sold prices, your own product catalogue — anything structured and refreshed beats a grand plan. Prove one template earns traffic, then add combinations, languages and dashboards in that order.</p>
+<p>What is programmatic SEO?
+Programmatic SEO means generating many pages from a structured dataset using templates, instead of writing each page by hand. Done well, each page answers a distinct search with real data. Done badly, it produces thousands of near-identical pages, which is where its reputation suffers.</p>
+<p>Is programmatic SEO against Google's rules?
+No. Google's spam policies target scaled content created mainly to manipulate rankings, with little or no value for users. Pages generated from real data that answer real queries are publishing. The deciding question is whether a page helps its reader, not how it was produced.</p>
+<p>How often should the data behind pages refresh?
+Match the refresh to how fast the underlying facts change. Sports and game statistics justify daily pulls, prices often need hourly checks, and reference data may only move monthly. Refreshing faster than reality changes wastes crawl budget and makes 'updated' stamps meaningless.</p>
+<p>Do generated pages need unique written text?
+They need unique value, which is not the same thing. Identical paragraphs on ten thousand pages add nothing, but unique data, comparisons and trends are content in their own right. Add short human-written context per template, and let the data carry the differences between pages.</p>
+<p>How many pages should a first project launch with?
+Launch with the smallest set that proves the template: one entity type, a few hundred pages at most. Validate that search engines index them and users engage before adding combinations and languages. Scaling an unproven template just manufactures tomorrow's cleanup job at industrial size.</p>
+<p>The sites quietly winning the long game are not publishing more; they are publishing systems. One honest dataset, one well-built template and strict quality gates will outlast a hundred hand-written pages competing on freshness alone. Try it this week: take one dataset you already own, design a single template with four real modules, and ship fifty pages. Watch what the data does next.</p>
 <p>Get the freshest news and resources for developers, designers and digital creators in your inbox each week</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.sitepoint.com/how-much-latency-does-a-self-hosted-llm-gateway-add-langfuse-vs-litellm-vs-acruxcore/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.sitepoint.com/data-driven-pages-that-never-go-stale-a-practical-guide/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
