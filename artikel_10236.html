@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Accelerating development for massive Git repositories</title>
+    <title>If you can honestly say yes to these 5 questions, your relational intelligence is higher than you think</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10236.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,52 +15,149 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Accelerating development for massive Git repositories</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-03</p>
+        <h1>If you can honestly say yes to these 5 questions, your relational intelligence is higher than you think</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-04</p>
         
         <div class="article-body">
-            <img src="https://storage.googleapis.com/gweb-developer-goog-blog-assets/images/ABFS-Header-Meta.2e16d0ba.fill-1200x600.png" alt="Accelerating development for massive Git repositories" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://storage.googleapis.com/gweb-developer-goog-blog-assets/images/ABFS-Header-Meta.2e16d0ba.fill-1200x600.png" alt="Accelerating development for massive Git repositories" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Android’s source code is big – the Android 17 open source release has 1,084 Git repositories, 1.62 million files, and takes 300 GB for a built workspace. Additionally, in a typical Android source tree with hardware vendor code and first-party applications, the size increases by 2-3x. Traditionally, it took over 30 minutes to fetch Android Open Source Project (AOSP) source code and well over an hour to build on even highly capable developer workstations. As software development evolved over the last 2 years, modern coding harnesses and LLMs have accelerated the development of many projects. These tools are used today for Android operating system development, but the long sync and build times make them less efficient. Both human developers and agents need quick setup, parallel workspaces, and fast build-and-test iteration times.</p>
-<p>We built Another Build File Service (ABFS) to address these bottlenecks. ABFS is a full suite of software across a Linux kernel filesystem module, user-space daemons, and server-side infrastructure. ABFS uses content-addressability across the entire stack to lazy-load and cache source code, developer workspaces, intermediate build files, and build results.</p>
-<p>Today, we are excited to announce that ABFS is open source on GitHub.The impact of ABFS to Android is:</p>
-<p>ABFS already powers parallel workflows for developers and agents in Android, but it is designed to scale to other massive Git-based projects.</p>
-<p>In the Android build system, developers define build rules in Blueprint files (Android.bp), Soong compiles them into Ninja files, and Ninja executes the final build graph (see the Android build overview). Similar to the Make build tool, Ninja is timestamp-based. If a build step’s input file is newer than the existing output file, Ninja rebuilds the output file.</p>
-<p>Analyzing the AOSP code for Android 17 shows the sheer disk footprint and file count involved in a single checkout and build.</p>
-<p>In a typical Android tree that includes hardware-specific repositories, board support packages, first-party applications, form-factor-specific code, etc., the code size is 2–3 times the size of AOSP (over 3,000 Git repositories), compounded across multiple active SKU and legacy maintenance branches.</p>
-<p>Building the Cuttlefish emulator target executes a build graph with 192,249 Ninja actions. While local incremental builds are fast once a tree is already built, every new workspace, branch switch, or ephemeral agent session starts cold.Even though typical developer changes touch only 1-10 different Git projects, someone building locally without any remote execution might waste up to 80 minutes on a 64-core machine repeating work their CI system already built. Even if a developer edits a core library like system/libbase, 97% of the build graph is identical to the CI build.</p>
-<p>Sharing cached build outputs across CI and local machines is also tricky in a codebase of Android's age and rate of change. Build rules occasionally introduce hidden dependencies (such as passing an undeclared schema file inside raw compiler flags), over-declared inputs, or undeclared outputs. In timestamp-based builds, hidden dependencies silently produce stale incremental artifacts, forcing developers to wipe output directories and run clean builds.</p>
-<p>ABFS makes building Android fast by replacing massive local source checkouts with a virtual, content-addressable filesystem (CASFS). ABFS streams files on demand only when a build actually touches them and utilizes shared build caching to help eliminate redundant downloads and compilation.</p>
-<p>On the server side, Git-pushers continuously ingest new Git objects from Gerrit or other Git hosts into a horizontally scalable gRPC ABFS Content-Addressable Storage (CAS) Server that indexes Git content, workspace snapshots, and build step results. On the developer host, a local Least Recently Used (LRU) Cacheman daemon, Mount Daemon, and Tap utility connect user-space build tools to the kernel filesystem so checkouts and builds stream only what they need. See the full ABFS architecture on GitHub.</p>
-<p>At the core of the client is a virtual filesystem called Content-Addressable Storage Filesystem (CASFS), a Linux kernel module that exposes Git SHA content hashes via extended attributes. When a file's hash is set, CASFS populates its metadata immediately and downloads file bytes via Cacheman only when needed:</p>
-<p>Initial checkouts download only lightweight directory metadata prepopulated with Git hashes. CASFS uses Git's object model natively, allowing standard git and repo operations to work transparently.</p>
-<p>CASFS can also tap build processes. Tapping records every file actually read, written, or deleted into lists called patches, which are stored alongside cached build outputs. Ninja-go replaces timestamp checks with two-phase content-addressable caching:</p>
-<p>Ninja-go accelerates Ninja-based builds like Android and Chrome; other build systems can integrate with ABFS's caching APIs using the same model (see the two-phase caching walkthrough on GitHub).</p>
-<p>Each mounted checkout attaches to a persistent workspace that eagerly syncs modified files, git state, and repo state through Cacheman to the ABFS CAS Server—keeping mounts synchronized across sessions or across multiple developer hosts.</p>
-<p>Sorry, your browser doesn't support playback for this video</p>
-<p>The benchmarks below show the mean time of 3 Android runs on a GCE n2d-standard-64 VM with 64 vCPUs and 256 GB of RAM. The ABFS remote server was running in the same cloud network as the client.</p>
-<p>Sorry, your browser doesn't support playback for this video</p>
-<p>Sorry, your browser doesn't support playback for this video</p>
-<p>Link to Youtube Video
-          (visible only when JS is disabled)</p>
-<p>Because ABFS does lazy loading and local cache deduplication, developers and their agents can now mount multiple concurrent Android workspaces on a single machine, benefit from a shared local build cache, and achieve massive scale in development time.</p>
-<p>An agent can check out a full Android tree in under 10 seconds and perform a full build in under 10 minutes. Agent swarms are empowered to iterate, review, and test in parallel, which can lead to higher quality solutions and speed.In the demo below, an agent makes a system/libbase fix on the latest AOSP release, then 4 parallel agents simultaneously backport, build, and test the fix across 4 more AOSP releases on a single VM.</p>
-<p>Sorry, your browser doesn't support playback for this video</p>
-<p>Link to Youtube Video
-          (visible only when JS is disabled)</p>
-<p>We released ABFS as open source because we want developers, Android partners, and any large-scale Git-based project to benefit from what we have learned and be able to scale.</p>
-<p>While Android’s Soong/Ninja pipeline was the first acceleration target, ABFS was built to be extensible to other build systems. Content-addressable build systems like Bazel map naturally onto CASFS and there is already a proof-of-concept integration with Bazel. Chromium, the Android Common Kernel, and other Google projects are exploring ABFS compatibility.</p>
-<p>Explore ABFS, CASFS, and Ninja-go on GitHub, and reach out to us at abfs@google.com.</p>
-<p>For help with the Google Cloud server-side, infrastructure-as-code, and CASFS for Cloud Workstations and Kubernetes, please reach out to abfs-gcp@google.com.</p>
-<p>We’d like to extend a special thanks to our significant contributors for their work on this project:</p>
-<p>Haamed Gheibi, Erik Sanders, Rob Seymour, Taylor Santiago, Andrew Hsieh, Eric Taseski, Kiyoung Kim, Hung-Wei Chen, Jose “Pepe” Galmes, Ronald Li, Yu-Che Wang, Roger Ellis, Sandeep Patil, Amith Dsouza and the entire Android Build team</p>
-<p>How PayerMax lifted checkout conversion by 6.3% and Payment Success Rate by 3.8% with the dynamic Google Pay button</p>
-<p>Benchmarking MoE Training on Ironwood, Part 1: Scaling to 8K Chips</p>
-<p>Benchmarking MoE Training on Ironwood, Part 2: Pursuing peak performance</p>
+                <p><p class="wp-block-paragraph"><a href="https://www.inc.com/marcel-schwantes/3-steps-to-instantly-eliminate-drama-chaos-in-workplace.html" rel="noreferrer noopener" target="_blank">Workplace drama</a> has been around since the first two humans disagreed about how to get something done. Add deadlines, competing personalities, and a <a href="https://www.inc.com/marcel-schwantes/the-best-boss-i-ever-had-practiced-3-habits-most-managers-overlook/91434359" rel="noreferrer noopener" target="_blank">boss</a> who thinks listening is optional, and you’ve got the ingredients for another exhausting week.</p>
+
+
+
+<p class="wp-block-paragraph">But I feel something bigger is happening in today’s workplace. <a href="https://www.inc.com/pam-didner/ai-sell-off-market-volatility-real-ai-demand/91441149" rel="noreferrer noopener" target="_blank">Artificial intelligence</a> is changing how we work, make decisions, and solve problems. And while technology keeps getting smarter, I’m convinced that our ability to <em>relate</em> to one another will become even more important.</p>
+
+
+
+<p class="wp-block-paragraph">That’s where <a href="https://www.inc.com/marcel-schwantes/emotional-intelligence-changed-leadership-relational-intelligence-may-be-its-next-evolution/91427162" rel="noreferrer noopener" target="_blank">relational intelligence (RQ)</a> comes in.</p>
+
+
+
+<p class="wp-block-paragraph">Emotional intelligence, if you’re a student of it, helps us recognize and manage emotions, including our own. Relational intelligence is a bit different. It builds on that foundation by focusing on how we connect with others, navigate differences, build trust, and create relationships where people can do their best work.</p>
+
+
+
+<p class="wp-block-paragraph">You can be exceptionally smart, technically gifted, and even emotionally self-aware, yet still leave people feeling unheard, dismissed, or afraid to speak up.</p>
+
+
+
+<p class="wp-block-paragraph">So how do you know whether your&nbsp;<a href="https://marcelschwantes.substack.com/t/relational-intelligence" rel="noopener" target="_blank">relational intelligence</a>&nbsp;is as strong as you think? Start by asking yourself five questions.</p>
+
+
+
+<h2 class="wp-block-heading" id="h-1-do-i-give-people-my-full-attention-when-they-speak">1. Do I give people my full attention when they speak?</h2>
+
+
+
+<p class="wp-block-paragraph">Being physically present doesn’t mean you’re actually listening. We’ve all encountered leaders who appear engaged while mentally composing their next response.</p>
+
+
+
+<p class="wp-block-paragraph">Relationally intelligent leaders practice presence. They put away distractions, listen to understand, and make people feel that their concerns matter.</p>
+
+
+
+<p class="wp-block-paragraph">Try this: In your next one-on-one, resist the temptation to check your phone, interrupt, or immediately offer advice. Give the other person the rare gift of your undivided attention.</p>
+
+
+
+<h2 class="wp-block-heading" id="h-2-do-i-make-people-feel-valued-beyond-what-they-produce">2. Do I make people feel valued beyond what they produce?</h2>
+
+
+
+<p class="wp-block-paragraph">People want to know their contributions matter, but they also want to know they matter as human beings.</p>
+
+
+
+<p class="wp-block-paragraph">Consider the late Bob Chapman, CEO of Barry-Wehmiller. During the 2008–2009 financial crisis, when orders plummeted, Chapman faced the prospect of layoffs. Instead, he introduced a company-wide furlough program in which employees shared the sacrifice of unpaid time off while keeping their health insurance.</p>
+
+
+
+<p class="wp-block-paragraph">As&nbsp;<a href="https://insight.kellogg.northwestern.edu/article/where-the-employees-are-the-leaders" rel="noopener" target="_blank">Northwestern University’s Kellogg School of Management reported</a>, the approach helped build trust between employees and senior leadership.</p>
+
+
+
+<p class="wp-block-paragraph">Chapman understood something many executives overlook: Employees have families, financial responsibilities, and lives beyond the workplace. Valuing people means considering those realities when making difficult business decisions.</p>
+
+
+
+<h2 class="wp-block-heading" id="h-3-do-i-get-curious-before-making-assumptions-about-others">3. Do I get curious before making assumptions about others?</h2>
+
+
+
+<p class="wp-block-paragraph">When someone disappoints us, disagrees with us, or makes a mistake, our brains love filling in the blanks. Unfortunately, the stories we invent aren’t always accurate.</p>
+
+
+
+<p class="wp-block-paragraph">Leaders with high RQ ask questions before drawing conclusions. They seek to understand what’s happening beneath the surface rather than immediately assigning blame.</p>
+
+
+
+<p class="wp-block-paragraph">A simple question like “Help me understand what happened” can turn a potentially defensive conversation into a <a href="https://www.fastcompany.com/section/productivity" rel="noreferrer noopener" target="_blank">productive</a> one.<a href="https://adclick.g.doubleclick.net/pcs/click?xai=AKAOjsvik0KhIa1BYLP3JK9zdb_XVdE8u941vDF0h_RM_cu0Quz0WugIYXDH4vF0z3H398-gm4uohn692GGm4yVscjJ_RSvBoNSZk6_O9tslb_SHVOILSJKr-FjuyP20Cf-6vT5sV0k7vv9IkaNDdlaTu7MGE1bRPiJFaUa4XvFTFS0SW7_UJai5zd5ur8OnZVVy1kJ1Q-FOf3M1FbwNUGba7GmdulluEkYGbrfPQe7-9uYi9ZXYL01Y1B0z5NysgY4K_pFqwDjx8z1c74C74D5ZNtqGbqMgTJ6G6hQxwwH0h01NAbqOcfLQQhoxtN8Etbn3CBia52YcrBKYxJcoSun6NSCI-4uTZDUUfHqO00KYEc7l9w57JF7ekSH6vxcxYdHKhl-l2LsPV3OWXdrpVMkGjrQDwdlJpQ&amp;sai=AMfl-YRskTrb_abV28L0genX4t-KVCqq0W6vLGtoegyqWAGT4_1XeBZ3l3hg7DjlwSspaL5MWYtpeU4fNMdZevBQDKJjyXSHgOws6NdDA3PLGHQlCK30TDqx1OJeiKbY4eJVK1VC19a8QKgUEGHJ4-BvdAtm7wCjtmu3e9KXRT-pEyrR2Tnd6QVOpSBHATSpWdLQvpRtOK2qdFkCITu-0QfTb-oq1xQnBV97rLQijMrvNeQTPSUkPcGY3dULMcSlXtgdDJ0SVk7fkGj7RPpSzqh04bGwgp1tACctM2oprXHLzfjyb4j9opi5BnjPLvHJaPofqdf_fboAq99pbJ2H_pzhFafOFce9IaCHT0rsJGItheQnRmySfTEo9cptGtM4FzGO_rF3Z3B2V46ZQ-z67BlZ_gP2HI4QoDWA_R6Q5FmdKUVAMsHfnZLDGxWP&amp;sig=Cg0ArKJSzCm-AcEANlmvEAE&amp;fbs_aeid=%5Bgw_fbsaeid%5D&amp;urlfix=1&amp;adurl=https://www.inc.com/inc-custom-studio/how-looking-back-can-help-entrepreneurs-move-forward/91439833"></a></p>
+
+
+
+<h2 class="wp-block-heading" id="h-4-can-people-disagree-with-me-without-fearing-the-consequences">4. Can people disagree with me without fearing the consequences?</h2>
+
+
+
+<p class="wp-block-paragraph">Are your employees genuinely comfortable challenging your decisions, or have they learned that keeping quiet is safer?</p>
+
+
+
+<p class="wp-block-paragraph">Relationally intelligent leaders welcome respectful disagreement, especially when the truth is uncomfortable. They understand that authority gives them the final say, but not a monopoly on good ideas.</p>
+
+
+
+<h2 class="wp-block-heading" id="h-5-when-relationships-become-strained-do-i-take-responsibility-for-repairing-them">5. When relationships become strained, do I take responsibility for repairing them?</h2>
+
+
+
+<p class="wp-block-paragraph">Every leader eventually gets something wrong. You’ll say something insensitive, make a poor judgment call, or handle a difficult conversation badly.</p>
+
+
+
+<p class="wp-block-paragraph">The real test comes afterward. Relationally intelligent leaders own their mistakes, invite feedback, and repair damaged trust. They don’t hide behind their titles or expect employees to pretend nothing happened.</p>
+
+
+
+<p class="wp-block-paragraph">Consider former Starbucks CEO Kevin Johnson. In 2018, after two Black men were wrongfully arrested while waiting for a business meeting at a Philadelphia Starbucks, Johnson traveled to meet them personally and apologize. He also announced that more than 8,000 company-owned U.S. stores would close for an afternoon of racial-bias training.</p>
+
+
+
+<p class="wp-block-paragraph">As&nbsp;<a href="https://mitsloan.mit.edu/ideas-made-to-matter/what-starbucks-got-wrong-and-right-after-philadelphia-arrests" rel="noopener" target="_blank">MIT Sloan reported</a>, the company’s response followed an initial statement that fell short. Johnson’s subsequent actions demonstrated an important leadership principle: Taking responsibility means acknowledging the harm and making meaningful changes to prevent it from happening again.</p>
+
+
+
+<p class="wp-block-paragraph">An authentic apology, followed by changed behavior, can do more for a relationship than a dozen carefully crafted PR press releases.</p>
+
+
+
+<h2 class="wp-block-heading" id="h-why-relational-intelligence-matters-more-than-ever">Why relational intelligence matters more than ever</h2>
+
+
+
+<p class="wp-block-paragraph">If you answered “yes” to at least four of the five questions above, you’re probably relationally intelligent. And as <a href="https://www.inc.com/artificial-intelligence" rel="noreferrer noopener" target="_blank">AI</a> makes technical capabilities more accessible, I believe relational intelligence will become a defining advantage for leaders who want people to thrive.</p>
+
+
+
+<p class="wp-block-paragraph">The future will reward leaders who know how to use super-intelligent machines. But it will belong to those who never forget how to lead and relate to human beings.</p>
+
+
+
+<p class="wp-block-paragraph"><em>—By Marcel Schwantes</em></p>
+
+
+
+<p class="wp-block-paragraph"><em>This article</em> <em><a href="https://www.inc.com/marcel-schwantes/relational-intelligence-5-questions/91441686" rel="noreferrer noopener" target="_blank">originally appeared</a></em> <em>on</em> Fast Company<em>’s sister website, Inc.com.</em> </p>
+
+
+
+<p class="wp-block-paragraph">Inc.&nbsp;<em>is the voice of the American entrepreneur. We inspire, inform, and document the most fascinating people in business: the risk-takers, the innovators, and the ultra-driven go-getters that represent the most dynamic force in the American economy.</em></p></p>
                 <p style="margin-top: 25px;">
-                    <a href="https://developers.googleblog.com/accelerating-development-for-massive-git-repositories/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.fastcompany.com/91652748/relational-intelligence-tech-5-questions" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

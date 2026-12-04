@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sizing GPU Memory for a RAG Service: KV Cache, Context and Concurrency</title>
+    <title>Node.js Hosting Between Serverless and VPS: Predictable Costs Without Cold Starts</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10379.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,58 +15,57 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Sizing GPU Memory for a RAG Service: KV Cache, Context and Concurrency</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-03</p>
+        <h1>Node.js Hosting Between Serverless and VPS: Predictable Costs Without Cold Starts</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-04</p>
         
         <div class="article-body">
-            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_Screenshot_2026_11_18_183005_7d7eb59768.png" alt="Sizing GPU Memory for a RAG Service: KV Cache, Context and Concurrency" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_Node_js_Hosting_Between_Serverless_and_VPS_Predictable_Costs_Without_Cold_Starts_586b210a2d.webp" alt="Node.js Hosting Between Serverless and VPS: Predictable Costs Without Cold Starts" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_Screenshot_2026_11_18_183005_7d7eb59768.png" alt="Sizing GPU Memory for a RAG Service: KV Cache, Context and Concurrency" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_Node_js_Hosting_Between_Serverless_and_VPS_Predictable_Costs_Without_Cold_Starts_586b210a2d.webp" alt="Node.js Hosting Between Serverless and VPS: Predictable Costs Without Cold Starts" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
                 <p>Stay up to date with AI tools, model releases, and developer workflows that matter.</p>
-<p>A retrieval-augmented generation (RAG) app is usually drawn as a language model plus a vector database. When it goes live, the part that fails first is rarely the retrieval. It is GPU memory on the generation model, because a model that loads fine for one request can run out of memory when several users send long questions at once.</p>
-<p>This article shows how to estimate that limit before you deploy, with a short script you can run, and then covers what else in the pipeline can slow responses down.</p>
-<p>Serving a model takes more than its weights. The GPU also holds:</p>
-<p>the key-value (KV) cache, which grows with the length of every active request</p>
-<p>memory used by the inference runtime itself</p>
-<p>SitePoint's guide to running a local LLM on 10GB of VRAM makes the same point for a single desktop GPU: the usable budget is the total VRAM minus overhead, and the KV cache grows with the context window, so the real model budget is smaller than the number on the box.</p>
-<p>For a RAG service, the KV cache matters even more. Retrieved passages are pasted into the prompt, so every request carries a long context, and every concurrent request holds its own cache.</p>
-<p>The cache size per token depends on the model's architecture: two tensors (keys and values) for every layer, for every KV head. This script turns those numbers into a rough limit on concurrent requests:</p>
-<p>def kv_bytes_per_token(layers, kv_heads, head_dim, dtype_bytes=2):</p>
-<p># Keys and values, for every layer, for one token.</p>
-<p>return 2 *layers *kv_heads *head_dim *dtype_bytes</p>
-<p>def max_concurrent(vram_gb, weights_gb, ctx_tokens, per_token, reserve_gb=2.0):</p>
-<p>budget = (vram_gb - weights_gb - reserve_gb) * GIB</p>
-<p>return int(budget // (ctx_tokens * per_token))</p>
-<p>per_token = kv_bytes_per_token(32, 8, 128)</p>
-<p>print(per_token // 1024, "KiB per token")</p>
-<p>n = max_concurrent(24, 16, ctx, per_token)</p>
-<p>print(ctx, "tokens ->", n, "concurrent requests")</p>
-<p>For a 24 GB GPU holding about 16 GB of fp16 weights with 2 GB kept in reserve, it prints:</p>
-<p>The numbers are estimates. Real runtimes add their own overhead, and the architecture values come from the model's configuration file, so read them from the model you actually use. The pattern is what matters: doubling the context length halves the number of requests that fit. A RAG prompt that stuffs in ten retrieved chunks costs real capacity.</p>
-<p>Serving runtimes do not simply crash when the cache is full. The vLLM documentation on optimization and tuning explains that when KV cache space is insufficient for all batched requests, the engine preempts some of them and recomputes them later, which can hurt end-to-end latency. Its suggested remedies include giving the cache more memory, reducing the number of concurrent sequences or batched tokens, or sharding the model across GPUs.</p>
-<p>So the symptom of undersizing is often not an error. It is slow, uneven responses under load. Test with realistic prompt lengths and several simultaneous users, not a single request.</p>
-<p>Embedding and ingestion have a different profile from generation. Embedding is often lighter than serving a large language model, and some teams run it on CPU. Document parsing, chunking and tokenization also run on CPU, so a fast GPU cannot make up for a slow CPU upstream. SitePoint's tutorial on a local RAG system for private documents walks through chunking, embeddings, vector storage and reranking, and is a good map of which stages run where.</p>
-<p>RAM: vector indexes, document loaders and caches all live in system memory, so large collections need more of it.</p>
-<p>Storage: model files, indexes, logs and backups add up. Fast storage shortens model loading and re-indexing.</p>
-<p>Network: if the vector database, application server and model server sit in different places, latency adds to every request.</p>
-<p>Two layouts are common. A single instance runs everything and is simplest for prototypes and internal tools. Separated services put ingestion and retrieval on smaller machines and keep the GPU for generation, which scales better as traffic grows.</p>
-<p>Memory estimates only hold if the GPU memory is really yours. On a shared or time-sliced GPU, other workloads can take memory and compute away from your service, which makes capacity hard to plan. Hosting providers describe this in different terms, such as passthrough, vGPU, MIG and time-slicing. For a view of how one GPU hosting provider explains those allocation methods, GPU Mart's GPU virtualization guide compares them. It is a hosting company's page, so confirm any provider's claims about isolation and performance with your own load test.</p>
-<p>Whatever provider you choose, ask these questions:</p>
-<p>Is the physical GPU assigned to you exclusively, or partitioned or time-sliced?</p>
-<p>Do you have root access to install your own drivers, CUDA libraries and containers?</p>
-<p>Which minimum commitments, regions and support terms apply?</p>
-<p>A small stack can run as a handful of containers: an API service for request handling and prompt assembly, an ingestion worker, a vector database and a model server. Keeping them separate lets you monitor each one's memory and CPU use and move the heavy one to bigger hardware without rewriting the rest.</p>
-<p>For a service that stays up all month, a fixed monthly term is easier to forecast than hourly capacity. Hourly capacity suits testing quantization settings or processing a one-off document batch.</p>
-<p>Is GPU memory always the bottleneck for RAG?</p>
-<p>Not always. Generation usually hits memory first, but slow parsing, a small CPU or a distant vector database can dominate response time.</p>
-<p>Does quantization solve the memory problem?</p>
-<p>It shrinks the weights, but the KV cache still grows with context length and concurrency. Test with your real prompt sizes.</p>
-<p>It depends on volume. Small workloads can run on CPU, while a large ingestion job may benefit from a GPU for a limited time.</p>
-<p>Size a RAG service for the worst realistic moment, not the single-request demo. Estimate the KV cache from the model's architecture, remember that long retrieved contexts reduce how many requests fit, watch for preemption under load, keep CPU, RAM, storage and network in the plan, and find out whether the GPU is exclusive or shared. The script above is small, but it turns a vague worry about memory into numbers you can check.</p>
+<p>The first sign of trouble is rarely a crash. It is the invoice.</p>
+<p>A small team ships a Node.js app on a serverless platform because it is quick to set up. Traffic grows, and the bill grows with it, in ways that are hard to forecast. Some visitors also wait a beat longer for their first response, because the function has to start up before it can answer.</p>
+<p>The usual alternative is a virtual private server (VPS). The price is fixed, but the work is not. Someone has to patch the operating system (OS), configure the web server, renew SSL certificates and keep backups running.</p>
+<p>Between the two sits a third option: managed hosting for Node.js. Here is how the three compare, and how to choose.</p>
+<p>Platforms such as AWS Lambda charge for what runs. Lambda's event functions are priced on the number of requests and on duration, measured in GB-seconds, and the memory you choose sets the CPU and the cost per second.</p>
+<p>That suits small or spiky workloads. A new app with little traffic can sit inside the free tier, which covers one million requests and 400,000 GB-seconds a month.</p>
+<p>The surprises come with growth. Billed duration is multiplied by the number of requests, so even small inefficiencies in a handler can turn into significant costs at scale.</p>
+<p>Then there is the cold start. When the platform has to create a new execution environment, the first request waits. AWS's own decision guide puts Lambda cold starts at roughly 100 milliseconds to over 1 second.</p>
+<p>Since August 2025, AWS bills for that initialization (INIT) phase across all function configurations, so a cold start now shows up on the invoice as well as in the response time.</p>
+<p>AWS's own analysis found they occur in under 1% of invocations, so steady traffic makes them far less. For a checkout page that does hit one, it is still a pause the customer feels.</p>
+<p>There are fixes. Provisioned concurrency keeps functions initialized and ready, but it is billed for the time it is enabled. Newer options let one execution environment handle several requests at once, which means fewer cold starts.</p>
+<p>Limits matter, too. A Lambda function can run for 15 minutes at most, and accounts start with a default of 1,000 concurrent executions. Long-running jobs need a different home.</p>
+<p>A VPS fixes the pricing problem. A plan costs the same every month, whatever traffic does.</p>
+<p>On an unmanaged VPS, the team owns everything above the hardware. That means operating system updates, a firewall, a web server such as NGINX in front of the app, a process manager such as PM2 to restart it if it crashes, SSL certificate renewals and backups that someone has to test.</p>
+<p>None of it is exotic. All of it is a job. Left undone, it is how small teams end up with unpatched servers and no way to restore one.</p>
+<p>For a team without a sysadmin, the real price of a VPS is the hours.</p>
+<p>Managed Node.js hosting sits between the two. The app runs on a persistent infrastructure, so there is no scale-to-zero and no cold start between requests. The price is a flat monthly plan. The provider handles the work around it.</p>
+<p>Cloudways Velocity is one example. It patches the OS, manages SSL and domain mapping, and runs backups automatically.</p>
+<p>The stack is NGINX and PM2, pre-configured with caching, and PostgreSQL is provisioned on all plans. Deployment is by Git push with built-in CI/CD, and a WAF, malware protection, DDoS mitigation and Cloudflare Enterprise CDN are included.</p>
+<p>It ships presets for 12 project types, including Next.js, Remix, Express, Fastify, Astro, Nuxt, Angular and n8n. Anything that builds to SSR or a static bundle and starts with a Node command can run under "Other". Runtime versions are selectable, with Node.js LTS 22.x and 24.x listed.</p>
+<p>The trade-off is scaling. Velocity scales vertically: you pick a server size and move up when the app outgrows it. A traffic spike beyond that server's capacity is a capacity problem, not something the platform absorbs by adding instances.</p>
+<p>Look at the traffic first. If it comes in bursts with long quiet gaps, serverless often wins. If it is steady, a server is usually simpler to reason about.</p>
+<p>Take one handler and keep the assumptions the same throughout. Each request runs for half a second on 1 GB of memory. The rates are AWS's published x86 prices: $0.20 per million requests and $0.0000166667 per GB-second, after the free tier, as shown earlier.</p>
+<p>Now compare Velocity's plans, which use a pay-as-you-go model billed on an hourly basis according to the selected plan, ranging from Starter at $20 a month (2 GB RAM, 2 vCPU, 5 apps) to Business at $400 (64 GB RAM, 16 vCPU, 150 apps). More importantly billing is strictly tied to the server plan rather than incoming traffic, a sudden spike in visits will not automatically raise your hourly compute rate.</p>
+<p>The Lambda figures leave out API gateway charges, data transfer and logging. A single server has a ceiling, so load-test before assuming one plan carries 100 million requests.</p>
+<p>And Velocity has metered extras: $0.033/GB for offsite backup storage, $0.02/GB for CDN bandwidth beyond the plan's allocation, and $1 per 10 GB of extra disk.</p>
+<p>If you want to test managed hosting, you can try Cloudways Velocity during Black Friday with the promo code BFCM802 for 80% off for 2 months plus unlimited migrations, valid through December 4, 2026.</p>
+<p>The point is the shape, not a winner. Serverless cost tracks usage. A server's cost tracks its size. Choose the one you can forecast.</p>
+<p>The strongest case is also the most common one: steady traffic, a small team and a budget that has to be forecast.</p>
+<p>When cloud hosting costs have to fit a budget, a flat monthly plan beats a meter. Velocity's plans give you Node.js hosting with predictable pricing, so finance can see the number in advance and it does not move with every spike.</p>
+<p>Because the server stays on, there is no cold start between requests, and the first visitor after a quiet spell is not left waiting.</p>
+<p>Cloudways says Velocity patches the operating system, manages SSL and domain mapping, and runs backups automatically. The people who built the product keep building it.</p>
+<p>APIs, full-stack apps and automation workflows such as n8n need a process that stays up. A persistent server is built for exactly that.</p>
+<p>When the app outgrows its server, you move up a size, and you can move back down if you don't need it.</p>
+<p>For most small teams, that adds up to a simple choice. Velocity trades the theoretical ceiling of serverless for something many teams value more: costs they can forecast and an app that stays ready, without a DevOps hire.</p>
+<p>Teams whose traffic is extreme, or who need code running at the edge, may still prefer a specialist platform, but that is the exception.</p>
+<p>Serverless is strongest when work is irregular. A VPS is strongest when you want control and have the time. Managed Node.js hosting suits the large group in between: teams with steady traffic, a small headcount and no appetite for server upkeep.</p>
+<p>Teams looking for managed hosting can explore Cloudways Velocity to deploy and scale Node.js applications efficiently.</p>
+<p>Mansoor Ahmed Khan is a Senior Customer Editorial Manager at DigitalOcean, where he applies his background in linguistics and literature to a unique craft: turning customer success stories into powerful strategic assets. He works closely with different teams to uncover the most genuine user experiences, then uses his precise understanding of narrative and language to shape these stories. His focus is on ensuring every story is not just authentic, but also clearly communicates the real-world value of the platform, building a trustworthy bridge between the customer's voice and the company's message.</p>
 <p>Get the freshest news and resources for developers, designers and digital creators in your inbox each week</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.sitepoint.com/sizing-gpu-memory-for-a-rag-service-kv-cache-context-and-concurrency/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.sitepoint.com/nodejs-hosting-serverless-vs-vps-predictable-costs/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

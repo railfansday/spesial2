@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BullMQ 6 in NestJS: Stalled Jobs, Deduplication, and Moving Repeatable Jobs to Job Schedulers — Field Notes</title>
+    <title>1send</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9622.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,49 +15,24 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>BullMQ 6 in NestJS: Stalled Jobs, Deduplication, and Moving Repeatable Jobs to Job Schedulers — Field Notes</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-03</p>
+        <h1>1send</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-04</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Frwothhktw4we1s9lxsgz.png" alt="BullMQ 6 in NestJS: Stalled Jobs, Deduplication, and Moving Repeatable Jobs to Job Schedulers — Field Notes" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Frwothhktw4we1s9lxsgz.png" alt="BullMQ 6 in NestJS: Stalled Jobs, Deduplication, and Moving Repeatable Jobs to Job Schedulers — Field Notes" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Posted on Dec 3
-•
-Originally published at devya.dev</p>
-<p>Headline: BullMQ, the Redis-backed job queue for Node.js, fails in production mostly through configuration rather than code: a Redis maxmemory-policy other than noeviction lets Redis evict queue keys, a CPU-bound processor that blocks the event loop past its 30-second job lock gets the same job run twice, and a custom jobId silently drops legitimate jobs. BullMQ 6.0.0, released on 2026-07-30, also removes the legacy repeat option, so recurring jobs have to move to Job Schedulers before the upgrade.</p>
-<p>I use BullMQ behind NestJS APIs for emails, PDF reports, webhook fan-out and nightly cleanups. None of the failures below threw an error where I was looking. These notes are written against BullMQ 6.5 and @nestjs/bullmq 12.</p>
-<p>A production BullMQ setup in NestJS is one BullModule.forRootAsync() for the Redis connection, one BullModule.registerQueue() per queue with default retry and retention options, and one processor class per queue that extends WorkerHost. BullMQ 6 made ioredis an optional peer dependency, so the install has to name it explicitly:</p>
-<p>Retry defaults belong on the queue, not on every add() call. Exponential backoff waits 2^(attempts - 1) × delay milliseconds before each retry, and jitter: 0.5 randomizes each delay between half and all of that value, so a burst of failures does not retry in lockstep. removeOnComplete and removeOnFail take an age in seconds and a count; without them, BullMQ keeps every finished job in Redis forever.</p>
-<p>The processor is a normal NestJS provider, so it can inject services. Throwing UnrecoverableError from bullmq moves a job straight to the failed set without spending its remaining attempts; it replaces Job#discard(), which BullMQ 6 removed.</p>
-<p>BullMQ loses jobs when Redis is allowed to evict keys, because every job, lock and queue list is a Redis key that an eviction policy such as allkeys-lru treats as disposable cache. A job evicted from the wait list is never processed and never fails, so no alert fires. The BullMQ production guide states that noeviction is the only maxmemory-policy that guarantees correct queue behavior.</p>
-<p>The Redis maxmemory-policy setting is instance-wide: logical databases selected with SELECT share it. A cache wants eviction and a queue must never evict, so I run them on separate Redis instances. Under noeviction, a full Redis rejects writes with an out-of-memory error, which turns silent job loss into a loud queue.add() failure and makes the removeOn* retention settings the real memory budget. I also enable AOF persistence (appendonly yes) so a Redis restart does not drop queued jobs.</p>
-<p>Two client settings matter as well. Worker connections need the ioredis option maxRetriesPerRequest: null, which BullMQ sets by default and warns about when a shared ioredis instance overrides it. For producer Queue connections, the BullMQ docs suggest enableOfflineQueue: false, so an HTTP request that enqueues a job fails fast while Redis is down instead of hanging.</p>
-<p>A BullMQ job runs twice when it stalls: the worker processing it did not renew its lock in time, so BullMQ assumed the worker had died and handed the job to another worker. Each active job holds a lock for lockDuration (default 30,000 ms), and the worker renews it every lockRenewTime (default 15,000 ms, half of lockDuration). Renewal runs on the Node.js event loop, so a processor that blocks the loop — a synchronous PDF render, an image resize, a huge JSON.parse() — misses the renewal while it is still working.</p>
-<p>The stalled-job checker, which runs every stalledInterval (default 30,000 ms), then moves the job back to waiting; once a job has stalled more than maxStalledCount times (default 1), it goes to the failed set instead. That recovery is correct when a container is killed mid-job and wrong when the original worker is alive, because two copies now run at once. Raising lockDuration hides the symptom and delays recovery from real crashes by the same amount, so I moved the CPU-bound work off the main thread instead. A sandboxed processor is a processor file that BullMQ runs in a separate child process, or in a worker thread when useWorkerThreads: true is set:</p>
-<p>The trade-off is dependency injection: a sandboxed processor runs outside the NestJS container, so it builds its own database and storage clients instead of injecting providers. I/O-bound jobs stay on regular WorkerHost processors.</p>
-<p>BullMQ has two built-in ways to drop duplicate jobs — a custom jobId and the deduplication job option — and they differ in how long the duplicate check lasts:</p>
-<p>The custom jobId trap is retention. With removeOnComplete: { age: 86400 }, a completed job with the ID receipt-42 stays in Redis for a day, and every add() with the same ID during that day is ignored without throwing. Custom job IDs also cannot be digit-only strings such as "123"; BullMQ throws Custom Id cannot be integers. For "not while one is already pending", the deduplication option is the better fit. BullMQ 6 removed the old debounce option; a debounce is now a delayed job with a matching ttl and both extend and replace set:</p>
-<p>Neither mechanism makes processing exactly-once. Retries and stalls still run the same job again, which is why the email processor above passes an idempotency key derived from job.id to the mail provider.</p>
-<p>BullMQ 6.0.0 removes legacy repeatable jobs and raises an error when it finds their metadata in Redis, so repeatable jobs have to be migrated to Job Schedulers while the app still runs BullMQ 5. A Job Scheduler is a named, upsertable definition that produces jobs on a cron pattern or an every interval; calling upsertJobScheduler() again with the same ID updates the schedule instead of creating a second one.</p>
-<p>Because the upsert is idempotent, every replica can run it on boot. Job Schedulers already exist in BullMQ 5, so I shipped this change first, then removed the legacy definitions on v5 with queue.getRepeatableJobs() and queue.removeRepeatableByKey(), and only then bumped the version. The other BullMQ 6 breaking changes are mechanical:</p>
-<p>BullMQ 6 also introduces pluggable queue backends, including an optional PostgreSQL backend that runs the same Queue and Worker API on PostgreSQL 13 or newer through the createPostgresBackend factory. The BullMQ docs still describe Redis as the default and most battle-tested backend, and I have not moved a production queue to PostgreSQL yet.</p>
-<p>Q: Does BullMQ guarantee exactly-once job processing?</p>
-<p>A: No. BullMQ delivers jobs at least once: a retry, a stalled job or a worker crash mid-job runs the processor again. Make every processor idempotent, for example with an idempotency key derived from job.id.</p>
-<p>Q: Can BullMQ share a Redis instance with my application cache?</p>
-<p>A: Not safely if the cache relies on an eviction policy such as allkeys-lru. The Redis maxmemory-policy setting applies to the whole instance, and BullMQ needs noeviction, so the queue should get its own Redis instance.</p>
-<p>Q: How many finished jobs should removeOnComplete keep?</p>
-<p>A: Bound completed jobs by both age and count — I use 24 hours and 5,000 jobs — and keep failed jobs longer. Leaving both options unset keeps every finished job in Redis forever.</p>
-<p>Q: When should I increase lockDuration in BullMQ?</p>
-<p>A: Rarely. A longer lockDuration also delays recovery of jobs from crashed workers by the same amount, so first move CPU-bound work into a sandboxed processor and keep the event loop free to renew locks.</p>
-<p>Originally published on devya.dev. Also on eng-ahmed.com. Built by Devya Solutions.</p>
-<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
-<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
-<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
-<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
+                <p><p>
+            Let your app, or your AI agent, send email in one call
+          </p>
+          <p>
+            <a href="https://www.producthunt.com/products/1send?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
+            |
+            <a href="https://www.producthunt.com/r/p/1342502?app_id=339">Link</a>
+          </p></p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/ahmed_mahmoud360/bullmq-6-in-nestjs-stalled-jobs-deduplication-and-moving-repeatable-jobs-to-job-schedulers--5a77" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.producthunt.com/products/1send" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
