@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>A Correctness Approach for Modern Systems Software</title>
+    <title>Looks Good to Me: Why Judging AI Output Takes Knowledge of Your Own</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9871.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,58 +15,76 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>A Correctness Approach for Modern Systems Software</h1>
+        <h1>Looks Good to Me: Why Judging AI Output Takes Knowledge of Your Own</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-04</p>
         
         <div class="article-body">
+            <img src="https://res.infoq.com/news/2026/12/judging-ai-output/en/headerimage/header-1796111957196.jpg" alt="Looks Good to Me: Why Judging AI Output Takes Knowledge of Your Own" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://res.infoq.com/news/2026/12/judging-ai-output/en/headerimage/header-1796111957196.jpg" alt="Looks Good to Me: Why Judging AI Output Takes Knowledge of Your Own" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>When I speak to AWS customers, especially developers and technology leaders, the most common question I get is: how do I ship high quality code now? Or itâs variants: how do I avoid shipping slop? What does testing look like now? Do I still need code review for quality? Etc.</p>
-<p>This is an important question for software of all kinds, but most critical for what Iâd call systems software. The low-level components that we build other components on top of. Databases, schedulers, object stores. That kind of thing.</p>
-<p>In this post, I dive into lease client, a distributed lock client backed by Aurora DSQL or DynamoDB. lease client is a useful piece of software in its own right (the Java predecessor has over 500 stars, and many more downloads), but I primarily built it as an example of what I consider todayâs best practices for building correct systems software.</p>
-<p>This code is likely to have the lowest bug density of any code Iâve written in 30 years of writing software for money. And thatâs despite me not having read or reviewed a single line of the implementation.</p>
-<p>This post dives into the approach, the tools I used, and the remaining gaps.</p>
-<p>But first: is this overengineering? I think not, for two reasons. First, components like this have an awful lot of leverage. If they have bugs, everything on top of them behaves in an unexpected way. Second, this approach is not particularly expensive. Probably three hours of my time, and a day of Kiroâs time was all it took. Thatâs less time than it would have taken me to dash out a solid first release two years ago, and the quality bar here is much higher. I wouldnât set this bar for most business logic code, but for lower-level implementations it seems to be the right one.</p>
-<p>API Design. The API is designed to resist misuse, in two key ways. First, we recognize that leases only correctly implement mutual exclusion under some timing assumptions (i.e. you have to check you hold the lease, and then do work within a certain amount of time). The is_valid API tries to make it as obvious as possible what the requirements are.</p>
-<p>Second, weâve added a clock free fenced write API, which makes it easy to write to the underlying data store while enforcing we hold the lock, in a way that doesnât make assumptions about time or clock skew.</p>
-<p>This is important, because our goal isnât to write correct software, itâs to enable people to build correct systems. The Config object is also defensive, and tries to reject all invalid or illegal configurations.</p>
-<p>The Spec. The spec lays out what the client does, its assumptions, and the properties it needs to hold. Everything else grows from the spec. What I mean when I say that this code is correct is that it matches the spec. For that to be a useful property, the spec must match the expectations of programmers using this library.</p>
-<p>At a high level, the spec is broken into four parts: the properties (what we want to hold true), some assumptions (things we assume to be true), a structured text description of the protocol, and a semantics for the services we build on (i.e. how we expect DSQL and DynamoDB to behave).</p>
-<p>Rust. All of the runtime code is written in safe Rust, which provides a set of basic memory safety properties that help avoid basic issues in the code. We enforce the use of no unsafe in our runtime code at build time.</p>
-<p>Design. The code is split into two crates: a no-IO core containing the implementation of the lease algorithm, and a client containing the DSQL and DynamoDB interactions. Both need to be correct, but separating the core allows us to focus correctness work on the fundamental protocol without the messiness of the real world.</p>
-<p>Direct proof. We use the Aeneas tool chain to translate Rust into Lean (via a few intermediate representations). This approach allows us to prove critical properties of the actual core code, not some abstract model of the code. We prove that the core code does not panic, that it implements core timing logic correctly, and some other key properties. This proof depends on the soundness of the Aeneas tool chain.</p>
-<p>Model Checking. We use Veil on a model of the protocol to check that the protocol we have implemented behaves correctly. This work is done with an exhaustive breadth-first search of the state space that checks at each step that no safety properties have been violated. Our model check works on a small instance of the problem (two clients, three, steps, three writes), bounding the number of states it needs to check (this approach should be very familiar if youâve used TLC to check TLA+ code). Despite the bounding, our model check explores 10,198,126 unique states. Model checking allows us to check concurrency and failure properties that are difficult to prove in Aeneasâs model.</p>
-<p>Refinement. We build a refinement proof in Lean which links the abstract Veil model and the model Aeneas extracted from the code. This allows us to use Veilâs proof capabilities to prove (via inductive invariants) some of the temporal properties of the code. Unlike the bounded model checking results, these are real proofs. The most critical properties we prove on this path are P2 and P3, our monotonicity and total ordering properties.</p>
-<p>P2: If session S2 acquires the lock after session S1 did, then S2.fence > S1.fence. The storeâs fence never decreases.
-P3: Every fenced operation that succeeds was issued by the session the store named as owner when the operation took effect.</p>
-<p>Inductive invariants. We prove inductive invariants for key properties like P1 (our mutual exclusion property) on the Veil model, extending our confidence in the protocol to instances of all sizes. This proof currently adds a cvc5 to our trusted compute base, but I expect that with more agent time we could prove these same properties with Lean.</p>
-<p>Deterministic simulation. Using turmoil, we run deterministic simulation tests on the core library and async driver. These tests inject failures, different timing conditions, and different patterns of API use. The tests run against simulated store implementing the semantics we require DSQL and DynamoDB to implement for us. The simulations also force 15 rare protocol transitions to occur, making sure that they arenât missed.</p>
-<p>Runtime monitoring. As the deterministic simulations run, we use the same Lean code that checks each state in our model checking phase to check that the simulation state is legal. Conceptually similar to PObserve, but at test time. This approach lets us test that each simulation run only follows transitions formally allowed by our model.</p>
-<p>Mutation testing. At the proof level, model checking level, and deterministic simulation testing level we check that the tests fail if things are changed. This helps us test whether our proof is vacuous (i.e. proves something uninteresting), and whether our model checking and simulation catches actual bugs. Beyond mutation testing, we also check for non-vacuity in a few other ways, including: making sure our Lean code has no sorry and no new axioms, cross-checking the monitorâs correctness definition against the proof, and injecting a false condition into the proof and checking that the proof fails.</p>
-<p>Unit testing. No software correctness practice would be complete without some basic low-level unit tests. These are fast, cheap to run, and can easily find simple regressions in the code. Property-based testing is used for some properties (like the round-trip of the state codec, and strongly rejecting invalid stored states).</p>
-<p>Integration testing. As a final step, we test the code against real DynamoDB and DSQL tables.</p>
-<p>Assumptions. By its very nature, this code makes some assumptions about some things it depends on. Every proof and test is in context of these assumptions.</p>
-<p>A7: Lock records are never deleted while any session or fenced resource might still use their fence.</p>
-<p>Others come from the definition of leases, and are assumptions behind the very idea of using time for mutual exclusion.</p>
-<p>A1: Each clientâs monotonic clock runs at a rate within [1-Ï, 1+Ï] of real time.</p>
-<p>One subtlety around assumptions is that only some of the properties depend on some of the assumptions. For example, our mutual exclusion property P1 depends on bounded clock drift (A1), but our monotonicity and fence ordering properties do not.</p>
-<p>Dependencies. We assume that the backend store, DSQL or DynamoDB, behave as documented in some key ways. Mostly this comes down to linearizable reads, and compare-and-swap offering strict serializability (which, for DSQL, requires us to structure the schema in a way that a CAS always results in write-write conflict). These arenât edge cases for either database, so weâre not depending on unusual functionality here.</p>
-<p>Not all properties are proven. Specifically, our âno spurious lossâ property P5 is only model checked. This is a liveness property and not a safety one, but thereâs still a gap here which appears like it could lead to live lock if the model checker misses a case.</p>
-<p>Is this code bug free? No, that seems unlikely. But, as I said above, Iâm pretty sure this is the lowest bug density code Iâve ever written.</p>
-<p>How much expertise does it take to build this way? Some, in knowing what you need to ask for in the first few prompts, but not much. You donât need to be able to read or write Lean, or even really know what terms like proof and bounded model checking mean exactly. In my mind, this is the biggest single technical advancement of the agentic coding era: advanced correctness tools are now usable by non-experts.</p>
-<p>I want to build a version of https://github.com/awslabs/amazon-dynamodb-lock-client in Rust, supporting both DynamoDB and DSQL. I really want a great formal verification story. But it seems Verus doesnât work well with this kind of distributed thinking, and itâs not clear how to connect a Lean+Veil story to the Rust code reliably. Maybe https://hydro.run/ would help. Letâs start by brainstorming the approach to verification.</p>
-<p>A bit of back-and-forth followed, but none of it requiring deep expertise beyond what most distributed systems developers could learn. But what you do need to be clear on is what problem youâre trying to solve. âGo build somethingâ isnât going to achieve what we need.</p>
-<p>Do you understand this code? In a sense, yes. I understand the properties and assumptions, and understand the lease protocol well. In another sense, no. The Rust code is an implementation detail I havenât read, and I donât understand the details of how it works. In a deeper sense, I think I understand this project more deeply than most code I wrote, because I could focus on properties and assumptions (as I wrote about in What does it mean to understand what we built?.</p>
-<p>Why Aeneas and not Verus? Aeneas seemed like a better fit for this kind of code, while Verus seems like a better fit for things that do more low-level bits-and-byte work (especially with unsafe). Iâm not 100% sure I made the right decision here, but I do like Aeneasâs approach.</p>
-<p>What about bugs in the prover? Donât people find Lean bugs all the time? Iâd recommend reading Leoâs posts on this topic and learning about the verified kernels. But there are risks here: Lean could be broken, Veil could be broken, Aeneas could be broken, our CPU could be broken, etc. If I was a mathematician, Iâd be spending a bunch of time thinking about those things. But Iâm an engineer, and so I get to do something much less absolute. I get to compare this to the past: is this a higher bar for correctness than what I could have achieved without these tools. The answer is unequivocally yes.</p>
-<p>How do I learn to do this? Try it. Thatâs the first step. Pick something you want to build, and work with your favorite coding agent to build it this way. If you want to know more about what we do at AWS, check out the S3 teamâs great pair of papers about applying formal methods to systems software. We did a survey in 2025 and 2015, but much of what we say there is a bit stale.</p>
-<p>Marc Brooker
-        The opinions on this site are my own. They do not necessarily represent those of my employer.
-        marcbrooker@gmail.com</p>
+                <p>A monthly overview of things you need to know as an architect or aspiring architect.</p>
+<p>QCon Architect Certification (online | Jan 22): Make your next architecture decision with a room full of senior peers.
+
+                            Register Now</p>
+<p>Facilitating the Spread of Knowledge and Innovation in Professional Software Development</p>
+<p>Unlock the full InfoQ experience by logging in! Stay updated with your favorite authors and topics, engage with content, and download exclusive resources.</p>
+<p>In this episode, Uberto Barbini discusses how clean functional programming can help AI Agents to generate better code. He explains how immutable data and pure functions enhance code quality, maintainability, and testability.</p>
+<p>Saranya Vedagiri explains how to design resilient, low-latency distributed APIs under 100ms. Drawing on practical scale at eBay, she discusses hop-by-hop latency budgets, async fanout tradeoffs, thread pool sizing, caching, and circuit breakers. Learn actionable strategies to eliminate tail-latency bottlenecks and establish performance-first engineering practices.</p>
+<p>Jeff Smith discusses the "intelligence gap" in agentic code generation, explaining why RAG cannot retrieve undocumented tribal knowledge. He shares concrete data on PR review fatigue, repo fingerprinting, and practical workflows for engineering leaders to extract architectural constraints, prioritize finite context budgets, and enforce durable codebase rules across the SDLC.</p>
+<p>Yinka Omole discusses why predictions of programming's demise miss the mark. Drawing lessons from Postgres, WhatsApp, and Netscape, he explains how senior engineers and architects can leverage innovation tokens, resist hype-driven rewrites, and invest in durable problem layers - like state machines and idempotency - that compound career leverage and technical resilience across shifting paradigms.</p>
+<p>The panelists explore how engineering teams adapt delivery architectures, pipelines, security, and governance for AI-assisted development. They share practical strategies for verifying AI-generated code, solving testing and deployment bottlenecks, maintaining human oversight, and measuring AI’s true impact on software velocity, quality, reliability, and operational cost.</p>
+<p>Work through your production AI decisions with senior engineers from other companies. Apply their perspectives to challenges from your own work.Online. Register Now.</p>
+<p>Compare team design, delivery flow, AI roles, and metrics with experienced practitioners.Online. Register Now.</p>
+<p>Building RAG pipelines or AI agents? Work through retrieval, context, evals, and reliability decisions with experienced practitioners.Online. Register Now.</p>
+<p>Distributed systems, decentralized decisions, platform engineering, and AI architecture. Online. Register Now.</p>
+<p>Production AI across agents, context, evals, security, and infrastructure, from the senior engineers building it.Register. Early bird ends Dec 10.</p>
+<p>What early-adopter teams have proven in production, across 15 engineering tracks. Register. Early bird ends Dec 10.</p>
+<p>Learn from the decisions and trade-offs behind AI systems already running in production.Register. Early bird ends Jan 12.</p>
+<p>InfoQ Homepage
+News
+Looks Good to Me: Why Judging AI Output Takes Knowledge of Your Own</p>
+<p>Dec 03, 2026
+								
+								
+								
+									
+									4
+									min read</p>
+<p>Critical thinking about AI output depends on strong long-term memory links; offloading something to generative AI builds no links, Barbara Oakley said in her keynote Grokking the Brain: What AI Reveals about How You Really Learn at GOTO Copenhagen. Grokking, where an AI neural network trained well past memorization compresses data into a simple pattern that can analyze data not seen before, may mirror how the hippocampus distills knowledge for the basal ganglia’s intuition. She suggests having a large language model ask you questions to ensure you understand what you’re doing and deepen your expertise.</p>
+<p>A nurse working out a dose of medicine types 10 times 10 into a calculator and, after a slip of the finger, gets 1,000. In Oakley’s telling of the story, the nurse looks at the number and goes, "Looks good to me." The nurse’s mistake is a case of missing links between neurons:</p>
+<p>If you learn to take a derivative in math or conjugate a verb in a foreign language or how to play a musical instrument, these are all just connected neurons in long-term memory. You need to have nice, strong links in long-term memory, because without them, you cannot think critically about AI or the results provided by a calculator.</p>
+<p>A nurse who memorized the multiplication tables has the internal set of neural links, or knowledge, that makes 1,000 look wrong as the answer to 10 times 10. Oakley likes to say, "AI can show, but I’m the only one who knows."</p>
+<p>The brain forms links through a conscious learning system that runs through the hippocampus. A second system, in the basal ganglia, works without the learner’s awareness; it recognizes patterns:</p>
+<p>If you’re an expert programmer and you look at something and instantly intuit something’s wrong, and also what you need to do to correct it, it’s this basal ganglia system that is allowing for that intuition.</p>
+<p>Oakley compared both systems to the neural networks inside AI models. Grokking is what happens when such a network is trained long after it has memorized its examples. The network compresses high-dimensional data into a relatively simple low-dimensional pattern that lets it analyze data it has never seen. Oakley thinks the hippocampus may grok patterns the same way:</p>
+<p>Once we’ve grokked something, we can actually take it and in some sense distill it, teach it to the basal ganglia, and that’s the source of our intuition.</p>
+<p>It seems both LLMs and humans have a sort of temporary "working memory," topped off by an even smaller focus of attention.</p>
+<p>"When you just offload something to generative AI," Oakley said, "there’s nothing there. You haven’t developed your own internal sets of neural links." Having AI do the work is still very viable as long as people pause now and then to check that they understand what the AI produced. She suggested reversing the roles:</p>
+<p>Ask the large language model to ask you questions to make sure you understand what you’re doing. This will help deepen your expertise.</p>
+<p>Education, in her view, has put too much emphasis on inquiry and too little on internalization. "Rote" memorization still has an important place:</p>
+<p>Do I want my airplane pilot to learn through discovery inquiry methods? No. I also don’t want my cook learning the smoke point of oil by inquiry methods. There’s some stuff you just have to memorize.</p>
+<p>Oakley credits AI with making people more creative, since it shows them ideas they would never have found themselves. But the ideas are of no use to someone who lacks the necessary underlying knowledge, she concluded.</p>
+<p>InfoQ interviewed Barbara Oakley about keeping the brain sharp with age and using AI to provoke curiosity.</p>
+<p>InfoQ: How can we sharpen our brain when we start to get older?</p>
+<p>Barbara Oakley: Take up something new that is hard for you. We used to think the brain was a fixed lattice of neurons that died off as we aged, so that we got dumber and then we died. Fortunately, that depressing theory was completely wrong. Now we know that new neurons are born every day, especially in the hippocampus, which is so important for new learning. Those new neurons will survive if you are learning something new—otherwise, they’ll just die.</p>
+<p>Video games can help too. There’s a wonderful Nature article about video games and the aging brain. After people aged 60 to 85 played a special, edge-of-your-seat driving game for a month, the theta waves that connect the front of the brain to the back looked like the theta waves of young adults. Their cognition was noticeably improved! Remarkably, you can actually help improve your brain!</p>
+<p>InfoQ: How can we provoke curiosity to support learning using AI?</p>
+<p>Oakley: Ask the AI for a metaphor from the learner’s own world. Let me give you an example from Mongolia. The professors in Ulaanbaatar, self-described "city folk," told me that their students come off the Mongolian steppe with no interest in Python programming. Programming is completely alien to their backgrounds and upbringing. I said, "Go to ChatGPT and ask it for some relevant ideas and imagery related to ’main guard’ and ’scope.’" By golly, ChatGPT gives you wonderful ideas about main guard and scope in terms of herding and yurts and enclosures and all that kind of good stuff.</p>
+<p>It is also really effective to have ChatGPT, Claude, or whatever engine you use, ask you questions. When you get curious, even boring material becomes easier to learn.</p>
+<p>Equal Experts helps organizations harness AI, modernize technology, and build better software through expert engineering, collaboration, and innovative delivery practices. Learn more.</p>
+<p>A round-up of last week’s content on InfoQ sent out every Tuesday. Join a community of over 250,000 senior developers.
+        
+			View an example</p>
+<p>A round-up of last week’s content on InfoQ sent out every Tuesday. Join a community of over 250,000 senior developers.
+		
+			View an example</p>
+<p>Test your approach against the decisions and trade-offs of senior practitioners running agents, evals, model serving, and AI-assisted engineering in production.
+                
+                See what worked, what failed, and what they would do differently. Bring those lessons back to your team to make better-informed architecture and delivery decisions.</p>
+<p>InfoQ.com and all content copyright © 2006-2026 C4Media Inc.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://brooker.co.za/blog/2026/11/30/correctness" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.infoq.com/news/2026/12/judging-ai-output/?utm_campaign=infoq_content&utm_source=infoq&utm_medium=feed&utm_term=global" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

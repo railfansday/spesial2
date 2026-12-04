@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Logging AI Prompts and Responses in Java Without Leaking Sensitive Data</title>
+    <title>The 10 best party games to play this Christmas</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10726.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,107 +15,41 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Logging AI Prompts and Responses in Java Without Leaking Sensitive Data</h1>
+        <h1>The 10 best party games to play this Christmas</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-04</p>
         
         <div class="article-body">
-            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_java_ai_logging_cover_d6521dce3f.png" alt="Logging AI Prompts and Responses in Java Without Leaking Sensitive Data" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://www.dexerto.com/cdn-image/wp-content/uploads/2023/09/05/mario-kart-8-deluxe.jpg" alt="The 10 best party games to play this Christmas" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_java_ai_logging_cover_d6521dce3f.png" alt="Logging AI Prompts and Responses in Java Without Leaking Sensitive Data" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://www.dexerto.com/cdn-image/wp-content/uploads/2023/09/05/mario-kart-8-deluxe.jpg" alt="The 10 best party games to play this Christmas" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Stay up to date with AI tools, model releases, and developer workflows that matter.</p>
-<p>Picture this. A customer writes to your support chatbot: "Hi, I'm Asha, my card ending 4111 was charged twice, call me on 98400 12345." Your Java service wraps that message in a prompt, sends it to a model, and logs the whole thing so you can debug it later. Congratulations, you now have a customer's name, phone number and card details sitting in a plain text log file that half the engineering team can open.</p>
-<p>This happens more often than people admit. Logging AI calls is genuinely useful, but prompts and responses are some of the most personal text your application ever touches. Here's how to keep the usefulness and drop the risk.</p>
-<p>A regular web request is easy to log: URL, status code, time taken. AI calls are messier.</p>
-<p>The output changes from run to run. If a user says "your bot gave me a wrong answer yesterday", the only proof of what happened is what you sent and what came back at that moment. You can't just replay it and expect the same result.</p>
-<p>Prompts are also built, not typed. The final text is usually a template, a few retrieved document chunks, some chat history and the user's message stitched together. When something looks off, the bug could be in any of those pieces, and only the assembled prompt shows you which one.</p>
-<p>Then there's cost. You pay by the token, so without per-call records you can't say which feature is burning money. And quality drifts over time as models get upgraded and templates get edited. Old logs are your only baseline.</p>
-<p>So yes, you need these logs. The real question is what goes into them.</p>
-<p>Before writing any masking code, agree on what counts as sensitive. In most business apps that means:</p>
-<p>Names, emails, phone numbers and home addresses</p>
-<p>Card numbers, bank details and government ID numbers</p>
-<p>Health, legal or job-related details people mention in free text</p>
-<p>Internal material like contract wording, pricing rules or source code</p>
-<p>The first three groups follow patterns, so they're easy to catch. The last two don't, and that's where most teams get caught out. Keep that in mind, because it shapes the design below.</p>
-<p>The safest sensitive value is the one that never reaches the log. So split what you record into two buckets.</p>
-<p>The first is metadata: a request ID, a hashed user or tenant ID, model name, prompt template name and version, token counts, latency, retry count, error type and estimated cost. None of this is personal, and it answers most day-to-day questions.</p>
-<p>The second is content, meaning the actual prompt and response text. You only need this when you're investigating quality, and even then you rarely need all of it. A sensible default is to log metadata for every call and masked content for a small sample, maybe five percent, plus every failed call.</p>
-<p>Here's a mistake that's easy to make: letting the log appender clean things up afterwards. By then the raw text may already be in a buffer, an async queue or a crash dump. Mask first, then log.</p>
-<p>The cleanest way is one small component that every AI log call has to pass through:</p>
-<p>public interface PiiMasker {
-    String mask(String input);
-}</p>
-<p>Nothing else is allowed to write raw prompts. One chokepoint is much easier to review and test than masking sprinkled across fifty classes.</p>
-<p>For structured data like emails, cards and tokens, regular expressions do the job well:</p>
-<p>public class RegexPiiMasker implements PiiMasker {
-
-    private static final Map<Pattern, String> RULES = new LinkedHashMap<>();
-
-    static {
-        RULES.put(Pattern.compile("[A-Za-z0-9.%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[EMAIL]");
-        RULES.put(Pattern.compile("\b(?:\d[ -]?){13,19}\b"), "[CARD]");
-        RULES.put(Pattern.compile("\b(?:\+?\d{1,3}[ -]?)?\d{10}\b"), "[PHONE]");
-        RULES.put(Pattern.compile("(?i)bearer\s+[A-Za-z0-9.~+/=-]+"), "Bearer [TOKEN]");
-    }
-
-    @Override
-    public String mask(String input) {
-        if (input == null || input.isBlank()) return input;
-        String result = input;
-        for (var rule : RULES.entrySet()) {
-            result = rule.getKey().matcher(result).replaceAll(rule.getValue());
-        }
-        return result;
-    }
-}</p>
-<p>A few small choices matter here. The patterns are compiled once, not on every call. The order is fixed, because a card number can otherwise get half eaten by the phone rule. And the replacement labels such as [EMAIL] keep the sentence readable, so whoever debugs it later can still follow what the user was asking.</p>
-<p>Regex won't catch a name like "Asha Raman" or an address buried mid-sentence. For those you have a few options, and they work best together.</p>
-<p>You can run a named-entity recognition model that tags people, places and organisations, then mask anything above a confidence threshold. You can do exact replacement of values you already know, such as the customer's name from the current session. Or, best of all, you can mask at the field level while building the prompt. If your code knows that customer.getEmail() is going into the template, swap in a placeholder right there instead of trying to spot it afterwards. Knowing beats guessing every time.</p>
-<p>Plain redaction can remove too much. If the same email shows up five times in a conversation, five identical [EMAIL] tags hide the fact that it was one person.</p>
-<p>The fix is consistent pseudonyms. Turn each real value into a short token using a keyed hash, so the same email always becomes something like EMAIL_7f3a. You can still follow the thread, but nobody can read the original from the log. Use an HMAC with a secret from your secrets manager. A plain unkeyed hash of a phone number can be brute-forced in minutes, because there just aren't that many phone numbers.</p>
-<p>One warning: if you also store a lookup table to reverse the tokens, that table is now sensitive data too. Most teams are better off with one-way tokens.</p>
-<p>Free-text log lines are hard to search and easy to leak through. Write one JSON record per AI call with clearly separate fields:</p>
-<p>log.info("ai_call",
-    kv("requestId", requestId),
-    kv("model", model),
-    kv("promptVersion", "support-reply-v4"),
-    kv("inputTokens", usage.inputTokens()),
-    kv("outputTokens", usage.outputTokens()),
-    kv("latencyMs", elapsed),
-    kv("promptMasked", masker.mask(prompt)),
-    kv("responseMasked", masker.mask(response)));</p>
-<p>Now dashboards for cost and latency never need to touch the text fields at all. You can also keep the two kinds of data for different lengths of time: metadata for a year, masked content for a couple of weeks. Put the request ID into your logging framework's MDC so every line belonging to one call, including retries and tool calls, carries the same ID.</p>
-<p>Streaming trips people up. Tokens arrive in tiny pieces, and a card number can be split across two chunks, which means masking each chunk on its own will miss it. Collect the full response in a buffer, mask it once the stream ends, and log that. If the stream dies halfway, run the partial buffer through the same masker.</p>
-<p>Tool calls are the other trap. When the model calls one of your Java methods, the arguments and return values are often the most sensitive thing in the whole exchange: order details, account balances, addresses. Treat them as part of the prompt and response. Log the tool name, duration and outcome by default, and log arguments only after masking.</p>
-<p>Masking lowers the risk but never removes it, so surround it with some ordinary discipline:</p>
-<p>Give content fields a short retention period. Old prompt archives are liabilities.</p>
-<p>Limit who can read AI logs. Debugging a model doesn't mean someone needs to read customer messages.</p>
-<p>Encrypt log storage and the pipeline that feeds it.</p>
-<p>Log the hashed user ID so you can find and delete one person's records when they ask.</p>
-<p>Allow verbose logging in development with fake data, and enforce strict settings in production through configuration, not through people remembering.</p>
-<p>A masker that quietly stops working is worse than having none, because everyone assumes the logs are clean. Write tests for it:</p>
-<p>@Test
-void masksEmailAndCardNumber() {
-    String raw = "Contact me at asha@example.com, card 4111 1111 1111 1111";
-    String safe = new RegexPiiMasker().mask(raw);
-
-    assertFalse(safe.contains("asha@example.com"));
-    assertFalse(safe.contains("4111"));
-    assertTrue(safe.contains("[EMAIL]"));
-    assertTrue(safe.contains("[CARD]"));
-}</p>
-<p>Build a small set of messy, realistic samples: numbers with odd spacing, mixed languages, addresses inside sentences, text pasted from spreadsheets. Run them in your CI pipeline, and add a new case every time a leak turns up. A scheduled job that scans stored logs for patterns that should never appear makes a good safety net too.</p>
-<p>A few I'd watch for. Logging raw text at debug level and assuming production never enables it; debug flags get switched on during incidents, so mask at every level. Masking only the user's message while forgetting retrieved documents, system prompts and tool results. Letting SDK exceptions carry the full request body into the logs. Leaving wire-level HTTP logging on in production, which bypasses your masker completely. And treating masking as finished once it ships, when every new prompt template can bring new kinds of data.</p>
-<p>Every AI call writes a structured metadata record with a request ID</p>
-<p>All prompt and response text goes through a single masker first</p>
-<p>Streams are masked after assembly, and tool arguments are masked too</p>
-<p>Content logging is sampled, short-lived and access-controlled</p>
-<p>Tests cover the masker, with a regression case for every past leak</p>
-<p>Client libraries aren't dumping raw payloads into the logs</p>
-<p>Good logs turn an AI feature from a black box into something you can actually debug, price and improve. The same logs can also expose the people who trusted you with their details. The way through is fairly plain: record metadata for every call, push all content through one well-tested masker, use pseudonyms when you need to follow a conversation, handle streams and tools carefully, and keep retention short. Set that up before launch, not after the first incident, and you get visibility without regret.</p>
-<p>Get the freshest news and resources for developers, designers and digital creators in your inbox each week</p>
+                <p>You’re having the perfect Christmas Day. You’ve opened some great presents, had your fill of turkey, mashed potatoes and gravy, and fallen asleep in front of Home Alone 2. Then you fire up Mario Kart, and someone hits you with a blue shell just as you’re about to cross the finish line.</p>
+<p>Forget Monopoly and arguments over who gets Park Place. From shouting at each other over a pile of dirty plates in Overcooked to finding out who’s actually funny in Jackbox, these are the 10 best party games to play with friends and family this Christmas and New Year.All 10 games can be played together in the same room, so expect plenty of laughs and the odd row.</p>
+<p>What it’s about: Every round of this 2D shooter starts with you and your friends scrambling for weapons. Once you’re armed, you’re jumping between platforms, dodging shots and trying to be the last duck standing. There’s even a dedicated quack button for gloating.</p>
+<p>Why we like it: The rush for weapons sets up a different fight every round. Grab a shotgun and you’ll want to get close. Find a grenade and you can lob it onto the platform where your friends are holed up and make them scatter. You can even play dead and wait for someone to hop past you. It all happens quickly enough that whoever falls for it barely has time to complain before the next round starts.</p>
+<p>What it’s about: One player has a bomb on their screen and a few minutes to defuse it. Everyone else has the instruction manual. To get through each puzzle, the person at the screen has to describe what they’re looking at while their friends tell them what to press, cut or leave alone.</p>
+<p>Why we like it: For something that sounds so simple, it’s amazing how many ways it can go wrong. In one puzzle, you steer a dot through a maze whose walls are only visible in the manual. Move one square too far and you hit a wall you can’t see. In another, you read a word off a button and your friend gives you the wrong instructions because they heard “YOUR” and the button says “YOU’RE.” If you still manage to defuse the bomb with a second left, everyone remembers working brilliantly as a team rather than shouting about apostrophes.</p>
+<p>Best party games to play on Switch, Xbox, PS4 & PS5 in 2024</p>
+<p>Best Jackbox Party Packs & where to buy them</p>
+<p>What it’s about: You and your friends play as animals trying to get from one side of a level to the other. Before each round, everyone adds one thing to the level, like a platform to help you cross a gap or a spinning saw to make the jump harder. Those pieces stay in place as you build up the course over several rounds. If everyone reaches the finish, nobody scores, so the trick is to build a route you can get through and your friends can’t.</p>
+<p>Why we like it: Putting a saw next to the finish seems like a brilliant idea until you remember you have to jump past it too. It’s even funnier when the friend you were trying to stop sails over it on their first go. Now you’ve got another round to get your own back, and everyone gets to add something else to the course.</p>
+<p>What it’s about: You play as a piece of food armed with a boomerang, and the aim is to be the last one standing. In each round, you dodge throws, try to slice the other players and grab power-ups to give yourself an edge.</p>
+<p>Why we like it: The whole family can get the hang of it in a round or two, and the first time someone dodges a boomerang only to get sliced on its way back usually gets the biggest laugh. You can get six people playing at once, and the rounds are so short that even the first person out barely has time to reach for a chocolate before they’re back in.</p>
+<p>What it’s about: You each play as an archer in a small arena full of platforms, and the aim is to be the last archer alive. You start with just three arrows, so if you miss, you’ll have to pick up more while everyone else is still shooting at you.</p>
+<p>Why we like it: Three arrows are enough to make you think twice about taking a shot. You can wait for someone to jump and catch them in midair, but they can also dash straight into an oncoming arrow to catch it and add it to their own supply. Suddenly, the archer you thought was out of ammo is shooting back at you. If there are six of you, the Switch version has wider arenas for bigger battles.</p>
+<p>What it’s about: Mario Party has been turning the Mushroom Kingdom into a board game since the N64. The rules are easy to pick up. Take turns rolling a die and moving around the board, then play a minigame for coins after everyone’s had a go. You can spend those coins on a star when you reach the space where it’s being sold. Whoever has the most stars at the end wins.</p>
+<p>Why we like it: Jamboree brings back Western Land from Mario Party 2, but its best new ideas make it harder to tell who’s going to win. On Goomba Lagoon, you can be a few spaces from a star, only for the tide to come in and cut off your shortcut. At Rainbow Galleria, a flash sale can make a star affordable just as someone else gets there. The biggest swing comes from the new Jamboree Buddies. Win a minigame to recruit one and you can buy two stars at once, provided nobody passes you on the board and poaches your new ally first. That’s a particularly good way to start an argument on Christmas Day.</p>
+<p>What it’s about: The Jackbox Party Pack 3 bundles five party games, including a trivia quiz, a drawing game and a contest to come up with the funniest answer to a prompt. You start the game on the TV, and everyone joins on their phone to type answers, draw or vote, depending on what you’re playing.</p>
+<p>Why we like it: Start with Quiplash 2. Two answers to the same prompt go up on the TV, and everyone else votes for the funnier one. Half the fun is guessing who wrote what, especially when the rudest answer turns out to be Grandma’s. Tee K.O. is even better when nobody can draw, and then there’s Trivia Murder Party, a quiz where a wrong answer can land you in a minigame you have to survive.</p>
+<p>What it’s about: The Jackbox Party Pack 3 bundles five party games, including a trivia quiz, a drawing game and a contest to come up with the funniest answer to a prompt. You start the game on the TV, and everyone joins on their phone to type answers, draw or vote, depending on what you’re playing.</p>
+<p>Why we like it: Start with Quiplash 2. Two answers to the same prompt go up on the TV, and everyone else votes for the funnier one. Half the fun is guessing who wrote what, especially when the rudest answer turns out to be Grandma’s. Tee K.O. is even better when nobody can draw, and then there’s Trivia Murder Party, a quiz where a wrong answer can land you in a minigame you have to survive.</p>
+<p>What it’s about: Mario, Kirby, Link and dozens of other fighters try to knock each other off the stage. You can choose the arena, set the rules and decide which items will appear during the fight.</p>
+<p>Why we like it: Had a row over the turkey? Settle it in Smash Bros. With eight people on the same stage and items switched on, you can be trading punches with your brother one second and racing him to grab a Poké Ball the next. Even a first-timer can pick up a Hammer and knock the best player in the family off the stage. That’s what makes it such a good game for a family gathering. You can have a great round before you’ve even worked out what all the buttons do.</p>
+<p>What it’s about: Race through Mario Kart’s courses in a Grand Prix or set up your own races, using shells, bananas and mushrooms to catch the pack or make life miserable for whoever’s in front. There’s also Battle Mode if you’d rather spend the evening popping each other’s balloons.</p>
+<p>Why we like it: Mario Kart 8 Deluxe is the one we’d put on first at Christmas because you can hand a controller to almost anyone and have a good race. Smart Steering helps a younger player stay on the track, while the person who knows every shortcut can still spend the final lap desperately trying to hang on to first. Then a blue shell hits, the whole sofa erupts and somebody who swore they were done asks for one more race.</p>
+<p>Sign up to Dexerto for the latest news, views & reviews</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.sitepoint.com/logging-ai-prompts-and-responses-in-java-without-leaking-sensitive-data/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.dexerto.com/gaming/best-couch-co-op-party-games-3011096/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
