@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>How to Trace Every Request Through Your Node.js Logs with AsyncLocalStorage</title>
+    <title>Costco’s co-founder built a $440 billion retail giant thanks to a big lesson from his first boss</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10209.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,41 +15,77 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>How to Trace Every Request Through Your Node.js Logs with AsyncLocalStorage</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-05</p>
+        <h1>Costco’s co-founder built a $440 billion retail giant thanks to a big lesson from his first boss</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-06</p>
         
         <div class="article-body">
-            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_als_featured_af52359d60.png" alt="How to Trace Every Request Through Your Node.js Logs with AsyncLocalStorage" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_als_featured_af52359d60.png" alt="How to Trace Every Request Through Your Node.js Logs with AsyncLocalStorage" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Stay up to date with AI tools, model releases, and developer workflows that matter.</p>
-<p>A Node.js API handles many requests at once on a single thread. That's what makes it fast, and it's also what makes its logs hard to read. When two customers load their order history at the same moment, the log looks like this:</p>
-<p>Which request finished line belongs to which customer? Here you can guess from the timings. In production, with a few hundred requests per second and an error somewhere in the middle, you can't.</p>
-<p>The standard fix is a request ID: a unique value attached to every log line a request produces. The hard part is getting that ID into every line without passing req through every function in your codebase. Node.js has a built-in tool for exactly this, AsyncLocalStorage.</p>
-<p>In this tutorial we'll build request-scoped logging for an Express 5 API with PostgreSQL and the Pino logger. Every log line will carry the request's ID automatically, including lines written deep inside service code that never sees the request object. We'll also accept IDs from upstream services, including the W3C traceparent header, and look at the few places where the context gets lost.</p>
-<p>If you've read about the JavaScript event loop, you know that an await splits a function into pieces that run at different times, interleaved with pieces of other requests. A global variable can't hold "the current request", because by the time the second piece runs, another request may have overwritten it.</p>
-<p>AsyncLocalStorage solves this. You call run(store, fn), and for the rest of fn, including every await, timer and promise that it starts, getStore() returns that same store. Two requests running run() with different stores never see each other's values, even though they share one thread. It has been stable since Node.js 16.4, and it's the same mechanism that tracing libraries such as OpenTelemetry use internally.</p>
-<p>Start an ES module project with Express 5, node-postgres and Pino:</p>
-<p>One AsyncLocalStorage instance for the whole app, exported so the middleware can write to it and anything else can read from it. currentContext() returns an empty object outside a request, for example during startup, so callers never have to check for undefined.</p>
-<p>Pino's mixin option is the key piece. Pino calls it every time a line is written and merges the returned object into that line. Because the function reads from AsyncLocalStorage, every logger.info() call anywhere in the codebase picks up the ID of whichever request is running at that moment. Nothing has to be passed in.</p>
-<p>It reuses an incoming ID when it can trust the format. If a gateway, load balancer or another of your services already assigned an X-Request-Id, keeping it means one ID follows the request across every system it touches. But the header comes from outside, so it's validated first: a short allowlist of characters and a length limit keep log injection and oversized values out of your logs. Anything that fails the check gets a fresh randomUUID().</p>
-<p>It understands W3C Trace Context. The traceparent header is the standard way distributed tracing systems pass a trace along: a version, a 32-character trace ID, a 16-character parent span ID and flags, separated by dashes. The specification treats an all-zero trace ID or parent ID as invalid, so the parser rejects those too. Logging the trace ID next to your own request ID lets you jump from a log line to the matching trace in your tracing tool.</p>
-<p>It runs the rest of the request inside the context. requestContext.run(store, next) calls next(), so every middleware and route handler after this one, and everything they await, runs with that store. The ID also goes back to the client in the X-Request-Id response header. When a customer reports an error, support can ask for that one value and find every related log line.</p>
-<p>This function knows nothing about HTTP. It doesn't take req, and it doesn't take a logger with the ID already attached. It imports the shared logger and calls it, and the ID still appears, even on the line written after the await. The pg_sleep() call stands in for a slow query, so we can make requests overlap on purpose.</p>
-<p>The requestId middleware has to be registered first, so everything after it runs inside the context. The access log listens for the response's finish event and records the status and duration. The error handler logs the full error, stack trace included, but sends the client only a generic message plus the request ID. That's the split recommended in SitePoint's guide to hardening Node.js apps in production: details go to the logs, the user gets something they can quote to support.</p>
-<p>We sent a slow request with its own X-Request-Id, a fast one 100 ms later with a traceparent header, a request to /broken, and one with an invalid ID containing spaces. This is the log from that run on Node.js 22 and PostgreSQL 16, trimmed for width:</p>
-<p>The two summary requests overlap, yet every line carries the right ID. The slow request kept the ID its caller sent. The fast one got a fresh UUID plus the trace ID from traceparent. The failed request's error and its access-log line share an ID, and the client received that same ID in the 500 response body. The ID with spaces was rejected and replaced with a UUID.</p>
-<p>Notice the access-log line. It's written from a finish event listener, which Node.js calls after the response has been sent, and it still has the right ID. The listener was registered inside the context, and Node.js carries the context through to it.</p>
-<p>AsyncLocalStorage follows the chain of async operations that a piece of code starts. It loses track when a callback is created in one request but run from somewhere else. The typical case is code that queues work and processes it later from its own timer, such as a batcher or a hand-written connection queue:</p>
-<p>The plain callback runs inside the interval's context, which was created at startup, outside any request. AsyncResource.bind() captures the context at the moment you wrap the function and restores it when the function runs. If you write code that stores callbacks for later, bind them when you store them. Most maintained libraries already do this. If a third-party library loses the ID in your logs, the techniques in SitePoint's guide to debugging a Node.js application will help you find the hop where it goes missing.</p>
-<p>A request ID is most useful when it crosses service boundaries. When your API calls another internal service, forward the same ID so both services' logs line up:</p>
-<p>The receiving service runs the same middleware, accepts the ID because it passes validation, and logs under it. Forwarding traceparent is a different matter: each hop should create a new parent ID, which is the job of a tracing library such as OpenTelemetry rather than something to hand-roll.</p>
-<p>It's tempting to put more into the store: the user's email, their IP address, the full request body. Every field in the store ends up in every log line, so anything you add multiplies across your logs. Stick to opaque identifiers such as the request ID, the trace ID and, if you need it, an internal user ID. The OWASP Logging Cheat Sheet lists the data that should never be logged directly, including session identifiers, access tokens and passwords.</p>
-<p>Request-scoped logging takes about forty lines of code and changes how fast you can debug production. The next time a customer reports an error, you can search your logs for one ID and see the whole story of their request, in order.</p>
-<p>Get the freshest news and resources for developers, designers and digital creators in your inbox each week</p>
+                <p><p class="wp-block-paragraph">As a college student at <a href="https://www.inc.com/esther-lian/meet-san-diegos-top-10-inc-5000-honorees/91385930">San Diego</a> Junior College, Sinegal wanted to find a job that fit his schedule. A friend told him about a new warehouse club, FedMart, that needed help stocking shelves. The founder of FedMart, Sol Price, eventually became a key figure in his career trajectory.</p>
+
+
+
+<p class="wp-block-paragraph">“I had intended at that point to go to law school. I wanted to be like Atticus Finch, the lawyer in <em>To Kill a Mockingbird.</em> But after working with Sol Price for several months, I changed my mind. I started to study business because I wanted to be like Sol Price,” Sinegal <a href="https://www.directorsandboards.com/uncategorised/singlebusiness-about-more-making-money/">wrote in a 2016 article</a>.&nbsp;</p>
+
+
+
+<p class="wp-block-paragraph"><a href="https://www.fastcompany.com/1042487/ceo-interview-costcos-jim-sinegal">The Costco founder</a> has cited Price as his early and primary mentor, saying Price embodied his vision of how to treat customers, employees, and suppliers. In a <a href="https://uncf.org/annual-report-2024/making-change-that-truly-counts-costco-co-founder-and-former-ceo-jim-sinegal">2005 interview with <em>The Houston Chronicle</em></a>, Sinegal said he did not care about Wall Street analysts who had criticized him for putting fair treatment of employees and customers ahead of pleasing shareholders. “We want to build a company that will still be here 50 and 60 years from now.” </p>
+
+
+
+<p class="wp-block-paragraph">At FedMart, Sinegal worked his way up the corporate ladder, rising from a grocery bagger to executive vice president of the company.&nbsp;&nbsp;</p>
+
+
+
+<p class="wp-block-paragraph">Sinegal eventually launched <a href="https://www.fastcompany.com/91336649/ron-vachris-coscto-world-changing-ideas-2025">Costco</a> in 1983 with Jeff Brotman in Seattle, taking inspiration from the warehouse-club model that Price pioneered. “Everything that I ever learned about business came from Sol,” Sinegal wrote in 2016.</p>
+
+
+
+<h2 class="wp-block-heading" id="h-early-influence">Early influence</h2>
+
+
+
+<p class="wp-block-paragraph"><a href="https://www.fastcompany.com/91431644/costco-controversial-new-policy-worrying-economy">Costco</a> operates more than 900 locations worldwide, selling bulk goods and merchandise to members at an affordable price. Throughout the company’s financial history, it has maintained consistent long-term growth, high membership renewal rates, and profitability. It is currently valued at more than $440 billion.</p>
+
+
+
+<p class="wp-block-paragraph">Ninety percent of Costco employees qualify for employer-sponsored health insurance. Some say that investment has helped the company’s retention: Costco maintains a low employee turnover rate of about&nbsp;6&nbsp;percent,&nbsp;<a href="https://www.hbs.edu/bigs/costco-and-other-retailers-prove-a-good-jobs-strategy-works">prioritizing investment in workers</a> over immediate cost-cutting.&nbsp;</p>
+
+
+
+<p class="wp-block-paragraph">Part of Costco’s model, aside from its low prices on bulk foods, is its loyalty-building food courts. In 1984, Sinegal added a hot dog and drink combo for $1.50 as a way to attract customers. It still exists <a href="https://www.inc.com/micah-solomon/costcos-secret-to-success-is-how-they-treat-employees/91323103">at the same price</a> decades later.&nbsp;&nbsp;</p>
+
+
+
+<p class="wp-block-paragraph">According to <a href="https://www.marketwatch.com/story/phew-costco-absolutely-positively-is-not-lifting-the-price-of-its-1-50-hot-dog-11653641402">MarketWatch</a>, if the Costco price for the combo meal was adjusted for inflation, customers would&nbsp;have to pay just over $4.&nbsp;In <a href="https://www.seattletimes.com/business/retail/costco-changes-up-food-court-menu-but-the-1-50-hot-dog-deal-remains/">an interview with <em>The Seattle Times</em></a> in 2009, Sinegal was asked: “If [the price of the hot dog] ever goes up, what will it mean?” Sinegal replied, “That I’m dead.”&nbsp;</p>
+
+
+
+<p class="wp-block-paragraph">Sinegal stepped down as CEO&nbsp;in 2011, citing his age and his confidence in his team. He remained on the board of directors until 2018.&nbsp;&nbsp;</p>
+
+
+
+<p class="wp-block-paragraph">Costco did not immediately respond to a request for comment.</p>
+
+
+
+<p class="wp-block-paragraph"><em>—Moses Jeanfrancois</em></p>
+
+
+
+<hr class="wp-block-separator has-alpha-channel-opacity" />
+
+
+
+<p class="wp-block-paragraph"><em>This article</em> <a href="https://www.inc.com/heather-asiyanbi/what-you-do-right-after-waking-up-shapes-your-entire-day/91365791"><em>originally appeared</em></a> <em>on</em> Fast Company<em>’s sister website, Inc.com.</em>&nbsp;</p>
+
+
+
+<p class="wp-block-paragraph">Inc. <em>is the voice of the American entrepreneur. We inspire, inform, and document the most fascinating people in business: the risk-takers, the innovators, and the ultra-driven go-getters that represent the most dynamic force in the American economy.</em></p></p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.sitepoint.com/how-to-trace-every-request-through-your-node-js-logs-with-asynclocalstorage/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.fastcompany.com/91653138/costcos-co-founder-built-440-billion-retail-giant-thanks-big-lesson-first-boss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>How to Reconstruct a Portfolio From Broker Statements: Lots, FX and Corporate Actions</title>
+    <title>Decision Models in Hugging Face</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9682.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,73 +15,125 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>How to Reconstruct a Portfolio From Broker Statements: Lots, FX and Corporate Actions</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-05</p>
+        <h1>Decision Models in Hugging Face</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-06</p>
         
         <div class="article-body">
-            <img src="https://hackernoon.imgix.net/images/njM6mgKzmUTnM93R4MptBSs8R9F2-fo83k3l.png" alt="How to Reconstruct a Portfolio From Broker Statements: Lots, FX and Corporate Actions" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://huggingface.co/blog/assets/decision/thumbnail.png" alt="Decision Models in Hugging Face" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://hackernoon.imgix.net/images/njM6mgKzmUTnM93R4MptBSs8R9F2-fo83k3l.png" alt="How to Reconstruct a Portfolio From Broker Statements: Lots, FX and Corporate Actions" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/decision/thumbnail.png" alt="Decision Models in Hugging Face" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Backend engineer | Go, distributed systems, event-driven architecture | Founder at BorderFolio.app</p>
-<p>Backend engineer | Go, distributed systems, event-driven architecture | Founder at BorderFolio.app</p>
-<p>Backend engineer | Go, distributed systems, event-driven architecture | Founder at BorderFolio.app</p>
-<p>A broker statement looks like it answers "what do I own, and what did it cost me?" It doesn't. It is a lossy, broker-specific view of a ledger you never get to see. Dividends and the tax withheld on them sit in different sections. Splits appear as free-text descriptions. Cash lines settle on different dates from the trades that caused them. The same trade can appear in two overlapping exports, with the price rounded differently in each.</p>
-<p>For the past few months I have been building an engine that takes these files (PDF, CSV, XLSX, even screenshots) and rebuilds holdings, cost basis under different tax systems, dividends net of withholding, and performance across accounts in different currencies. It is written in Go. It currently reads 15 brokers through 21 deterministic converters and has about 1,450 test functions. This article follows the data from upload to performance number, along with the bugs that forced most of the design.</p>
-<p>If you take away one thing, make it this: an unknown number is not zero. Nearly every bug below was a place where the system quietly made up a number instead of admitting it didn't have one.</p>
-<p>Before anything else, every upload's first bytes are checked against its file extension. PDF, CSV/TXT/TSV, XLSX/XLSM, XLS, PNG, JPG and WEBP are accepted, and anything else is rejected. All spreadsheets are normalised into one internal "sheet JSON" shape, so the later stages see a single format.</p>
-<p>After that, parsing happens in two layers:</p>
-<p>If every sheet is claimed, the model is never called. That wasn't originally about cost. In testing, the model kept turning dividend rows into positions. To a language model asked to extract holdings, a line like "AAPL cash dividend USD 0.24 per share" looks a lot like a holding. A deterministic parser can be wrong too, but it is wrong the same way every time, and a test catches it.</p>
-<p>Model output is also never trusted for anything that changes the meaning of the ledger:</p>
-<p>Parsed rows don't go straight into the ledger. They are stored as pending, and the user reviews them: the trades, a ledger check, overlaps with existing data and any unmatched trades. Confirming keeps the selected rows and deletes only the rejected pending ones.</p>
-<p>Duplicates come in three kinds, and each needs its own key.</p>
-<p>The same files uploaded again. Each file is hashed with SHA-256, the hashes are sorted, and the sorted list is hashed again. File names and upload order don't affect the result. A repeat is rejected before any parsing quota is spent or the model is called, and an explicit force flag allows a deliberate re-import.</p>
-<p>Overlapping periods. Someone uploads January to June, then April to December. Three months of trades now appear twice, and the files differ, so file hashes don't help. Trades are matched on this key:</p>
-<p>Two details matter here. First, price is deliberately left out of the key, because brokers round prices differently across report types; with price in the key, the same trade would look like two. Second, the key is used as a multiset, not a set. Two identical buys on the same day are both real. If each file contains two of them, the result should be two, not four and not one.</p>
-<p>When earlier history arrives, any opening balances that were synthesised to fill the gap are deleted, because real trades now replace them.</p>
-<p>Platform feeds. For accounts synced through a data provider, each delivery's content hash classifies it as new, unchanged, changed or retry. A changed delivery of a transaction that is already recorded becomes an exception for a human to resolve. Confirmed rows are never silently overwritten.</p>
-<p>The stored ledger is deliberately small. It has four transaction types (external_deposit, reinvestment, sell, split) and two flags (is_opening_balance and transfer_direction). Richer types exist only at the edges: the parser knows about income and transfers, and the replay knows about cost adjustments and corporate actions. A small stored model means every row has exactly one meaning.</p>
-<p>Cost basis is never stored. It is recomputed from scratch on every request by a single replay pass that keeps state per ticker (or per account and ticker, where the tax system pools by account). A full replay costs less than a stale cached basis after a late statement arrives.</p>
-<p>Per person; re-valued on arrival; 30-day superficial loss</p>
-<p>Same day, then 30 days, then the Section 104 pool</p>
-<p>The Australian row is marked as an assumption in the code. Australian rules let you identify which parcel you sold, so FIFO is a default, not the law.</p>
-<p>The UK matching rules are a good example of why the order of operations matters. Same-day acquisitions are matched first for every sale, and only then is each sale, in date order, matched against acquisitions in the following 30 days:</p>
-<p>Combine the two loops into one and you get a different answer whenever two sales fall close together.</p>
-<p>If you bought shares before the first statement you uploaded, the engine doesn't know what you paid. Showing $0 would make the whole sale proceeds look like a gain. Showing a plausible-looking guess is worse. So unknown cost has a type, and every unknown carries a reason: opening_balance, history_gap, transferred_in, spin_off_allocation, selection_mismatch and a few more. The screens show "unknown, because..." instead of a number. A test named TestHeldCosts_UnknownNeverZero keeps it that way.</p>
-<p>Say a statement opens with "you hold 120 shares", and later the user uploads the year before it, which contains buys of 100 shares. The opening balance must not add another 120. Only the 20 shares the earlier history can't explain become an opening lot, with unknown cost:</p>
-<p>Rates come from several sources: the broker's own rate printed in the statement, ECB reference rates, the Bank of Canada for Canadian tax, currency pegs, and a separate source for the one currency the ECB doesn't publish.</p>
-<p>That last rule comes from a real bug. In August, a dividend projection summed euro and dollar amounts as if both were dollars. Nothing crashed and the number looked reasonable. It was just wrong. The fix was a dedicated "rate unavailable" error that travels up to the screen as "we can't show this yet", instead of a converted-ish figure.</p>
-<p>Canadian tax is stricter. The Canada Revenue Agency expects the Bank of Canada rate for the transaction date. The code separates two situations that look alike but aren't. A legitimate fallback, where the Bank doesn't cover that currency or the date is before its series starts, may use the ECB rate, and the result is labelled as a fallback. An outage, where the Bank's rate exists but couldn't be read just now, is not a reason to substitute anything. In simplified form:</p>
-<p>The version of the rate data is also part of the cache key for tax calculations, so a change in rate policy invalidates old results instead of mixing with them.</p>
-<p>To be upfront: there is no market-wide corporate actions feed in this engine. Splits come only from statements and account feeds. When several accounts report the same split within seven days, they are merged into one event.</p>
-<p>Other actions are entered by an adviser, because statements don't describe them reliably enough:</p>
-<p>Each of these has a replay test built from a realistic scenario: a Schwab-to-Pershing transfer, a 1-for-1.5 share exchange, an 80/20 spin-off and specific-lot identification.</p>
-<p>In uploaded statements, income rows aren't written to the ledger at all. They are used only as evidence when deciding whether a buy was a reinvested dividend or new money.</p>
-<p>For account feeds, withholding is matched to income in a fixed order:</p>
-<p>If nothing matches, the withholding stays unmatched and becomes an exception. If the broker doesn't report withholding, the field is nil, not 0. "Nothing was withheld" and "we don't know what was withheld" are different facts and lead to different tax outcomes.</p>
-<p>The bug here was mundane and instructive. The same withholding figure was calculated in more than one place, and the screens disagreed with one another, both on the weighted average withholding rate and on the net figure for an Irish-domiciled fund. Each calculation was reasonable on its own. The fix was one function used by every screen:</p>
-<p>The foreign tax credit is capped at the smallest of three amounts: what was actually withheld, the treaty rate, and the home-country tax on that income.</p>
-<p>The replayed ledger is checked against what the broker says the account holds:</p>
-<p>Money-weighted return (XIRR) uses Newton's method and falls back to bisection, on an actual/365 basis. It is shown only when the ledger is complete. With missing history, the cash flows are wrong, and an IRR on wrong cash flows can't be trusted. There is a test specifically for a large loss still converging, because Newton's method tends to fail exactly there.</p>
-<p>Time-weighted return (TWR) chains Modified Dietz periods between known valuations. If cash moves inside a sub-period, the result is labelled approximate. When TWR can't be computed it says why: flows before the first valuation, no valuations, or too short a period.</p>
-<p>Combining accounts is where interpolation is most tempting. The combined series includes only days on which every account that has started has a valuation. An account that hasn't started yet counts as zero. A day on which a started account has no valuation is skipped, never interpolated.</p>
-<p>Monthly snapshots are rebuilt by replaying the ledger. Valuations created on contribution dates are marked as flow valuations and kept off the chart, so a deposit doesn't show up as growth.</p>
-<p>Scheduled jobs handle rate backfills, broker syncs, platform feeds, dividends and snapshots. Postgres holds transactions and file fingerprints, ClickHouse holds dividend history and processing statistics, and Redis caches quotes and rates (with request coalescing, so a hundred requests for the same day's rate become one fetch). The model is called only from the consumer, never from the request path.</p>
-<p>My first version of quotes was a cron job that ran every five minutes and fetched prices for every security in the reference catalogue, whether anyone held it or not. The reasoning was latency: I didn't want a user to wait even a second for a quote when they opened a screen.</p>
-<p>It ran straight into the data provider's rate limits. A catalogue that covers 67 exchanges is mostly securities nobody holds, so almost the entire request budget went on prices no one would ever look at.</p>
-<p>Now quotes are fetched only for securities that someone actually holds, and cached in Redis with a TTL. A quote that isn't cached yet is fetched on demand, which turned out to be fast, and after that it is served from the cache.</p>
-<p>The lesson I took from it: prefetch what you know someone needs, not everything someone might need. Precomputing the whole universe is a latency optimisation paid for out of someone else's quota.</p>
-<p>A design write-up that lists only the good parts isn't much use, so here are the gaps:</p>
-<p>Unknown is not zero. Give it a type and a reason, and show the reason.</p>
-<p>Fix the exchange rate on the date of the event, store it with its source, and never fill a gap with a neighbouring day.</p>
-<p>One formula for every screen. If two screens can disagree, eventually they will.</p>
-<p>Deduplicate by content, not by file name, and use multisets so real duplicate trades survive.</p>
-<p>Don't mix countries' rules. Lot methods, rate sources and withholding are per tax system, with sources cited in the code.</p>
-<p>Let the model handle only what the parsers can't, and never let it decide anything that changes what the ledger means.</p>
-<p>Your Portfolio Tracker Is Answering a Question You Never Asked</p>
-<p>Backend engineer | Go, distributed systems, event-driven architecture | Founder at BorderFolio.app</p>
+                <p>Large Language Models (LLMs) are exceptionally good at generating text. We use them to answer questions, write code, reason about problems, and so much more. But not every problem requires generating text.</p>
+<p>Consider a customer support system receiving the following message:</p>
+<p>"I was charged twice for my subscription. I need a refund today."</p>
+<p>The system needs to determine which team should handle the request, how urgent it is, and whether the customer is requesting a refund.</p>
+<p>We could ask an LLM to return a JSON object containing these answers.</p>
+<p>But what if the model could directly evaluate the available options and return a probability distribution over them, without generating any text?</p>
+<p>This is the key idea behind decision models.</p>
+<p>A decision model takes some input context (state), evaluates a question with a set of predefined possible answers (primitives), and returns a structured decision along with probabilities. Instead of asking a model to generate an answer token by token, we ask it to assign probabilities to the answers that our application already understands.</p>
+<p>TypeSafe AI introduced Jev, describing it as a System One model. The name draws inspiration from the distinction between fast, intuitive thinking (System 1) and slower, deliberative thinking (System 2).</p>
+<p>The community has converged to the term decision model, because it describes the model's computational role rather than invoking a particular theory of cognition. In the rest of the post we will refer to the models as "decision models" instead of "system one models". (A poll on twitter deciding what we should be calling such models)</p>
+<p>For a decision model, the fundamental interface is:</p>
+<p>We could simply prompt an LLM to return a JSON object containing our decisions. In fact, this is how many applications already use language models for classification, routing, and other structured tasks.</p>
+<p>However, there are a few problems with this approach.</p>
+<p>Before understanding the interface of a decision model, it is useful to revisit two closely related approaches namely traditional classification and zero-shot classification.</p>
+<p>Suppose we train a classifier that routes customer-support requests to three departments:</p>
+<p>A conventional classification model learns a mapping from an input to a predefined set of labels. During training, the model learns to predict these labels from examples. A classification head typically produces one logit per class, and softmax turns those logits into a probability distribution.</p>
+<p>The limitation here is that the output classes are baked into the model's classification head.</p>
+<p>If we introduce a fourth department, such as Legal, the existing classifier does not automatically acquire a corresponding output class. We may need to modify the head, collect training data, and retrain or adapt the model.</p>
+<p>Zero-shot classification addresses an important part of this limitation. Instead of requiring the classifier to be trained specifically on every output category, we supply the candidate labels at inference time.</p>
+<p>Unlike a conventional fixed-label classifier, the categories can change from one request to another. Let’s add another department, such as “Legal”, and see the model outputs.</p>
+<p>One common implementation uses a model trained for natural language inference (NLI). Each candidate label is converted into a hypothesis, and the model measures how strongly the input entails that hypothesis.</p>
+<p>This already sounds quite similar to a decision model. And in many ways, it is.</p>
+<p>Decision models extend this idea beyond simply assigning an input to a category. A decision model can accept several named questions about the same state, with different answer types. The types can be choosing between alternatives (choice), scoring an ordered scale (score), or estimating the probability that a statement is true (noul).</p>
+<p>More importantly, its interface is designed around the probability distribution over possible decisions.</p>
+<p>The advantage of decision models is not that they invented runtime-defined labels or probabilistic classification. It is that they organize these capabilities into a consistent interface, potentially backed by architectures and training procedures optimized specifically for decisions.</p>
+<p>A decision model request has the following two components:</p>
+<p>The state is the information the model should evaluate. It may be a string, a structured JSON object, or, other modalities for supported omni-modal models.</p>
+<p>Questions describe what we want to know about the state. In the decision models interface, three fundamental primitives represent different forms of decisions:</p>
+<p>Choice is the most intuitive primitive and the closest to traditional classification.</p>
+<p>Which department should handle this customer request?</p>
+<p>The available options are Billing, Technical support, and Sales.</p>
+<p>The model assigns a logit to each option. For logits z1,…,zKz_1,\ldots,z_Kz1​,…,zK​, (with KKK classes) we can obtain the probabilities using softmax:</p>
+<p>pi=exp⁡(zi)∑j=1Kexp⁡(zj)
+p_i=\frac{\exp(z_i)}{\sum_{j=1}^{K}\exp(z_j)}
+pi​=∑j=1K​exp(zj​)exp(zi​)​</p>
+<p>∑i=1Kpi=1.
+\sum_{i=1}^{K}p_i=1.
+i=1∑K​pi​=1.</p>
+<p>The model chooses the option with the largest probability:</p>
+<p>y^=arg⁡max⁡ipi
+\hat y=\arg\max_i p_i
+y^​=argimax​pi​</p>
+<p>In this case, the choice is Billing, with the probability of 0.998, but the remaining probabilities are useful too. They tell us how the model distributes its belief among the alternatives.</p>
+<p>Choice works when there are several distinct alternatives. But what if we want to measure something on an ordered scale?</p>
+<p>The model again produces a probability distribution:</p>
+<p>Rather than returning only the most likely level, the Score primitive computes the expected value of the level index.</p>
+<p>For a random variable XXX representing the level, the expectation is:</p>
+<p>E[X]=∑i=0K−1ipi
+\mathbb{E}[X]=\sum_{i=0}^{K-1}ip_i
+E[X]=i=0∑K−1​ipi​</p>
+<p>E[X]=0(0.01)+1(0.26)+2(0.72)=1.7
+\mathbb{E}[X] = 0(0.01)+1(0.26)+2(0.72)=1.7
+E[X]=0(0.01)+1(0.26)+2(0.72)=1.7</p>
+<p>This does not mean that the model selected a fictional level halfway between medium and high. It means that the expectation of its probability distribution is 1.7.</p>
+<p>The third primitive is Noul, which represents a binary question.</p>
+<p>Rather than defining a list of choices, we ask the model to return the probability that the answer is true. We can understand this using the Bernoulli distribution (noul comes from Bernoulli).</p>
+<p>Y∼Bernoulli⁡(p)
+Y\sim\operatorname{Bernoulli}(p)
+Y∼Bernoulli(p)</p>
+<p>P(Y=1)=p,P(Y=0)=1−p.
+P(Y=1)=p,\qquad P(Y=0)=1-p.
+P(Y=1)=p,P(Y=0)=1−p.</p>
+<p>it assigns a probability of 0.92 to Yes and 0.08 to No.</p>
+<p>The model is not randomly sampling a binary answer here. It returns the probability parameter itself, leaving the application to decide how to act on it.</p>
+<p>So far, we have obtained probability distributions from the model. But the decision model interface also returns a field called confidence for Choice and Score.</p>
+<p>The full distribution might contain several possible answers, and it is useful to summarize how concentrated the model's belief is. With confidence we achieve just that.</p>
+<p>For a Choice with KKK options, the confidence is:</p>
+<p>pmax⁡−1K1−1K
+\frac{p_{\max}-\frac{1}{K}}{1-\frac{1}{K}}
+1−K1​pmax​−K1​​</p>
+<p>where pmax⁡p_{\max}pmax​ is the largest predicted probability.</p>
+<p>In our previous three-choice example, Billing had probability 0.998:</p>
+<p>C=3(0.998)−12=0.997
+C=\frac{3(0.998)-1}{2}=0.997
+C=23(0.998)−1​=0.997</p>
+<p>Notice that the winning probability is 0.998, but the reported confidence is 0.997. The confidence normalizes the largest probability relative to the number of available options. In contrast, the ordered Score example only had a confidence of 0.558.</p>
+<p>Decision models are a young and fast-moving space. Each one makes decisions differently under the hood (heads that score the whole schema jointly, separate readouts on top of LLM backbones, edge-sized and multimodal variants, etc). This variety is healthy, but it comes at a cost. If every model exposes its own interface, every tool around it needs model-specific adaptations.</p>
+<p>Our goal at Hugging Face is to agree on a common interface without forcing a common implementation. A decision model should be free to work however it likes internally, as long as it accepts the same state and questions and returns the same typed decisions. Once that contract exists, the rest of the ecosystem can build on it once:</p>
+<p>The rest of this section walks through each of these pieces.</p>
+<p>Transformers now supports the DecisionPipeline, AutoModelForDecision, and the DecisionConfig classes. These follow the same overall structure of the pipeline and model classes in transformers but are tailor made for decision models.</p>
+<p>One can also inspect the configuration and the model like so:</p>
+<p>Transformers also supports the /v1/systemone endpoint.</p>
+<p>We can start a local server using the serving dependencies:</p>
+<p>Using a compatible version of Transformers, we can then send a decision request:</p>
+<p>The response contains three named answers with the corresponding typed results and probabilities.</p>
+<p>An interesting detail is that the above APIs works with compatible autoregressive language models too. Transformers constructs the decision prompts, evaluates the answer label logits in a batched forward pass, and applies softmax without generating response text. This means we can experiment with the decision interface without necessarily training a new model.</p>
+<p>llama.cpp also supports decision models using the same /v1/systemone API.</p>
+<p>For example, we can launch a GGUF decision model from the Hub:</p>
+<p>We can then send a request containing the same state and questions, using http://localhost:9931/v1/systemone. With the model selected by the server, we can omit the model field from the request.</p>
+<p>The useful property is interface compatibility.</p>
+<p>Hugging Face introduced a dedicated decision-model tag for discovering compatible models. This is useful because decision models do not have to share a single backbone or architecture.</p>
+<p>For example, the ecosystem includes models based on encoder architectures such as ModernBERT, as well as models derived from larger generative language-model backbones.</p>
+<p>Once we understand inference, the next question is whether we can adapt a decision model. Since decision models are integrated in transformers, we can fine-tune them with the Trainer API.</p>
+<p>Below is a toy example that fine-tunes JEV-9B to route support requests. It is intentionally small, but it shows the parts that matter:</p>
+<p>First-class support for training decision models is also coming to TRL (huggingface/trl#8040), so we won't have to write this plumbing by hand. At the time of writing, the PR is still open.</p>
+<p>If we want to go further and turn a generative LLM into a decision model, Unsloth provides a recipe that fine-tunes models such as Qwen with LoRA and a decision-scoring head.</p>
+<p>Decision models are interesting not because classification is new, but because they make decisions and probabilities first-class outputs for software.</p>
+<p>Traditional classifiers already produce probabilities, and zero-shot classifiers already allow runtime-defined categories. Decision models bring these ideas into a typed interface with multiple question primitives, non-generative scoring, and the possibility of specialized training for reliable, calibrated decisions.</p>
+<p>Great write-up. The step the post leaves to the application, turning noul: 0.83 into an action, is where things get hard in production. It's usually a threshold (if p > 0.9), and it quietly goes stale: raw probabilities are rarely calibrated, the right cut-off depends on what a mistake costs, and the outcome that says whether the decision was right (a chargeback, a reassigned ticket) arrives days or months later.</p>
+<p>I'm building an open-source, self-hosted tool for that loop: trimset. It sits in front of any /v1/systemone server (so transformers serve or llama.cpp) with a one-line URL change. It logs every decision and joins the real outcome when it arrives. It calibrates per question and model, then compiles thresholds and an escalation band with a stated guarantee ("false passes ≤ 2% with 95% confidence"), which your app applies locally. It's pre-alpha; drift and silent-upgrade alerts come next.</p>
+<p>Live demo on recorded data, threshold simulator included: https://demo.trimset.dev/#/questions/refund_fraud/simulator</p>
+<p>For anyone running decision models in production: how do you pick your cut-offs today?</p>
+<p>"Not because x, but because y" is very AI-sloppy language.</p>
+<p>The advantage of decision models is not that they invented runtime-defined labels or probabilistic classification. It is that they organize these capabilities into a consistent interface.</p>
+<p>Nobody thinks that, literally. What I mean by that is, nothing capable of thinking would have written this sentence down because no thinking entity would suspect that decision models originated probabilistic classification. Only a non-thinking source of language, such as an LLM, might generate this sentence.</p>
+<p>Decision models are interesting not because classification is new, but because they make decisions and probabilities first-class outputs for software.</p>
+<p>Again, nobody thinks that, meaning only an LLM might generate this sentence.</p>
+<p>The state + questions interface carries over to hosted decision models too. meraGPT Decider 1.1 takes the same shape through an API (model decider-1.1) rather than as open weights: up to 255 options per choice question, images in the state, and if you offer an "I don't know" option it takes it when the state doesn't support an answer. Against TypeSafe Jev 1.14 on the same items it's ahead on typed decisions, calibration and large label sets. Input is $0.04 per million tokens and output is free.</p>
+<p>Release notes: https://meragpt.com/blog/introducing-decider-1-1?utm_source=huggingface&utm_medium=social&utm_campaign=hf_decision_blog</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://hackernoon.com/how-to-reconstruct-a-portfolio-from-broker-statements-lots-fx-and-corporate-actions?source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://huggingface.co/blog/decision" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

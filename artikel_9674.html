@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hill-climbing Inkling 2 Mini inference on one RTX PRO 6000</title>
+    <title>My second-hand 5G router came with a Tailscale backdoor named after me</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9674.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,39 +15,57 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Hill-climbing Inkling 2 Mini inference on one RTX PRO 6000</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-05</p>
+        <h1>My second-hand 5G router came with a Tailscale backdoor named after me</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-06</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/inkling-2-mini-inference-hillclimb/thumbnail.png" alt="Hill-climbing Inkling 2 Mini inference on one RTX PRO 6000" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/inkling-2-mini-inference-hillclimb/thumbnail.png" alt="Hill-climbing Inkling 2 Mini inference on one RTX PRO 6000" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Inkling 2 Mini came out last week and sets a new state of the art for local AI and smaller open-source models. With ~26B total parameters (3B active per token), multimodal inputs, and a 1M-token context window, it leads its weight class on the Artificial Analysis Intelligence Index v5 and across 32 of 48 benchmarks against models like Gemma 4 31B and Qwen3.8-27B, making it a strong open option for coding, tool use, and reasoning on modest hardware. We wrote an extensive blog post on how you can use it within the Hugging Face ecosystem here.</p>
-<p>One of the interesting aspects of Inkling 2 Mini that might explain its great performance is its unusual architecture. Inkling 2 Mini is a looped Mixture-of-Experts (MoE) model with 24 physical layers where the middle 12 layers run three times, so every token passes through 48 layers. The checkpoint ships in mixed NVFP4 and MXFP8 and bundles a DSpark drafter for speculative decoding. Both vLLM and SGLang, the go-to frameworks for LLM inference, support it on nightly builds, though the published serving recipes target NVIDIA B200 and GB300 GPUs (sm100), leaving out sm120 cards like the NVIDIA RTX PRO 6000 where kernel compatibility can differ.</p>
-<p>We wanted to see how fast we could serve it on a single NVIDIA RTX PRO 6000 96 GB, the GPU behind an nvidia-rtx-pro-6000 Inference Endpoint. Rather than tuning flags by hand, we gave a coding agent the inference-optimisation skill, the hf CLI, and access to Hugging Face Jobs, and let it run experiments for an afternoon.</p>
-<p>Across 46 valid benchmark runs, single-user decode went from 136 to 190.6 tok/s (+40%) (ahead of the 167.7 tok/s community SGLang + DSpark benchmark on LocalMaxxing for the same GPU) and 8-user aggregate throughput went from ~570 to 716 tok/s (+26%) using vLLM nightly with DSpark speculative decoding. Greedy outputs are byte-identical with and without speculation, long-context needle retrieval passes 3/3 up to 250K tokens, and the winning config is now running as an Inference Endpoint from a pinned image digest. All logs, scripts, and raw measurements are in NielsRogge/inkling-2-mini-hillclimb.</p>
-<p>The inference-optimisation skill gives an agent a fixed experimental protocol and a small, engine-agnostic benchmark script (bench.py):</p>
-<p>bench.py measures single-user decode, aggregate decode at concurrency N, cold prefill at several lengths, and TTFT, using token counts directly from the server's usage response. All runs used a fixed panel of six prompts (code, an explanation, a story, a comparison table, a bash script, and a history summary) at temperature 1.0 (the model's default), thinking on, 512 output tokens, and 12 repetitions whenever speculative decoding was enabled.</p>
-<p>The skill was written for a local GPU, so we adapted it to Hugging Face infrastructure:</p>
-<p>The baseline was our existing org endpoint config: SGLang with --attention-backend fa4 and no speculative decoding.</p>
-<p>Single-user decode speed (median of 12 requests). vLLM + DSpark reaches ~95% of the memory-bandwidth ceiling at its measured acceptance rate.</p>
-<p>¹ SGLang's RTX PRO 6000 DSpark recipe caps --max-running-requests at 4. Raising it to 8 reached 660 tok/s, still behind vLLM.
-² Includes ~160 ms of client-to-endpoint network round trip.</p>
-<p>All of the speedup comes from switching to vLLM nightly (+15% over SGLang without speculation, 136 → 157 tok/s), enabling DSpark with 7 drafts and probabilistic draft sampling (+21% on top, 157 → 190.6 tok/s across four runs: 189.3, 190.4, 191.1, and 190.7), and adding two memory flags so vLLM's DSpark setup actually starts on 96 GB:</p>
-<p>Both num_speculative_tokens: 7 and draft_sample_method: "probabilistic" were validated directly: shorter draft counts (such as 5) are rejected at startup because both engines enforce the checkpoint's fixed block size, and switching to greedy draft sampling dropped vLLM decode speed by 11% at temperature 1.0 (see What didn't work).</p>
-<p>Before tuning, the agent probed the RTX PRO 6000 inside a Job (1,469 GB/s copy bandwidth, 416 TFLOPS BF16, 792 TFLOPS FP8) and read tensor sizes from the safetensors header. Because every token makes 48 layer visits, plain decode re-reads ~2.7 GB of attention and dense weights, ~2 GB of routed experts (8 of 128 per layer), and ~0.9 GB for the LM head. At 1,469 GB/s, that gives a single-user bandwidth ceiling of ~256 tok/s. Without speculation, vLLM at 157 tok/s hits 61% of that ceiling, mostly limited by kernel launch latency across 48 visits.</p>
-<p>Speculative decoding changes the memory math on an MoE. Verifying 8 positions together activates the union of their routed experts, reading roughly 40% of each layer's experts instead of 6%. At our measured acceptance of ~2.3 tokens per step at temperature 1.0 (per-position acceptance drops from 0.6 on the first draft to 0.33 and 0.19), the bandwidth ceiling falls to ~201 tok/s. At 190.6 tok/s, vLLM + DSpark is already at ~95% of hardware bandwidth, so further flag tuning has almost nowhere left to go. Moving past 190 tok/s would take a drafter with higher acceptance at temperature 1.0 or a verification path that touches fewer experts per layer.</p>
-<p>Most candidate flags were unsupported, noisy, or slower:</p>
-<p>We also skipped rejection_sample_method: "fly" and "synthetic" on purpose because they alter the output distribution, and we wanted a strictly lossless speedup.</p>
-<p>A few measurement issues caught us along the way:</p>
-<p>Before deploying, we pinned the exact vLLM nightly digest (vllm/vllm-openai@sha256:eaa63fd6…, build 0.34.0rc1.dev1235+gf2f9edcac) and ran the acceptance gates inside a Job:</p>
-<p>Once those passed, we deployed the endpoint with a single hf endpoints deploy command, pinning both the image digest and model revision (authenticated access, scale-to-zero after 60 idle minutes):</p>
-<p>Running bench.py against the live endpoint gave 194.9 tok/s single-user, matching the Job runs once network latency is accounted for.</p>
-<p>Everything from this run (PLAN.md, THEORY.md, jobs/driver.py, submit.sh, deploy.sh, and the raw ledger-*.jsonl files) is in NielsRogge/inkling-2-mini-hillclimb. To reuse the loop on another model, put your candidate and control server commands into a configs/plan-*.json file and submit it to whichever HF Jobs GPU flavor matches your target endpoint.</p>
-<p>There is Dflash2 for it already.Quite a bit faster.</p>
+                <p>I bought a Telstra 5G Modem 2 on BazoÅ¡. It arrived logged in to a stranger's Tailscale network as an exit node with access to my LAN, renamed with my surname the day I first asked about it. And that wasn't the only thing wrong with its firmware.</p>
+<p>Late November 2026, I bought a used 5G router off BazoÅ¡.cz. When it showed up, I SSHâd in to see what was running and noticed it was already connected to someone elseâs Tailscale network â configured as an exit node, advertising my home LAN (192.168.1.0/24) as a subnet route, with key expiry turned off. The machine name in that tailnet was telstra-black- followed by my surname.</p>
+<p>The node was created on 25 November at 13:59 Czech time. Thatâs the day I first messaged the seller on BazoÅ¡, a full day before we even agreed on the sale.</p>
+<p>Hereâs what happened, what else was hiding in the firmware (including a passwordless root shell listening on every interface), and how to check yours if you bought one of these. Part 2 covers nuking all of it and porting Linux 6.12 + OpenWrt 25.12 to the board.</p>
+<p>The Telstra 5G Modem 2 (Arcadyan AW1000 Ultra) is an Australian carrier router built around a MediaTek T750 (MT6890), a Fibocom FG360 5G modem, two MT7915 Wi-Fi 6 radios, a 2.5G WAN port, a 4-port switch, and 16 GB of eMMC. Ex-Telstra units pop up all over Europe as âunlockedâ 5G routers, usually flashed with some modified firmware and a local carrier tweak â in my case for O2 Connect.</p>
+<p>Under the hood itâs a vendor OpenWrt 19.07.7 on Linux 4.19.190, with root SSH enabled.</p>
+<p>I replied to the BazoÅ¡ listing on 25 November (the contact form passes your name and email to the seller). The next afternoon we agreed over email on the black âV2â for â¬160 (~4,000 CZK), âbrand new, under warrantyâ, plus 500 CZK for the O2 Connect tweak and an unexplained âbackup solutionâ, shipped via ZÃ¡silkovna.</p>
+<p>Looking back, one line from his email that afternoon aged pretty badly (translated from Slovak):</p>
+<p>Seller, 26 Nov 16:37: [â¦] On request I can set up practically anything else, since the router supports installing all kinds of OpenWrt packages, from ad blocking to your own VPN running on the router.</p>
+<p>Going by the timestamps on the router itself, a VPN to his network had already been running on it for 27 hours when he wrote that.</p>
+<p>He shipped it on 27 November and I picked it up on Monday, 30 November.</p>
+<p>First thing I do on any OpenWrt box is SSH in and grab a full read-only dump â all 52 eMMC partitions via dd, verified with SHA-256 against the device. Then I went through what was actually running. In my afternoon notes I jotted down âtailscale0 interface existsâ and moved on because I was deep in partition tables and secure-boot logs. I didnât look closely at it until that evening.</p>
+<p>Hereâs what tailscale status --json and tailscale debug prefs dumped out (tailnet owner and DNS suffix redacted):</p>
+<p>Thatâs not an accidental leftover test login:</p>
+<p>The overlay file timestamps reconstruct 25 November pretty cleanly (Czech time):</p>
+<p>So it was joined to the tailnet and named after me the day I messaged him, before Iâd even agreed to buy it. A factory reset would have wiped the login since the state lives in the writable overlay â though Tailscale is also baked into the read-only rootfs on these units, so itâs always sitting right there.</p>
+<p>There were seven other devices in that same tailnet. A few looked like normal personal gear (Android phones, a couple of Windows PCs), and three were routers â all online, all advertising themselves as exit nodes:</p>
+<p>Same model, same naming pattern, and a typo (testra) that makes it pretty obvious it was typed by hand. Iâm obviously not publishing the other buyerâs surname, but if you bought a black Telstra 5G Modem 2 from a Slovak seller in early November, go check your router.</p>
+<p>Right after saving the logs, I emailed him asking why Tailscale was installed and named telstra-black-[my surname]. Highlights from his replies (translated from Slovak):</p>
+<p>Firstly, thatâs not my email, and secondly, when you write to someone, you say hello first ;-)</p>
+<p>In the DNS name I see [my surname], but not the full name. Next reasonable question? Youâd better make sure it keeps working.</p>
+<p>When I replied with the 25 November 13:59 timestamp and asked what it was for, radio silence.</p>
+<p>Fair enough, itâs only my surname, not my full name. Just happens to be my surname, on a router I inquired about that exact day, typed by hand into a tailnet where another unit of the exact same model has someone elseâs surname on it.</p>
+<p>Honestly, I donât know, and I donât want to claim more than the logs show:</p>
+<p>Whatâs unambiguous is what the config allowed: full access to my LAN, full exit-node routing through my mobile connection, and â as it turned out â a root shell with no password.</p>
+<p>At that point I didnât trust a single byte on the box, so I pulled the backup apart offline. It wasnât just the sellerâs Tailscale setup. These resold units ship with a heavily hacked-up Fibocom/Arcadyan image, and I canât tell what this seller added versus whoever built the âunlockedâ base firmware he flashed.</p>
+<p>/etc/init.d/telnetd is enabled at boot in the read-only squashfs and launches:</p>
+<p>-l /bin/ash skips authentication completely â connect to port 23 and youâre root. netstat showed it bound to :::23 (every interface).</p>
+<p>So anyone on Wi-Fi gets instant root. Pair that with the Tailscale firewall rules on the same router â the very first rule in INPUT jumps to ts-input, which accepts everything coming in over tailscale0:</p>
+<p>Anyone on that tailnet could literally run telnet 100.88.10.118 and drop straight into a root shell. Obviously I didnât test it from inside their tailnet, it just falls straight out of the rules.</p>
+<p>A few other daemons were also bound to all interfaces instead of localhost:</p>
+<p>Both A/B boot slots had a rebuilt kernel dated 20 April 2026. I diffed it function by function against Fibocomâs own kernel source built with the same config, and found three changes:</p>
+<p>To be fair, I didnât find any kernel-level spyware or packet exfiltration â the kernel patches are about locking the firmware to paid units. Four userspace binaries (modem_status, modem_webapi, tailscaled, xray) are packed with HNXYWIFI stamped in the packer header.</p>
+<p>/etc/init.d/arc_antenna_switch â supposedly just the script that switches internal/external antennas â had config pointing at a public GitHub repo (HNXYWIFI/test4, back.sh) to fetch and execute hourly until a cut-off date. On my build start() didnât actually invoke it, and when I checked the repo it just wrote a test file, but the plumbing for remote code execution across every unit is sitting right there. On top of that, dfota can run an updater from /data/delta.zip, and 1restore blindly unpacks /data/sysupgrade.tgz if present.</p>
+<p>Most of it wasnât running, sure, but I donât want any of that sitting on my router.</p>
+<p>There are also some genuinely dangerous stock utilities lying around. /sbin/firstboot_full wipes the IMEI and RF calibration partition. Stock A/B sysupgrade copies bootloaders and modem firmware across slots. One mount script reformats calibration partitions if mounting throws an error.</p>
+<p>And âsecure bootâ is theater on this board: every signed image uses MediaTekâs default SDK test keys (whose private keys are public), and the boot ROM has sbc_en = 0 anyway.</p>
+<p>First I dumped the evidence before changing anything â tailscale status --json, prefs without keys, running processes, interfaces, firewall rules, open sockets, overlay file list, and syslog â and hashed them:</p>
+<p>That same evening I killed Tailscale, disabled telnetd, and stopped trusting the firmware completely. Playing whack-a-mole with services on a sketchy reseller image isnât a real fix, so I wiped everything above the bootloader and replaced it with official OpenWrt 25.12 and my own Linux 6.12 port. Only the minimum vendor blobs the 5G modem actually needs are left. Thatâs Part 2, and everythingâs up on GitHub at dpusta/telstra-5g-modem-2.</p>
+<p>If Tailscale is logged in to someone elseâs account, save the output first, then lock it down:</p>
+<p>That only closes the doors I noticed â the real fix is replacing the firmware. Just read FINDINGS.md before you flash anything: thereâs no proven USB unbrick method for this router, and a couple of the stock scripts will happily nuke your IMEI and RF calibration if you touch them.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/inkling-2-mini-inference-hillclimb" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://blog.euhe.eu/posts/second-hand-router-backdoor/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

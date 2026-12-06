@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fine-tuning a 350M Model for Better Structured Outputs in 100 GRPO Steps</title>
+    <title>Nvidia ransomed again, crew claims execs didn’t care</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9884.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,44 +15,52 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Fine-tuning a 350M Model for Better Structured Outputs in 100 GRPO Steps</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-05</p>
+        <h1>Nvidia ransomed again, crew claims execs didn’t care</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-06</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/grpo-with-trl-ifstruct/thumbnail.png" alt="Fine-tuning a 350M Model for Better Structured Outputs in 100 GRPO Steps" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://image.theregister.com/5314415.jpg?imageId=5314415&amp;x=0&amp;y=0&amp;cropw=100&amp;croph=100&amp;panox=0&amp;panoy=0&amp;panow=100&amp;panoh=100&amp;width=1200&amp;height=683" alt="Nvidia ransomed again, crew claims execs didn’t care" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/grpo-with-trl-ifstruct/thumbnail.png" alt="Fine-tuning a 350M Model for Better Structured Outputs in 100 GRPO Steps" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://image.theregister.com/5314415.jpg?imageId=5314415&x=0&y=0&cropw=100&croph=100&panox=0&panoy=0&panow=100&panoh=100&width=1200&height=683" alt="Nvidia ransomed again, crew claims execs didn’t care" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>This guide is a fully public, inexpensive recipe for making a small model substantially better at structured-output compliance. We fine-tune LFM2.5-350M with Group Relative Policy Optimization (GRPO) using the TRL library and evaluate it on the IFStruct benchmark. The full run takes around 500 samples and 100 training steps, small enough for a free-tier Colab or Kaggle GPU, and is available on GitHub. The results show that even a light fine-tuning procedure improves performance from 22.6% to 29.7% on the IFStruct benchmark.</p>
-<p>Structured output is one of the most common real-world tasks for LLMs, yet most benchmarks fold it into broader reasoning or extraction scores rather than measuring it on its own. Whether a model reliably returns valid, parseable output in the requested format and shape — schema compliance — is often what decides whether it can be wired into a downstream system at all.</p>
-<p>Note that the training pipeline described here is not the one used to train the RL model described in the IFStruct blog. This notebook doesn't aim to recreate the IFStruct benchmark score, but to show how task-specific fine-tuning of smaller models can improve performance and match that of far larger models.</p>
-<p>This guide has two halves that run in different places:</p>
-<p>We will need uv for the Python tooling and llama.cpp for serving. Following the Liquid AI llama.cpp deployment docs, install llama.cpp with Homebrew and verify that llama-server is available:</p>
-<p>Before we begin, let's evaluate LFM2.5-350M on the IFStruct benchmark and see whether we can reproduce the reported score of 21.1%.</p>
-<p>IFStruct is a benchmark for testing the validity of LLM outputs and schema adherence. The benchmark is open-source in Liquid4All/ifstruct, with the public benchmark dataset available on Hugging Face at LiquidAI/ifstruct-v1.0.</p>
-<p>For the eval comparison, we serve the model locally on the MacBook with llama.cpp. We will use the BF16 GGUF (LiquidAI/LFM2.5-350M-GGUF).</p>
-<p>Then we start the base-model server with the following command:</p>
-<p>Once the server is running, we can run the full benchmark with 2000 samples:</p>
-<p>The IFStruct release blog reports 21.1% for LFM2.5-350M. Our local llama.cpp/BF16 setup measures 22.6%, close to the 21.1% reported in the IFStruct blog. We use this local result as the baseline for the same serving stack comparison.</p>
-<p>The full, runnable pipeline lives in the accompanying notebook. We will cover only the relevant pieces in this section.</p>
-<p>We use nvidia/Nemotron-RL-instruction_following-structured_outputs, which pairs each prompt with a target JSON Schema and an expected field count. We use about 500 samples for training.</p>
-<p>Because the Nemotron data distribution differs from the IFStruct evaluation, we augment the prompts to close two gaps between them:</p>
-<p>We load LiquidAI/LFM2.5-350M and attach a LoRA adapter. Because LFM2.5 uses a hybrid attention/convolution architecture, we target the LFM-specific module names:</p>
-<p>This trains ~6M parameters, about 1.66% of the model.</p>
-<p>Then we define three reward functions, each on a [0, 1] scale, which score every completion on whether the extracted structure is correct:</p>
-<p>We combine the three as a weighted sum with reward_weights=[1.0, 0.5, 2.0].</p>
-<p>We train for 100 steps with 8 generations per prompt group, sized for a free-tier 16 GB GPU:</p>
-<p>As you can see in the notebook, over the run, all three reward components climb, the KL from the reference model lifts off zero after warmup, and the truncated-completion fraction stays near zero.</p>
-<p>Finally, we merge the LoRA adapter back into the base weights and save it as a single self-contained checkpoint, ready to convert to GGUF for serving:</p>
-<p>After GRPO fine-tuning, we rerun the IFStruct evaluation. For this, we need to convert the merged model checkpoint into a BF16 GGUF. The converter script ships with the llama.cpp source, so we clone the repo once and install the converter's gguf package.</p>
-<p>Then we serve the merged model with the following command:</p>
-<p>Then, we will run the full IFStruct evaluation again with the fine-tuned model:</p>
-<p>Comparing the two runs on the identical serving stack:</p>
-<p>The gains land exactly where the training aimed: the JSON pass rate rises by nearly 14 points (18.0% → 31.9%), while YAML stays mostly the same. While this is still below the Qwen3.5-2B score of 33.15%, it shows that even light task-specific fine-tuning can bring a small model close to a larger one.</p>
-<p>A short GRPO run with about 500 samples and 100 steps can lift a small 350M parameter model from 22.6% to 29.7% on IFStruct. The takeaway is that a cheap, task-specific reward signal can make a small model substantially more reliable about form, closing much of the gap to models several times its size.</p>
-<p>To reproduce or extend this work, see the original IFStruct v1.0 blog post, the Liquid4All/ifstruct benchmark repo, and the LiquidAI/ifstruct-v1.0 dataset.</p>
+                <p>Proprietary chip-related software, Meta and other customer projects, and Vera Rubin platform details purportedly swiped</p>
+<p>Nvidia is facing fresh data theft claims from another ransomware crew, which says most of the executives and employees it purportedly contacted showed little or no interest in addressing the matter.</p>
+<p>This time, Inc Ransomware claims to have stolen about 650 GB of confidential information from the AI chipmaker. According to the extortionists – The Register has not verified any of these claims, which are posted on the Ransomware.Live website – the data includes a ton of sensitive files.</p>
+<p>Some of it is, purportedly, chip-related software and documentation, drivers, configurations, and NDA-protected software packages, technology roadmaps, joint projects with Oracle, Meta and other customers, and prototype projects involving Vera Rubin, Nvidia’s datacenter AI computing platform for large-scale AI training, reasoning models, and agentic AI workloads.</p>
+<p>“The projects cover the period from 2019 to 2026,” the ransomware criminals said in a Thursday post on their data leak site.</p>
+<p>Inc, a ransomware-as-a-service crew believed to be based in Russia or the broader Commonwealth of Independent States (CIS) region, also claimed to have called several senior Nvidia executives and employees about the purportedly stolen files. The crew listed phone numbers purportedly belonging to CEO Jensen Huang's wife and son, among others, and said, “most of them showed little or no interest in addressing this serious matter.”</p>
+<p>The miscreants also posted multiple screenshots to support their claims and threatened to leak the files in 20 days. “We look forward to your feedback – it’s all in your hands!” they wrote.</p>
+<p>Nvidia did not respond to The Register’s request for comment.</p>
+<p>Inc’s claims follow earlier data-theft-and-leak allegations from another extortion group, The Gentlemen, which last month also said that it hacked the AI giant and stole sensitive information. At the time, an Nvidia spokesperson told The Register that it was investigating a possible third-party data breach. “We have found no indication that Nvidia systems or networks were affected,” a spokesperson said. “We continue to monitor the situation.”</p>
+<p>After apparently not receiving a ransom payment by the original November 28 deadline, The Gentlemen released more samples of purportedly stolen data.</p>
+<p>“I wouldn’t classify this as a ‘National Security Threat’ like they are trying but they have to say that to try and get paid,” security researcher Dominic Alvieri said on social media.</p>
+<p>It’s unclear whether the data that Inc claims to have stolen is separate from the earlier incident or just a duplicate of The Gentlemen’s files. ®</p>
+<p>Seatback game has merely 'stopped,' which sounds much better than crashing at 38,000 feet</p>
+<p>Parliamentary committee wants to know what supersized bit barns will mean for energy bills and communities</p>
+<p>PARTNER CONTENT: How to evaluate sovereign cloud infrastructure beyond certifications</p>
+<p>If you use OpenEMR, update to the latest fixed version ASAP</p>
+<p>What do we need? Fewer bad bug reports, lots more money, lots more fixes, and lots more help</p>
+<p>Embedding benchmark suggests self-hosting alone is no guarantee of reproducibility</p>
+<p>Parliamentary committee wants to know what supersized bit barns will mean for energy bills and communities</p>
+<p>Delivery giant turns the same technology against intruders, but won't say how many people were affected</p>
+<p>Systems powered by French CPUs and Dutch AI accelerators</p>
+<p>Not every flaw can be fixed, and not every fix is free</p>
+<p>Google-backed robotaxi service to deploy embedded x86 processors in its vehicles</p>
+<p>If you use OpenEMR, update to the latest fixed version ASAP</p>
+<p>Three-month deadline set to raise resilience of web infrastructure</p>
+<p>Delivery giant turns the same technology against intruders, but won't say how many people were affected</p>
+<p>Password resets alone won't evict crooks who've registered their own devices in victims' Entra ID environments</p>
+<p>Russia-speaking SEVA service allegedly laundered billions of dollars worth of criminal transactions</p>
+<p>Commercial reality pushes for signed, sealed kernels and more</p>
+<p>Scott Hanselman's open source Calendar and People alternatives offer somewhere to go after December 16 retirement</p>
+<p>Lightweight Arch-based distro bundles retro emulators alongside tools for making your own diversions</p>
+<p>Another day, another bot-assisted project breaking boundaries</p>
+<p>A seasonal gift for the bold, but we suggest waiting for the release – or a month or two after</p>
+<p>What do we need? Fewer bad bug reports, lots more money, lots more fixes, and lots more help</p>
+<p>Contact usAdvertise with usWho we areNewsletter</p>
+<p>The Next PlatformDevClassBlocks and FilesSituation Publishing</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/grpo-with-trl-ifstruct" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.theregister.com/cyber-crime/2026/12/03/nvidia-ransomed-again-crew-claims-execs-didnt-care/5314398" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

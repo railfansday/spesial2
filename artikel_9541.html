@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Quantum Guard for Mac</title>
+    <title>Too lazy to type an authenticator code every day, so I built a Moodle bot for Slack</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9541.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,24 +15,45 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Quantum Guard for Mac</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-05</p>
+        <h1>Too lazy to type an authenticator code every day, so I built a Moodle bot for Slack</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-06</p>
         
         <div class="article-body">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fbg7jnxtv2tjtpvxfbymn.png" alt="Too lazy to type an authenticator code every day, so I built a Moodle bot for Slack" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fbg7jnxtv2tjtpvxfbymn.png" alt="Too lazy to type an authenticator code every day, so I built a Moodle bot for Slack" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p><p>
-            Find and fix the post-quantum gaps on your Mac
-          </p>
-          <p>
-            <a href="https://www.producthunt.com/products/quantum-guard-for-mac?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
-            |
-            <a href="https://www.producthunt.com/r/p/1343589?app_id=339">Link</a>
-          </p></p>
+                <p>I started my master's a couple of months late, which meant catching up on everything at once: deadlines in five courses, announcements I'd missed, and a timetable I didn't know yet. And every time I wanted to check any of it, I had to go through this:</p>
+<p>So I did what any reasonable person does to avoid a 30-second chore: I spent a day automating it.</p>
+<p>The result is moodle-watch, a small Python bot that runs free on GitHub Actions and posts this to my Slack:</p>
+<p>Here are the interesting bits, including the parts I got wrong first.</p>
+<p>My first thought was "keep the login session alive on a server, or generate the authenticator code automatically". Both are bad ideas:</p>
+<p>The actual answer was hiding in plain sight: the official Moodle mobile app.</p>
+<p>First check that your Moodle allows it. This public endpoint needs no login:</p>
+<p>Look for "enablemobilewebservice": 1. Then the app opens:</p>
+<p>You sign in as usual, and Moodle redirects the browser to moodlemobile://token=<base64>. Your browser can't open that link, but DevTools shows it in the location response header. The base64 decodes to:</p>
+<p>That first part is a signature, so the helper script checks it to make sure the token came from the link it just generated:</p>
+<p>get_token.py wraps all of this. It checks your Moodle is compatible, prints the link, takes the pasted value at a hidden prompt, tests the token, and stores it straight into your repo's GitHub secrets with gh secret set, so it never appears on screen. You do the authenticator step once a term, in your own browser.</p>
+<p>That token can act as you: submit work, post in forums, send messages. So the watcher refuses to call anything that isn't on a read-only allowlist:</p>
+<p>Every 30 minutes, a GitHub Actions cron job reads deadlines, assignments, forums, notifications, grades, course contents and calendar events. It compares them with the previous run's state and posts only what changed. The first run just records what already exists, so you don't get a flood of old items.</p>
+<p>Classes turned out to be in Moodle too: my lecturer uses the Attendance plugin, and every session is a calendar event with a start time and duration. Those become the morning class list and the 30-minute reminders.</p>
+<p>GitHub's scheduler routinely starts jobs 5–15 minutes late, which is fine for "new grade" but useless for "class in 30 minutes". Two fixes:</p>
+<p>I wanted classmates to fork it with one click. But forks are public, and so are their GitHub Actions logs. That changed the design:</p>
+<p>Then I found a subtler leak. Pull-request workflows from forks can read the default branch's Actions cache, which is where the state lives. And the state held SHA-256 hashes of grades. A grade like 8,00 has maybe a few hundred possible values, so you can reverse its hash by trying them all in under a second.</p>
+<p>The fix is to key the hash with a secret that pull requests never get:</p>
+<p>When the token is renewed the key changes, so the watcher quietly re-baselines grades instead of reporting every grade as "changed". It still alerts for grade items it has never seen. On top of that, the repo requires approval before any outside contributor's pull request runs workflows.</p>
+<p>GitHub disables scheduled workflows in public repos after 60 days without activity. A fork that just quietly runs would go silent around week nine. The usual fix is a bot that makes empty commits, but that makes forks drift from upstream, so every "Sync fork" turns into a merge.</p>
+<p>Instead, the job re-enables its own workflow through the API once a day:</p>
+<p>A bot that fails silently is worse than no bot. So:</p>
+<p>It defaults to my university's Moodle, but --url points it at yours, and the setup script tells you right away if your Moodle has the mobile app turned off. Check your university's IT rules if you're unsure. It uses the same API and token as the official Moodle app.</p>
+<p>Issues and pull requests are welcome, especially from people whose Moodle is set up differently from mine.</p>
+<p>Built with Claude Code as my AI pair programmer. I steered the design and tested it against my own Moodle.</p>
+<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
+<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
+<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
+<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.producthunt.com/products/quantum-guard-for-mac" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/k__/too-lazy-to-type-an-authenticator-code-every-day-so-i-built-a-moodle-bot-for-slack-3457" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

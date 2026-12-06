@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MPS in PyTorch 2.15</title>
+    <title>Good news, everyone! Fortnite on Linux is in beta</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9809.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,47 +15,52 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>MPS in PyTorch 2.15</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-05</p>
+        <h1>Good news, everyone! Fortnite on Linux is in beta</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-06</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/mps-pytorch-2-15/thumbnail.png" alt="MPS in PyTorch 2.15" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://image.theregister.com/233232.jpg?imageId=233232&amp;x=0&amp;y=0&amp;cropw=100&amp;croph=100&amp;panox=0&amp;panoy=0&amp;panow=100&amp;panoh=100&amp;width=1200&amp;height=683" alt="Good news, everyone! Fortnite on Linux is in beta" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/mps-pytorch-2-15/thumbnail.png" alt="MPS in PyTorch 2.15" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://image.theregister.com/233232.jpg?imageId=233232&x=0&y=0&cropw=100&croph=100&panox=0&panoy=0&panow=100&panoh=100&width=1200&height=683" alt="Good news, everyone! Fortnite on Linux is in beta" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>If you run models on your Mac or use MPS as your primary acceleration tool for computing, there's plenty to look forward to in PyTorch 2.15! FP8 arrives on MPS, language-model decoding gets faster paths through linear layers and softmax and new Metal kernels tackle some surprisingly expensive parts of audio, video and training workloads.</p>
-<p>A quick word about who we are: we're the PyTorch team at Hugging Face. We contribute across PyTorch, and one of our focus areas is the MPS backend, where the goal is to make your Mac a first-class place to run and train PyTorch models. At the start of 2026, running even small models on MPS often meant working around unsupported operations, performance cliffs and unexpected memory growth. So we run real models from the Hugging Face Hub across language, image and video, find where MPS falls short and fix it upstream in PyTorch, more and more often by replacing MPSGraph with dedicated Metal kernels. Much of this post is the result of that work, done together with the PyTorch maintainers and community contributors.</p>
-<p>If you run models on a Mac with transformers, diffusers or tools like ComfyUI, here's what 2.15 changes in practice:</p>
-<p>You'll need an Apple silicon Mac with macOS 15 or later and Python 3.11 or later (see the 2.15 compatibility matrix). If your OS is too old or no Metal GPU is available, the MPS availability check now tells you why.</p>
-<p>To try the release candidate in a separate environment:</p>
-<p>FP8 gives you another way to save memory on your Mac. PyTorch 2.15 adds torch.float8_e4m3fn tensors on MPS: one byte per value, half the storage of FP16 or BF16.</p>
-<p>You can multiply these tensors with F.scaled_mm, which supports both tensorwise and rowwise scaling. Here's a small example with one scale per tensor:</p>
-<p>Every LLM has a prefill phase and a decode phase. During decode, each new token goes through the model as a single row, so the big matrix multiplications turn into matrix-vector products. PyTorch 2.15 speeds up both kinds of layers that dominate this step: dense linear layers and mixture-of-experts layers.</p>
-<p>MPS has had GEMV kernels for torch.mm since 2.14, but F.linear still went through MPSGraph. PyTorch 2.15 connects them to F.linear, so the common [1, 1, hidden_size] decoding input uses them directly, with eligible bias additions fused in. Across 96 BF16 layer shapes from real models, that's a 1.23× geometric-mean speedup. The biggest wins land on small projections, such as the gates in MoE models, where the old path left most of the memory bandwidth unused. Large layers and LM heads were already close to bandwidth-bound, so they stay near 1×.</p>
-<p>A mixture-of-experts layer sends different numbers of tokens to each expert. Grouped matmul handles those uneven groups in a single operation, and 2.15 gives MPS a native implementation.</p>
-<p>In 2.14, grouped matmul copied the group offsets to the CPU and looped over the groups. The new Metal kernels read the offsets directly on the GPU, using Metal Performance Primitives where available and a separate Metal path elsewhere. Small groups, the common case during decoding, get their own kernel as well.</p>
-<p>For example, 64 tokens can be split into groups of 16, 32, and 16:</p>
-<p>The decoding kernel shows up directly in token throughput. On an M3 Ultra with torch.compile, MoE models generate about 1.3× more tokens per second:</p>
-<p>Working with complex tensors gets easier. complex64 LU factorization, LU solve and triangular solve now run on MPS, which also unlocks the operations and gradients built on them, such as complex determinants. Here's a small system solved directly on the GPU:</p>
-<p>Small matrices get fast kernels too. For camera geometry and image transformations, batches of FP32 matrices up to 4 × 4 are inverted in a single Metal kernel that combines factorization and solving. Larger problems get attention as well: QR uses blocked updates, and triangular solves turn much of their work into efficient matrix multiplication.</p>
-<p>Gated DeltaNet workloads get a dedicated fast path for batches of 16 × 16, 32 × 32 and 64 × 64 FP32 triangular systems with at least eight right-hand sides.</p>
-<p>SVD is also more robust at numerical extremes. It now correctly handles very small singular values, very large or very small input magnitudes and basis completion with full_matrices=True, which in turn makes pseudoinverse and least-squares results more reliable.</p>
-<p>Audio models, video decoders and training loops have their own expensive operations. This release gives several of them new paths through Metal:</p>
-<p>Token sampling gets faster in 2.15 as well. softmax and log_softmax now run on dedicated Metal kernels, and large vocabularies benefit the most: an FP32 softmax over a [1, 128256] row of logits drops from 57 µs to 7 µs, about 8× faster than the MPSGraph version. The speedup holds across other common vocabulary sizes:</p>
-<p>One of the most striking results in this release comes from the constant-padding change. The VAE decode in Wan-AI/Wan2.2-TI2V-5B-Diffusers makes 8,764 padding calls over a full 28-tile decode. With padding on Metal, peak driver memory drops from about 270 GiB to 8 GiB:</p>
-<p>You can now pick which MPS stream runs your work, directly from Python. torch.mps.Stream and the torch.mps.stream context manager provide the interface, and Tensor.record_stream lets the allocator track a tensor's use on another stream.</p>
-<p>Here's a small example that sends work to a separate stream and synchronizes before reading the result:</p>
-<p>Several more operations now run on MPS: torch.frexp, torch.logspace, torch.take and Tensor.put_, torch.heaviside, torch.special.laguerre_polynomial_l and unsigned-integer comparisons. logspace doesn't yet support integer or boolean outputs with more than one element.</p>
-<p>Attention gets a correctness fix too: the MPS math implementation of scaled dot-product attention now handles batch and head broadcasting correctly.</p>
-<p>Work on 2.16 is already well underway. Some of the changes below have landed on main and are available in the nightlies; others are still in review, so details may change before the release.</p>
-<p>Once a model's decode path no longer contains any MPSGraph ops, the GPU only starts on a token after the CPU has finished encoding all of its kernels. PyTorch 2.16 commits the command buffer every 16 kernels, so the GPU gets to work while the CPU is still encoding the rest. For compiled BF16 decoding at a 2048-token context:</p>
-<p>Scaled dot-product attention is dropping MPSGraph completely: every shape will run on Metal kernels, with dedicated vector kernels for decoding and Metal Performance Primitives for half-precision prefill on newer macOS versions. The shapes that used to fall back to MPSGraph benefit the most. On an M5 Pro, decoding with grouped-query attention (32 query heads, 8 KV heads, head dim 80, 4K context) drops from 465 µs to 65 µs, and a 4K × 4K prefill with head dim 40 goes from 42 ms to 6 ms.</p>
-<p>The move away from MPSGraph continues. Batch norm forward and backward are in progress, while MSE loss (up to 12× faster on small inputs), std_mean and var_mean (up to 4× faster) and bincount have already landed. bincount is the most dramatic: when most values fall into a single bin, counting 4 million integers used to take 6.8 seconds and now takes half a millisecond.</p>
-<p>Bundled shaders will build for Metal 3.1 by default, with Metal 4 versions compiled only for the kernels that need them. That shrinks libtorch_cpu.dylib by about 25%, from 384 MiB to 287 MiB, and lays the groundwork for Metal 4.1 shaders with faster matmuls and native FP8 matrix multiplication.</p>
-<p>PyTorch 2.15 brings FP8 to the Mac, faster LLM decoding for dense and MoE models, more linear algebra on the GPU and a long list of operations moved from MPSGraph to dedicated Metal kernels. Give the release candidate a try!</p>
-<p>A big thank you to Nikita Shulga, Kurt Mohler and Aaron Gokaslan for reviewing much of this work, and to everyone who contributed to MPS in this release.</p>
+                <p>Commercial reality pushes for signed, sealed kernels and more</p>
+<p>The real news here is that Epic Games gets its anti-cheating tools working… with serious requirements in terms of Secure Boot, a digitally signed kernel, and much more.</p>
+<p>Epic Games titles its announcement that the Windows version of Fortnite is on its way to Linux to lead with the tech that enabled this: EAC Linux v2 Brings Fortnite to Linux in Beta. In other words, this isn't really about video games at all. It's really about the background tools that make sure you're not up to anything naughty – everyday reality on Windows, but coming soon to the OS that was once considered the hackers' playground.</p>
+<p>"EAC" stands for Easy Anti-Cheat, and that was the real bottleneck there. Back in mid-October, Epic Games announced that it was working on upgrading EAC for Windows games on Linux, and it started showing results earlier this week with a beta of Fortnite on Linux.</p>
+<p>We know, The Register says it's an enterprise tech news publication, and you might be wondering what Fornite is and how it's relevant – but it genuinely is. Fortnite is a free-to-play game, so it doesn't show up in the bestseller charts, but even so, it's pretty big: DemandSage reckons it's number seven in the top ten most-played games. CBR (which formerly stood for Comic Book Resources) puts it at number six. As we write, 1.6 million people are online playing. Fortnite may be free, but it is big business.</p>
+<p>(If you're wondering who or what Epic Games is, it's the company behind the infamous Unreal games engine; in 2013 The Reg looked back at its history. Unreal developer and now Epic boss Tim Sweeney is a long-time opponent of cheating in games, as The Reg reported 25 years ago. Nowadays, the company is very much in favor of FOSS.)</p>
+<p>This is more relevant than it seems to enterprise Linux adoption. The list of features that EAC2 for Linux requires is formidable: the October announcement mentioned "using existing Linux features including signed kernel, signed kernel modules, and secure boot with attestation." That means you also need a TPM2 chip, and it also means these restrictions apply to third party device drivers, as well. (We're looking at Nvidia here.) You must have Secure Boot enabled (which in turn means UEFI firmware, and legacy BIOS boot disabled). Your PC must have an "Input-Output Memory Management Unit (IOMMU)," and it must be "enabled in your system's BIOS, and the Linux kernel is configured with IOMMU enabled and passthrough disabled." The kernel lockdown feature must be on, which prevents processes from modifying the kernel image in memory. The Kexec tool which lets one kernel load another, without rebooting, must be disabled. (This vulture used to use this for much faster Linux restarts without going through the full reboot and POST, but it stopped working for that years ago.) It also needs an eBPF program that talks to the Linux Security Module to be present and running.</p>
+<p>In other words, this is some serious Linux security hardening. This is cranking all the security settings up to 11, and then ripping the knobs off. It includes, but goes way past, anything that Windows 11 requires. We're also strongly reminded of the security features of Lennart "Agent P" Poettering's new company Amutable, and Canonical is paying close attention to that too.</p>
+<p>Hilariously to us, the EAC2 requirements also mean that it excludes the single dominant Linux device for playing games: Valve's Steam Deck handheld, launched in 2021. Valve doesn't disclose numbers, but we have seen estimates of over 5.5 million units shifted, although this year's RAM famine is making it dearer, which has to hurt sales. Even so, as we've previously written, the Steam Deck's custom Steam OS 3 distro is noticeably speeding up the evolution of Linux interoperability.</p>
+<p>We have described before how the Steam Deck runs Windows games via a layer called Proton, which includes WINE but goes much further. That's part of Linux's ever-improving ability to run Windows binaries. Another example is the NTsync API call the kernel gained – just to make WINE faster.</p>
+<p>To many a business – or home hobbyist user – running Windows games on Linux may sound like harmless fun, but this is a measurable commercial market now. Even free-to-play games like Fortnite matter, and their developers are paying attention. This is already driving the evolution of Linux, and if the ability to enable all these security bells, whistles, and water-powered whirling knives will bring paying users to Linux, then the popular Linux distros are going to start enabling all this stuff by default.</p>
+<p>The days of compiling your own kernel are long gone for 99 percent of Linux users, but stuff like this confiscates your permission to do it. You had your fun, but that stuff is gone. But never mind: you can distract yourself with some fun games instead. ®</p>
+<p>Seatback game has merely 'stopped,' which sounds much better than crashing at 38,000 feet</p>
+<p>Parliamentary committee wants to know what supersized bit barns will mean for energy bills and communities</p>
+<p>PARTNER CONTENT: How to evaluate sovereign cloud infrastructure beyond certifications</p>
+<p>If you use OpenEMR, update to the latest fixed version ASAP</p>
+<p>What do we need? Fewer bad bug reports, lots more money, lots more fixes, and lots more help</p>
+<p>Embedding benchmark suggests self-hosting alone is no guarantee of reproducibility</p>
+<p>Parliamentary committee wants to know what supersized bit barns will mean for energy bills and communities</p>
+<p>Delivery giant turns the same technology against intruders, but won't say how many people were affected</p>
+<p>Systems powered by French CPUs and Dutch AI accelerators</p>
+<p>Not every flaw can be fixed, and not every fix is free</p>
+<p>Google-backed robotaxi service to deploy embedded x86 processors in its vehicles</p>
+<p>If you use OpenEMR, update to the latest fixed version ASAP</p>
+<p>Three-month deadline set to raise resilience of web infrastructure</p>
+<p>Delivery giant turns the same technology against intruders, but won't say how many people were affected</p>
+<p>Password resets alone won't evict crooks who've registered their own devices in victims' Entra ID environments</p>
+<p>Russia-speaking SEVA service allegedly laundered billions of dollars worth of criminal transactions</p>
+<p>Commercial reality pushes for signed, sealed kernels and more</p>
+<p>Scott Hanselman's open source Calendar and People alternatives offer somewhere to go after December 16 retirement</p>
+<p>Lightweight Arch-based distro bundles retro emulators alongside tools for making your own diversions</p>
+<p>Another day, another bot-assisted project breaking boundaries</p>
+<p>A seasonal gift for the bold, but we suggest waiting for the release – or a month or two after</p>
+<p>What do we need? Fewer bad bug reports, lots more money, lots more fixes, and lots more help</p>
+<p>Contact usAdvertise with usWho we areNewsletter</p>
+<p>The Next PlatformDevClassBlocks and FilesSituation Publishing</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/mps-pytorch-2-15" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.theregister.com/os-platforms/2026/12/04/good-news-everyone-fortnite-on-linux-is-in-beta/5314701" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

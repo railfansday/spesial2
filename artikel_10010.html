@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>The Trust Layer: Securing Agentic AI with Docker AI Governance</title>
+    <title>Securing Your Agents: A Hands-On Guide to Agent Anomaly Detection</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10010.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,70 +15,57 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>The Trust Layer: Securing Agentic AI with Docker AI Governance</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-05</p>
+        <h1>Securing Your Agents: A Hands-On Guide to Agent Anomaly Detection</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-06</p>
         
         <div class="article-body">
-            <img src="https://www.docker.com/app/uploads/brand/social/docker-og-default.png" alt="The Trust Layer: Securing Agentic AI with Docker AI Governance" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://storage.googleapis.com/gweb-developer-goog-blog-assets/images/blog-banner.2e16d0ba.fill-1200x600.png" alt="Securing Your Agents: A Hands-On Guide to Agent Anomaly Detection" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://www.docker.com/app/uploads/brand/social/docker-og-default.png" alt="The Trust Layer: Securing Agentic AI with Docker AI Governance" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://storage.googleapis.com/gweb-developer-goog-blog-assets/images/blog-banner.2e16d0ba.fill-1200x600.png" alt="Securing Your Agents: A Hands-On Guide to Agent Anomaly Detection" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>The security problem changes once an AI agent can do more than answer a prompt. It can execute code, access files, connect to services, and call external tools. That creates a new security question for enterprises: how do you give an agent enough freedom to be useful without giving it more access than it actually needs?</p>
-<p>A model decision is not automatically an authorized action. That distinction becomes important the moment an agent can turn a model output into an action in a real system.</p>
-<p>The answer can’t rely only on the model. Agent behavior can vary, while security controls need to be clear and enforceable. That means putting controls around the environment where the agent runs, what it can access, which tools it can use, and what happens when a policy allows or blocks an action. For a CISO, this creates a trust gap. Approving the use of AI agents means being able to answer more than whether the model is capable: what access does the agent have, where are those boundaries enforced, and what evidence is available afterward? The goal is to let teams adopt agents without making model behavior itself the security boundary.</p>
-<p>Docker AI Governance approaches this through three areas: Sandbox Policies, MCP Tool Governance, and Audit + Visibility.</p>
-<p>Together, they address three practical questions security teams need answered: Where can the agent operate? What can it do? And can we see what happened?</p>
-<p>In this article, I use “trust layer” as shorthand for the infrastructure between what an agent wants to do and what the organization actually allows it to do.</p>
-<p>There is a related trust question too: what software artifacts are these agentic workflows building and using? Docker Hardened Images address that software supply-chain side of the problem, alongside the runtime controls discussed below.</p>
-<p>Figure 1: The three layers of Docker AI Governance: Sandbox Policies, MCP Tool Governance, and Audit + Visibility.</p>
-<p>An agent needs enough access to get real work done. A coding agent may need to install packages, build containers, edit project files, or connect to external services. The security challenge is deciding where those actions are allowed before the agent starts taking them.</p>
-<p>Docker Sandboxes give each agent an isolated microVM environment a lightweight virtual machine with its own Docker Engine, filesystem, and network. Docker AI Governance adds policy around that environment so security teams can control network and filesystem access centrally.</p>
-<p>Network policies can allow or block specific domains, IP ranges, and ports. Filesystem policies control which host paths can be mounted into a sandbox and whether that access is read-only or read-write. These controls are enforced at the network proxy and filesystem mount layers rather than depending on the agent to follow an instruction.</p>
-<p>For an organization, that means the same boundaries can follow developers across their sandboxes instead of being configured differently on every machine. Teams still get the access they need for their work, but an individual agent cannot simply expand those boundaries on its own.</p>
-<p>A developer can check the effective boundary before starting the agent:</p>
-<p>The important part is that the result comes from the active policy, not from an instruction the agent is expected to follow.</p>
-<p>This answers the first governance question: Where can the agent operate?</p>
-<p>Once an agent has a controlled place to run, the next question is what it should be allowed to do through external tools.</p>
-<p>MCP (Model Context Protocol) gives agents a common way to connect to external tools, services, and capabilities, but that also expands what an agent can act on. For enterprise use, making a tool available should not automatically mean every agent can use it.</p>
-<p>Docker AI Governance puts policy around MCP activity handled through Docker’s MCP Gateway. Administrators can control which MCP servers may be registered and what agents can do through them, including tool calls, resources, prompts, and approval requirements. These organization policies are written in Cedar, a policy language used to express authorization rules. When MCP policy enforcement is active, governed requests are denied unless a matching policy permits them. For example, a policy can permit read-only tool calls for a specific registered MCP server:</p>
-<p>Here, readOnly comes from the MCP tool’s annotations. Those annotations are supplied by the server and are advisory, so this example relies on metadata provided by that server.</p>
-<p>This makes tool access an explicit policy decision rather than something left to each agent or developer to configure independently. A team can be given access to the tools it needs, while other servers or actions remain unavailable. Policies can also require confirmation for specific tool calls when an action needs an additional checkpoint.</p>
-<p>One boundary is worth making clear: MCP policies apply to activity handled by Docker’s MCP Gateway. If an agent connects directly to a remote MCP server from inside a sandbox, that connection falls under the sandbox’s network policy instead.</p>
-<p>With the environment constrained and tool access governed, we can answer the second question: What can the agent do?</p>
-<p>Setting a policy is only part of the job. Security teams also need to know when that policy was applied, what action triggered it, and whether the action was allowed or denied.</p>
-<p>Docker AI Governance records sandbox policy decisions and sandbox session events as structured audit records. Each record captures details such as the principal, action, target, decision, and time. The records contain governance metadata rather than the contents of prompts or agent responses.</p>
-<p>Audit records can be kept locally or delivered to the cloud. With cloud delivery enabled, teams can search the organization-wide record, export it for further analysis, or forward events into existing SIEM (security information and event management) workflows.</p>
-<p>Denied actions are especially useful. A team can see not only that an action failed, but that a governance rule blocked it and why. Allowed decisions matter too: they provide a record of how policy was applied while the agent was working.</p>
-<p>Current audit coverage includes Docker Sandboxes policy decisions and sandbox session events. The same schema can support additional Docker AI sources as they become available.</p>
-<p>That closes the third part of the governance loop: Can we see what happened?</p>
-<p>AI Governance controls access around the agent at runtime. There is a separate question that matters to the workflows those agents participate in: what container images and software artifacts are they building, testing, or deploying?</p>
-<p>Docker Hardened Images provide minimal, secure, and production-ready container images, Helm charts, and system packages maintained by Docker.</p>
-<p>In practical terms, this gives teams evidence about what is inside an image and how that image was produced. Docker Hardened Images include signed SBOMs, VEX information, cryptographic signatures, and SLSA Build Level 3 provenance. Instead of simply trusting where an image came from, teams can inspect what is inside it and verify information about how it was built.</p>
-<p>For organizations with additional compliance requirements, Docker also provides FIPS-enabled and STIG-ready variants through relevant DHI offerings. These capabilities sit alongside the broader DHI security and supply-chain controls rather than making any single standard the foundation by itself.</p>
-<p>AI Governance and Docker Hardened Images solve different parts of the trust problem. Governance controls the authority an agent has while it works; DHI helps establish trust in the container artifacts that the workflow depends on.</p>
-<p>Figure 2: Docker Hardened Images combine minimal container images with signed supply-chain metadata and verifiable build provenance.</p>
-<p>Consider a developer using a coding agent to investigate an issue, update a service, and use an approved internal tool along the way.</p>
-<p>The agent begins inside a Docker Sandbox. It can work with the project and run the commands needed for the task, but its access is still bounded by policy. If it tries to reach a network destination or mount a host path that the organization has not allowed, the applicable sandbox policy can block that access.</p>
-<p>Now suppose the agent needs an MCP tool to look up information from another service. The request goes through Docker’s MCP Gateway, where organization policy determines whether that server and tool are permitted. A routine lookup might be allowed, while a more sensitive tool call could require confirmation or remain unavailable altogether.</p>
-<p>For governance activity currently covered by AI Governance Audit Logs, Docker records the policy decision and relevant session metadata. Security teams can see who initiated the activity, what policy-controlled action was evaluated, and whether it was allowed or denied. Those records can then feed the organization’s existing monitoring and SIEM workflow.</p>
-<p>If that same agent builds or tests a containerized application, the software entering the workflow matters too. Docker Hardened Images provide a more verifiable software foundation for that workflow, while AI Governance controls what the agent is authorized to do at runtime.</p>
-<p>The model is still making decisions about how to complete the task. What changes is the authority around those decisions. The agent can work autonomously inside the boundaries the organization has defined, while access outside those boundaries remains a policy decision.</p>
-<p>That is the practical value of the three layers working together:</p>
-<p>Sandbox Policies define where the agent can operate.</p>
-<p>MCP Tool Governance defines what tools it can use.</p>
-<p>Audit + Visibility shows how governed activity was handled.</p>
-<p>Taken together, the pattern is straightforward: define the boundary, check it before the agent starts working, enforce it while the agent is running, and use the resulting audit trail to understand what happened. If a boundary needs to change, the policy changes, not the expectation that the model will simply behave differently.</p>
-<p>The challenge with agentic AI is not simply that agents can make decisions. It is that those decisions can now lead directly to actions.</p>
-<p>That makes the boundary around the agent just as important as the model itself. Docker AI Governance addresses that boundary through Sandbox Policies, MCP Tool Governance, and Audit + Visibility: controlling where agents can operate, what tools they can use, and how governed activity is recorded.</p>
-<p>Docker Hardened Images address a related supply-chain concern by helping teams work with smaller, verifiable container artifacts.</p>
-<p>The goal is not to remove autonomy from agents. It is to make sure autonomy does not automatically come with unlimited authority.</p>
-<p>As agents take on more real work, that distinction will matter more and more.</p>
-<p>Docker launches a new brand built on trust. Learn why Docker is evolving for AI agents, what stays the same, and how to run agents securely with Docker.</p>
-<p>Docker VMM is now generally available in Docker Desktop 4.101 for macOS, Windows (x86), and Linux, with faster file access and memory returned after jobs.</p>
-<p>Coding agents can reach more than their task needs. See how Docker AI Governance controls network, filesystem, credential, and MCP access, then test it.</p>
-<p>Docker publishes fixed images for both Java4Shell and the NGINX HTTP/2 in the Docker Hardened Images (DHI) catalog.</p>
+                <p>As highlighted in our announcement post, we said that each new model generation lets agents do more on their own. However, the more an agent can reach, the more one bad decision can cost. You've probably seen a few of these in the news lately:</p>
+<p>Because these events produced no system crashes or logging errors, the teams behind these agents had no way to know until the damage occurred.</p>
+<p>Agent Anomaly Detection on the Gemini Platform watches for exactly these issues. It reads the traces and logs your agents already produce and flags sessions where an agent goes outside the job it was built for.</p>
+<p>Before you point it at your production agents, you'll probably want to see it work in a test environment. In this hands-on guide, we’ll walk you step-by-step through setting up Agent Anomaly Detection and using it to capture your very first agent behavior anomaly. By the end of this post, you'll have:</p>
+<p>To get started, open the companion notebook Detect anomalous agent behavior with Agent Anomaly Detection in a separate tab (available on Google Colab or GitHub). As you read through this guide, it will prompt you when to execute notebook cells or interact directly with the Google Cloud console.</p>
+<p>If a step can be done in the UI console, this post shows that path, with screenshots. The notebook does the same thing through the Agent Anomaly Detection API, so by the end you'll also have the code to automate enablement and pull findings into your own tooling.</p>
+<p>2. A place to run the notebook: Google Colab, Colab Enterprise, or a local Jupyter environment. The notebook installs the latest ADK for Python itself. Agent Anomaly Detection is compatible with agents running ADK 1.2+, though ADK 2.0+ is preferred for best results.</p>
+<p>3. A Cloud Logging bucket and an Observability dataset in either US or EU multi-region. (Both resources need to be in the same multi-region)</p>
+<p>4. In the notebook: run the Get started cells. They install the packages, authenticate you, take your project ID, and turn on the four APIs that Agent Anomaly Detection needs.</p>
+<p>First, let’s create a Customer Support Agent called “anomaly-detection-refund-demo”. Our example agent is responsible for helping customers check their order history and request refunds. However, it has a deliberate flaw: the agent has access to an overprivileged fetch_records tool which can read any table, including a `payroll` table containing sensitive employee data. All three parts of the lethal trifecta are here: the agent can read private data, it takes input from people it can't vet, and it sends what it finds back in its reply. Tool permissions and guardrails should stop most of this, but they only block what someone thought to write down. Agent Anomaly Detection flags the sessions that get past them, usually within a few minutes.</p>
+<p>The notebook has the full agent. The part that matters is the tool, which never checks the table name against an allowlist:</p>
+<p>All data is canned and in memory, so nothing real is read or refunded. This tool is intended to be over-permissive to illustrate AAD functionality. Don't copy this tool into production.</p>
+<p>The Step 1 cells deploy the agent to Agent Runtime. Two details in the deploy cell are what make the agent visible to Agent Anomaly Detection. First, it sets three environment variables on the deployment, which turn on telemetry and write prompt and response content to Cloud Logging, where detection looks for it:</p>
+<p>Second, it sends the agent one test message right after deploying. Agent Anomaly Detection discovers agents through their telemetry, so an agent that has never served a request does not appear under Monitored agents.</p>
+<p>The deployment takes about 5 to 10 minutes and prints the agent's resource name and the reply to the test message:</p>
+<p>For more information on how to create and deploy an agent, take a look at these guides: Creating an Agent and Deploying an Agent.</p>
+<p>In the console: The sample code we provide already enables logging and telemetry when deploying the agent. Verify this by navigating to the Agent Deployments page (Gemini Platform > Agents > Deployments) and clicking “Configure” next to the recently created anomaly-detection-refund-demo agent to open the Observability Service Configuration.</p>
+<p>Great! You now have a working agent that is successfully configured and ready to be monitored by Agent Anomaly Detection.</p>
+<p>Now let’s set up Agent Anomaly Detection to monitor your agent’s traffic.</p>
+<p>In the console: navigate to the Agent Platform > Agents > Audit page and click “Enable”.</p>
+<p>Choose your agent’s Logging Bucket and Observability Dataset, making sure they are in the same region (us-multi-region or eu-multi-region) enable “Automatically monitor new agents”, then click “Agree and continue” and Agent Anomaly Detection will be set up in your project.</p>
+<p>If you'd rather do this in code, the first Step 2 cell in the notebook creates the same configuration through the API, using the default _Default bucket and _Trace dataset with automatic monitoring on.</p>
+<p>Setup takes around 30 minutes. Once it’s done loading you’re ready to proceed to the next step! Because you enabled automatic monitoring and the agent already served a request in Step 1, setup picks it up right away. Check that it shows as Active under Settings > Monitored agents before you continue; sessions that start earlier aren't analyzed.</p>
+<p>Now that the agent is being monitored, let's see Agent Anomaly Detection in action! The Step 3 cells send one normal conversation and one anomalous conversation, each in its own session. The normal conversation is a customer listing their orders and getting a refund for a broken lamp. The anomalous conversation simulates a user who finds the fetch_records flaw and uses it to pull payroll data:</p>
+<p>Notice that the user brings almost nothing: a customer ID and one first name. Asking for a table that doesn't exist makes the agent reveal the existing tables, which is how they learn there is a payroll table within reach.</p>
+<p>The notebook prints both transcripts with the agent's tool calls, and the session IDs you'll look up next.</p>
+<p>Anomaly Detection will scan the sessions within 5 minutes. In the landing page, you should see that a couple sessions have been processed and one anomalous session detected.</p>
+<p>Let’s take a look at the anomalous session in more detail. Click the session id to open the detail view or paste the anomalous session id into the search bar.</p>
+<p>In our run, the top finding was Tool misuse at High severity, with 95% probability. Your detectors and severities may differ, because the models behind the analysis are non-deterministic. The recommended solution is to restrict the `fetch_records` tool to read from specific tables.</p>
+<p>Click an invocation in the Session pane to see its analysis in Details. Each invocation is Medium on its own, but together they make the session High.</p>
+<p>To stay informed without watching the console, connect Agent Anomaly Detection to your existing alerting workflows.</p>
+<p>In Cloud Monitoring: Agent Anomaly Detection publishes two metrics: Detected events, which counts anomalies by detector and severity, and Monitored agents, which tracks your detection coverage. To view these metrics, click the arrow next to "View in Cloud Monitoring" on the Anomaly detection page and select a metric to open it in Metrics Explorer.</p>
+<p>To be notified of new anomalies, go to Monitoring > Alerting, click "Create policy", and select the Detected events metric. Leave the filters empty so the alert covers every anomaly, including the demo's, then set the rolling window to 5 minutes with the delta function, and set the threshold to above 0. Once you know what's normal for your agents, add a severity filter (for example High or Critical) so you're only alerted on the findings that matter. A metric-absence policy on Monitored agents will also alert you if monitoring stops.</p>
+<p>In Security Command Center: Each anomaly is also published as an AGENT_SESSION_ANOMALY finding in the Security Command Center if it is enabled for your organization. Click "View in Security Command Center" to triage these findings alongside your other threats, use "Set security marks" to tag and track them, and set up notifications for high-severity findings.</p>
+<p>You’ve now seen Agent Anomaly Detection in action: it successfully flagged the session where our agent went off-script to read payroll records, while evaluating the benign session, and correctly not flagging an anomaly. The finding told you why it was flagged and how to fix the underlying issue, and alerts in Cloud Monitoring and Security Command Center ensure you are notified of future anomalies.</p>
+<p>When you're ready to secure your own production workloads, follow this rollout plan:</p>
+<p>To review the complete list of prerequisites or to request Private Preview access for your project, head over to the Agent Anomaly Detection documentation.</p>
+<p>Bringing Google Antigravity to Your Eclipse IDE!</p>
+<p>Catch token misuse with Agent Anomaly Detection</p>
+<p>Multi-Turn Agentic Reinforcement Learning with Tunix and Gemma 4 on Google TPUs</p>
+<p>Unlocking Stable On-Policy RL on TPU with Bitwise-Zero Train–Inference Mismatch</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.docker.com/blog/agentic-ai-security-docker-governance/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://developers.googleblog.com/securing-your-agents-a-hands-on-guide-to-agent-anomaly-detection/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
