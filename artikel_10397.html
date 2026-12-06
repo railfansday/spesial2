@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>How to Shut Down a Node.js API Without Dropping Requests</title>
+    <title>Micron exits mobile NAND storage business for smartphones after dropping its Crucial retail sales</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10397.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,39 +15,51 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>How to Shut Down a Node.js API Without Dropping Requests</h1>
+        <h1>Micron exits mobile NAND storage business for smartphones after dropping its Crucial retail sales</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-06</p>
         
         <div class="article-body">
-            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_shutdown_featured_f95b84ac2c.png" alt="How to Shut Down a Node.js API Without Dropping Requests" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://cdn.mos.cms.futurecdn.net/WTvZgSjoaa4tWDcMHV5ZQD-1920-80.jpg" alt="Micron exits mobile NAND storage business for smartphones after dropping its Crucial retail sales" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_shutdown_featured_f95b84ac2c.png" alt="How to Shut Down a Node.js API Without Dropping Requests" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://cdn.mos.cms.futurecdn.net/WTvZgSjoaa4tWDcMHV5ZQD-1920-80.jpg" alt="Micron exits mobile NAND storage business for smartphones after dropping its Crucial retail sales" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Stay up to date with AI tools, model releases, and developer workflows that matter.</p>
-<p>Every deploy, autoscaling event and node drain ends the same way for a running Node.js process: the platform sends it SIGTERM and waits. What happens next decides whether your users notice the deploy.</p>
-<p>If the process has no handler for that signal, it exits on the spot. Any request that was halfway through, say a report that takes three seconds of database work, never gets a response. Here is what that looks like with a plain Express app and no signal handling:</p>
-<p>Exit code 143 is 128 plus 15, the number of SIGTERM: the process was killed by the signal rather than exiting on its own. The client gets an empty reply, and if that request was writing data, nobody knows whether the write finished.</p>
-<p>A graceful shutdown fixes this by draining the process: it stops taking new work, finishes what it already started, closes its connections and then exits. This tutorial builds that sequence for an Express 5 API backed by PostgreSQL, tests it against a real database, and covers the container and Kubernetes details that decide whether the signal ever reaches your code.</p>
-<p>The order of operations matters more than any single line of code. A process that receives SIGTERM should go through four steps:</p>
-<p>The first step is the one most implementations skip. If the server closes immediately, requests that the load balancer routes in the next second or two get connection errors, which is exactly what graceful shutdown was supposed to prevent.</p>
-<p>Create an ES module project and install Express 5 and node-postgres:</p>
-<p>Two timings drive the whole sequence. DRAIN_DELAY_MS is how long the process keeps serving after it fails readiness. It should be longer than your load balancer's health-check interval multiplied by its failure threshold. SHUTDOWN_TIMEOUT_MS is the hard deadline for the whole shutdown, and it must be shorter than the time your platform waits before sending SIGKILL.</p>
-<p>The sleep helper comes from Node's promise-based timers API, so the shutdown code can await a delay without wrapping setTimeout by hand.</p>
-<p>The middleware handles a detail that is easy to miss. HTTP clients reuse connections with keep-alive, so a client that already has a socket open to this instance would keep sending requests down it. A Connection: close header on the response tells the client to close that socket and open a new one, which the load balancer will route to a healthy instance.</p>
-<p>Liveness stays green during shutdown. The process isn't broken; it's leaving on purpose, and a failing liveness probe could get it restarted in the middle of draining.</p>
-<p>Shutdown code rarely gets tested, because it only runs on deploys. You can test it locally with curl and kill. Start the server with a short drain delay, start the slow request, and send SIGTERM while it is running:</p>
-<p>Here is the timeline from a run against PostgreSQL 16 on Node.js 22:</p>
-<p>Everything the sequence promised shows up in order. Readiness failed within a third of a second, the instance kept answering during the drain delay, new connections were refused once the server closed, and the request that was already running finished with a 200 before the process exited cleanly. Compare that with the empty reply and exit code 143 at the start of this article.</p>
-<p>All of this only works if SIGTERM actually arrives at the Node.js process. In containers, that is not a given.</p>
-<p>The Dockerfile reference explains the difference between the shell and exec forms. With the shell form, CMD node server.js, Docker starts /bin/sh -c as the main process, and the shell does not pass SIGTERM on to Node.js. Your handler never runs, docker stop waits out its grace period (10 seconds by default), and then the container is killed. For the same reason, start node directly rather than through an npm script or a shell wrapper, so there is no extra process between the platform and your code.</p>
-<p>The first process in a container runs as PID 1, which the Linux kernel treats specially: signals whose default action is to terminate are ignored unless the process installs a handler. The code above installs handlers, so Node.js shuts down correctly as PID 1. But any code path that relies on default signal behavior won't, and PID 1 also has to reap orphaned child processes. Running the container with docker run --init puts a tiny init process in front of Node.js that forwards signals and reaps zombies, and it costs nothing to add.</p>
-<p>When Kubernetes deletes a pod, it removes the pod from Service endpoints and sends SIGTERM at roughly the same time, not one after the other. That race is the reason for the drain delay: for a few seconds after the signal, traffic can still arrive. After the grace period, 30 seconds by default, the kubelet sends SIGKILL. The pod termination documentation describes the full sequence, including preStop hooks, which run before SIGTERM and count toward the same grace period.</p>
-<p>The timings need to nest inside each other:</p>
-<p>With a 2-second readiness period and a failure threshold of 1, a 5-second drain delay leaves a comfortable margin for the pod to leave rotation. The 20-second shutdown deadline sits well inside the 30-second grace period, so the process exits on its own terms instead of being killed. If your slowest legitimate request takes longer than about 15 seconds, raise terminationGracePeriodSeconds along with the deadline rather than letting those requests be cut off.</p>
-<p>Graceful shutdown is about forty lines of code, and it runs on every single deploy. Getting it right means a release is something your users never notice, which is exactly how a release should feel.</p>
-<p>Get the freshest news and resources for developers, designers and digital creators in your inbox each week</p>
+                <p>Join for quick access. Enter your email below and we'll send confirmation plus sign you up to our newsletter.</p>
+<p>Get started with free access to reviews, badges and discussions.</p>
+<p>Unlock exclusive tools and insights for enthusiasts who want more.</p>
+<p>Access Bench, Roadmaps, deep analysis and other exclusive tools.</p>
+<p>Dive into our proprietary testing data and compare hardware with detailed benchmarks.</p>
+<p>Go beyond the headlines with expert reporting on the hardware industry.</p>
+<p>Track upcoming CPUs, GPUs and tech releases before they arrive.</p>
+<p>In-depth features, interviews and insider stories from the world of hardware.</p>
+<p>Expert insights and analysis delivered to your inbox.</p>
+<p>Dive into our proprietary testing data and compare hardware with detailed benchmarks.</p>
+<p>Go beyond the headlines with expert reporting on the hardware industry.</p>
+<p>Track upcoming CPUs, GPUs and tech releases before they arrive.</p>
+<p>In-depth features, interviews and insider stories from the world of hardware.</p>
+<p>Expert insights and analysis delivered to your inbox.</p>
+<p>Keep exploring and earning more as a member.</p>
+<p>Reviews, benchmarks, and updates on current GPUs.</p>
+<p>Join for quick access. Enter your email below and we'll send confirmation plus sign you up to our newsletter.</p>
+<p>Get Tom's Hardware's best news and in-depth reviews, straight to your inbox.</p>
+<p>Unlock instant access to exclusive member features.</p>
+<p>Get full access to premium articles, exclusive features and a growing list of member rewards.</p>
+<p>When you purchase through links on our site, we may earn an affiliate commission. Here’s how it works.</p>
+<p>In an attempt to maximize its earnings and profitability, Micron has been gradually pivoting production of 3D NAND from consumer- and mobile-oriented flash memory devices to high-capacity 3D NAND devices aimed at data center applications, and now the company has almost entirely shifted its output to data center SSDs.</p>
+<p>"Last year we de-emphasized mobile NAND, and we are pretty much out of mobile NAND at this time," said Sanjay Mehrotra, chief executive of Micron Technology, at the 30th Annual UBS Global Technology and AI Conference. "[…] Our execution [is] on data center SSD […], which is the area of focus for us, has been really strong. We have continued to gain share in data center SSD. This is the high-growth, high-profit-margin part of the NAND industry. This is where our focus is."</p>
+<p>The claim follows Micron's December 2025 decision to abandon its branded Crucial retail client DRAM and SSD business and reallocate limited wafer capacity to large strategic AI and data center customers.</p>
+<p>Yet, truth be told, the disclosure is not exactly surprising. Micron began winding down smartphone NAND in mid-2025, wound down dedicated mobile/embedded flash engineering teams (there were reports about layoffs at application and engineering teams in China back then), and has halted future mobile flash development to a degree that it shelved the launch of UFS 5.0 storage devices. Existing smartphone storage trends have largely proceeded their course, which means that Micron has largely lost its relevance in mobile storage, yet it continues to supply LPDDR5X and LPDDR6.</p>
+<p>The shift to enterprise-grade 3D NAND-based high-capacity and high-margin storage solutions is a once-in-a-generation change of strategy for Micron. Historically, Micron's NAND memory strategy was focused on consumer and mobile devices, and at some point in the mid-2010s the company even provided memory multichip packages (MCPs) containing LPDDR and 3D NAND in the same package to better address the exploding smartphone and tablet markets.</p>
+<p>To a large degree, different requirements of 3D NAND for client and data center applications are what killed IM Flash, a joint venture between Intel and Micron, in 2018 – 2019. Back in the second half of the 2010s, Micron intended to focus on high-volume low-capacity consumer and mobile storage devices, while Intel wanted to focus on low-volume high-capacity and high-margin enterprise storage devices. Times have changed drastically since then. Intel has got rid of its 3D NAND and SSD business and its descendant of that unit — Solidigm — is focused entirely on floating gate 3D QLC NAND as well as high-capacity data center and enterprise-grade SSDs. Micron uses charge trap architecture, yet it is also focused almost entirely on data center drives.</p>
+<p>Follow Tom's Hardware on Google News, or add us as a preferred source, to get our latest news, analysis, & reviews in your feeds.</p>
+<p>Get Tom's Hardware's best news and in-depth reviews, straight to your inbox.</p>
+<p>Anton Shilov is a contributing writer at Tom’s Hardware. Over the past couple of decades, he has covered everything from CPUs and GPUs to supercomputers and from modern process technologies and latest fab tools to high-tech industry trends.</p>
+<p>Tom's Hardware is part of Future US Inc, an international media group and leading digital publisher. Visit our corporate site.</p>
+<p>©
+Future US, Inc. Full 7th Floor, 130 West 42nd Street,
+New York,
+NY 10036.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.sitepoint.com/how-to-shut-down-a-node-js-api-without-dropping-requests/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.tomshardware.com/pc-components/ssds/micron-exits-mobile-nand-after-dropping-its-crucial-retail-business-ceo-shifts-3d-nand-output-to-high-margin-data-center-ssds-keeps-lpddr5x-and-lpddr6" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

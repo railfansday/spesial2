@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Final 5.x stable kernels</title>
+    <title>Intel Xe3 vs Apple M2 bfloat16 gap</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9733.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,7 +15,7 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Final 5.x stable kernels</h1>
+        <h1>Intel Xe3 vs Apple M2 bfloat16 gap</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-06</p>
         
         <div class="article-body">
@@ -23,94 +23,53 @@
             
             
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Greg Kroah-Hartman has announced the release of the 5.15.227 and 5.10.276 kernels. These are the last releases for
-the 5.15.x and 5.10.x series, they are now at their end of life. Users are
-advised to move to a newer kernel series.
-
-In fact, they are strongly
-advised to do so:
-
-
-	For some "proof" for why no one should be using these trees anymore, as
-	of this moment in time, the last 5.15.y and 5.10.y kernel releases still
-	have the following numbers of unfixed CVEs in their tree:
-	
-	Total Vulnerable CVEs in 5.10.276 : 2366
-	Total Vulnerable CVEs in 5.15.227 : 2264
-	
-	that number will only just increase now over time.
-
-    The LWN site is currently under high scraper load, so comment
-    display has been suppressed for anonymous users.
-    If you are a
-        human, you may read the comments by clicking the button below:
-        
-
-
-
-
-
-
-Note: you can avoid this step in the future by logging
-        into your LWN account.</p>
-<p>In fact, they are strongly
-advised to do so:
-
-
-	For some "proof" for why no one should be using these trees anymore, as
-	of this moment in time, the last 5.15.y and 5.10.y kernel releases still
-	have the following numbers of unfixed CVEs in their tree:
-	
-	Total Vulnerable CVEs in 5.10.276 : 2366
-	Total Vulnerable CVEs in 5.15.227 : 2264
-	
-	that number will only just increase now over time.
-
-    The LWN site is currently under high scraper load, so comment
-    display has been suppressed for anonymous users.
-    If you are a
-        human, you may read the comments by clicking the button below:
-        
-
-
-
-
-
-
-Note: you can avoid this step in the future by logging
-        into your LWN account.</p>
-<p>For some "proof" for why no one should be using these trees anymore, as
-	of this moment in time, the last 5.15.y and 5.10.y kernel releases still
-	have the following numbers of unfixed CVEs in their tree:
-	
-	Total Vulnerable CVEs in 5.10.276 : 2366
-	Total Vulnerable CVEs in 5.15.227 : 2264
-	
-	that number will only just increase now over time.
-
-    The LWN site is currently under high scraper load, so comment
-    display has been suppressed for anonymous users.
-    If you are a
-        human, you may read the comments by clicking the button below:
-        
-
-
-
-
-
-
-Note: you can avoid this step in the future by logging
-        into your LWN account.</p>
-<p>Note: you can avoid this step in the future by logging
-        into your LWN account.</p>
-<p>Note: you can avoid this step in the future by logging
-        into your LWN account.</p>
-<p>Copyright © 2026, Eklektix, Inc.
-            
-            Comments and public postings are copyrighted by their creators.
-            Linux  is a registered trademark of Linus Torvalds</p>
+                <p>December 6, 2026
+              ·  6 min read</p>
+<p>I wanted to compare two laptops on different GPU operations, related to deep learning.
+The two laptops I compared are:</p>
+<p>To be honest, I expected both machines to be roughly equal, with a slight advantage for the MacBook Air M2… but that was not the case.</p>
+<p>Both machines run the same PyTorch benchmark script, but the device backend differs: the Yoga uses XPU and the MacBook uses MPS (Metal Performance Shaders).
+I wanted to benchmark different parts, so I measured:</p>
+<p>The shapes are shown next to each line, and TFLOPS assume the standard 2·N³ FLOPs for an N×N matmul.
+I benchmarked both float32 and bfloat16 (bf16). At that time I forgot float16 (or f16), but I included this format later in this post.</p>
+<p>For those experiments, I unplugged both laptops, and put the battery mode to ‘balanced’ on the Lenovo Yoga, and to ‘standard (no battery saver)’ on the MacBook.</p>
+<p>I made this table as a better comparison view:</p>
+<p>The Mac wins attention and the training step. The Yoga wins every matmul tested here (fp32, bf16) and the MLP forward pass.
+The bf16 matmul gap is enormous: 13.8x, or 109.59 ms vs 7.94 ms per iteration.
+On the M2, bf16 is also 1.8x slower than fp32.
+The MLP, attention, and training rows are single numbers, not per-format.</p>
+<p>At first, I was confused by the results.
+How is it possible that bfloat16 operations were so slow on the MacBook?</p>
+<p>First, let’s explore what is bfloat16, and how it compares to float16 and float32 formats.</p>
+<p>bfloat16 stands for Brain Floating Point, a 16-bit format developed by Google Brain.
+Like float16, it halves memory usage compared to float32, but it trades precision for range.</p>
+<p>bfloat16 has the same range of values as float32 using half as many bits. That drops decimal precision from ~7 significant digits in float32 to 2 to 3 significant digits in bfloat16, which makes it an interesting format for deep learning experiments.</p>
+<p>First, the range. The 8-bit exponent matches fp32, so gradients and activations rarely overflow or underflow. Unlike fp16, bf16 does not need loss scaling during training.
+Then, the memory. 16-bit storage cuts the footprint and memory bandwidth in half compared to fp32.
+Finally, the throughput. Matrix units such as Intel’s XMX, NVIDIA tensor cores, or TPUs have native bf16 paths, and they usually accumulate in fp32. The fp32 accumulator is what makes the 7-bit mantissa tolerable.</p>
+<p>The trade-off is precision: bf16 has fewer mantissa bits than fp16. For most weights and activations, that is fine, especially with fp32 accumulation.
+Operations that need more precision (reductions, softmax, normalization) stay in fp32 in a mixed-precision setup.</p>
+<p>Crucially, bf16 is only fast when the hardware has a native bf16 path, which is the case only for the Yoga.</p>
+<p>float16, meanwhile, has existed for much longer in Apple’s graphics and mobile GPUs, so on M1/M2 hardware fp16 is the fast 16-bit format.</p>
+<p>The M1 has no native bf16 support at all. The M2 and M3 CPUs implement the Armv8.6-A instruction set, which includes bf16 instructions.
+MPSGraph has exposed a bf16 data type since macOS 14 (Sonoma), but the M2 GPU has no native bf16 matrix path.
+So PyTorch’s MPS backend runs bf16 matmuls by converting the inputs to fp32, computing in fp32, and converting the result back to bf16.
+That adds memory traffic and conversion instructions to every operation, which is exactly what the 1.8x slowdown reflects.
+Compared to the MacBook, the Yoga’s Xe3 GPU has XMX matrix engines with native bf16 support. The M2 GPU has no dedicated matrix engines (Apple only added neural accelerators with the M5). That explains the speed-up.</p>
+<p>For context, native bf16 matrix acceleration on the GPU only arrives with the M5’s neural accelerators.</p>
+<p>I don’t like unfair comparisons, so let me add float16 to the benchmark:</p>
+<p>On the Yoga, fp16 is 15% slower than bfp16, but 6.9x faster than fp32.
+On the M2, fp16 is twice as fast as bf16, and slightly faster than fp32. The 13.8x bf16 gap between the two machines shrinks to 6.0x for fp16 and 1.1x for fp32.</p>
+<p>So for matmul workloads, the Yoga is faster across the board (and dramatically so for bf16).</p>
+<p>Here, the practical lesson is to check which format your device actually accelerates before switching your code to it.
+It seems obvious at first, but let’s keep this in mind: a floating-point format is only fast when the hardware has a native path for it.</p>
+<p>If you want to compare with my results on your own laptop (desktop is cheating…), the code is in my Git repository here.</p>
+<p>Powered by
+    Hugo
+    and
+    tomfran/typo</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://lwn.net/Articles/1110634/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://carette.xyz/posts/intel_xe3_vs_apple_m2_bf16_gap/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
