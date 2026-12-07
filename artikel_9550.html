@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Naksa</title>
+    <title>Funny Bugs: DMA Myths</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9550.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,24 +15,99 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Naksa</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-06</p>
+        <h1>Funny Bugs: DMA Myths</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-07</p>
         
         <div class="article-body">
+            <img src="https://blog.tigris.fr/2026/12/02/funny-bugs-dma-myths/thumbnail-funny-bugs-dma-myths.jpg" alt="Funny Bugs: DMA Myths" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://blog.tigris.fr/2026/12/02/funny-bugs-dma-myths/thumbnail-funny-bugs-dma-myths.jpg" alt="Funny Bugs: DMA Myths" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p><p>
-            Free self-hostable PDF signing, whiteboard & diagram studio
-          </p>
-          <p>
-            <a href="https://www.producthunt.com/products/naksa?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
-            |
-            <a href="https://www.producthunt.com/r/p/1343623?app_id=339">Link</a>
-          </p></p>
+                <p>Emulators, cross-stitching, planks and a tiger</p>
+<p>2026-12-02
+      /
+      Development, 
+      Emulator</p>
+<p>While I keep publishing articles about bugs in my emulator — and I do have a couple more of those in store — Goholint actually runs a lot of games pretty well these days1! It also runs many of them okay enough, with the occasional glitch or sound issue. Then, there are the games that freeze at startup or just show a blank screen.</p>
+<p>Burai Fighter has been one of my test games from the very beginning, for no other reason than I played it a lot as a kid and that would have made it easy to tell at a glance what was wrong with it.</p>
+<p>Except I never even got that far. The furthest I got with that game was the end of the boot screen, and then the whole thing crashed:</p>
+<p>Oof. That’s definitely not supposed to happen!</p>
+<p>I omitted the stack traces from the error message above because they’re not really that useful. The crash wasn’t caused by an out-of-bounds array access or a nil pointer. In that instance, the program self-destructed by executing this specific function:</p>
+<p>This is what happens when Goholint encounters one of the eleven undefined opcodes in the Game Boy CPU’s instruction set. They are greyed out in the opcode table I linked to, and the Pan Docs say:</p>
+<p>The following opcodes are invalid, and hard-lock the CPU until the console is powered off: $D3, $DB, $DD, $E3, $E4, $EB, $EC, $ED, $F4, $FC, and $FD.</p>
+<p>I guess I could have handled those a little more gracefully, but to be fair, they are undefined opcodes, there is zero reason a working Game Boy title would ever attempt to execute one of these.</p>
+<p>The real question is: how the fuck did my emulated Game Boy CPU ever end up trying to execute what must have been a random byte in the Burai Fighter ROM?</p>
+<p>That got me stumped for a while. In the past few years, I have thrown a lot of test ROMs at Goholint. As far as they are concerned, it correctly implements all of the CPU instructions. JP works, CALL2, RST and RET work. So this had to be a higher-level bug, somewhere.</p>
+<p>Unfortunately, whatever debug output I had didn’t help much. I could only tell that the crash happened when trying to execute the byte at address 0x01e0 in the ROM, which was indeed 0xfc. I had to figure out how the emulator got there in the first place.</p>
+<p>I first tried finding out from the outside, attempting to step the CPU, see how far in the ROM it went before the crash, etc. This didn’t really go anywhere. I could tell that Goholint was doing something wrong, but I knew there was a bug anyway so it wasn’t clear just where things went off the rails.</p>
+<p>So, as usual, I left Burai Fighter alone for the time being and focused on fixing other things in Goholint.</p>
+<p>It’s only recently, when I did that article about writing a Game Boy ROM, that I discovered the Game Boy could get stuck in an infinite loop if you let it run past the boot ROM and execute only 0xff bytes.</p>
+<p>It’s pretty straightforward: 0xff is the opcode for RST 38. What it does is the equivalent of an unconditional CALL to address 0x0038. If the byte at that address also happens to be 0xff, well, you can guess where this is going. The CPU just keeps jumping to that 0x0038 address endlessly3.</p>
+<p>This felt like a potential hint. I tried debugging Burai Fighter again, this time enabling just enough debug output to know if RST was involved.</p>
+<p>That’s interesting because while 0xff is a totally valid instruction, the CPU can also encounter it in a few other cases. For instance, 0xff is the value you will get from an open bus. That is, unconnected memory. Like, when you don’t insert a cartridge in the Game Boy, anything it reads from the ROM address space is going to be 0xff — hence a black bar scrolling down instead of a logo.</p>
+<p>Even more interesting is that 0xff is also the value the CPU gets if it’s trying to access video memory when it shouldn’t. Could it be that my PPU implementation had something fishy going on?</p>
+<p>At this point, I felt like I should stop trying to guess and just read what the program itself was actually doing.</p>
+<p>This is easier said than done. Reading and interpreting binary code by hand is error prone at best. This is why we have nice tools like disassemblers!</p>
+<p>A disassembler — like mgbdis, that I used here — takes a binary executable and turns it back into its source code, with some caveats. Like, usually, it can’t know what hasn’t made it into the final binary program, stuff like comments, variable names or, in the case of something originally written in assembly, label names4.</p>
+<p>Still, it’s infinitely easier to read this:</p>
+<p>I’m not going to inflict the whole Burai Fighter assembly code on you. What the game does just after bootup isn’t very fancy. Clearing registers, waiting for a full frame to turn off the display, zeroing out video RAM… it should feel familiar by now!</p>
+<p>But here’s what’s happening right after that:</p>
+<p>You’ll note in passing that the disassembler still knew some addresses to replace them with human-readable labels: it helpfully translated address 0xff46 into rDMA, the DMA register. But at this point, I got up from my chair yelling “HOW?!”</p>
+<p>Okay, before I can explain, I’m afraid I need a quick digression because I haven’t talked about DMA before.</p>
+<p>DMA stands for Direct Memory Access, it’s not specific to the Game Boy, and it’s a great way to copy large amounts of data quickly. I once mentioned that copying data in assembly was tedious, that it required a loop and counters and stuff. But it’s not only tedious, it’s also slow.</p>
+<p>As an example, this is the kind of loop you would write to copy 256 bytes from some part of the memory to another:</p>
+<p>I’m sure there are ways to write it a little more efficiently, but this is mostly how you copy data in assembly.</p>
+<p>I indicated the duration of each operation in cycles5. One cycle takes roughly 1µs. The code above takes 6+(255×11)+10 cycles to run to completion6. If you ignore the setup and the last iteration of the loop, it takes 11 cycles to copy a single byte.</p>
+<p>I’ll concede that an 11µs operation might not seem all that slow, but keep in mind that Game Boy code often has to be fast when it’s copying to video memory because it can only do that during short breaks in the PPU (HBlank, VBlank…)</p>
+<p>That’s where DMA comes in. On the Game Boy, DMA will only take a single cycle to copy one byte. Eleven times faster than doing it by hand! Unsurprisingly, this mechanism was specifically designed so that a program could quickly copy data that changes often to video memory, so you can, say, update sprites between one frame and the next.</p>
+<p>This means DMA comes with a catch: it will only copy exactly 160 bytes from a given source address, and you don’t get to pick the destination. DMA always copies data to the OAM (Object Attribute Memory) at 0xfe00, which is the zone in video RAM where sprite data lives. The Game Boy can display 40 sprites and each sprite’s attributes take 4 bytes of memory, so DMA can update all of them in a single run.</p>
+<p>But remember, you normally can’t access video RAM while the PPU uses it. DMA doesn’t care! DMA has priority over all other components. And here’s the other catch, and the reason for my sudden outburst: when a DMA transfer is in progress, it takes over part of the memory.</p>
+<p>Which part? This is where things get really weird. The Pan Docs — and some others — say:</p>
+<p>On DMG, during OAM DMA, the CPU can access only HRAM (memory at $FF80-$FFFE). For this reason, the programmer must copy a short procedure (see below) into HRAM, and use this procedure to start the transfer from inside HRAM, and wait until the transfer has finished.</p>
+<p>Documentation about that specific topic is scarce but all the sources I’ve used to implement DMA mentioned this. So of course, I made sure that when a DMA transfer was in progress, the CPU would only be able to read and write from HRAM. Writing to any other address was ignored.</p>
+<p>And reading from any other address? Well, the docs were unclear as to what data would be seen, so I went with a sensible default value… 0xff.</p>
+<p>Okay, that quick digression was anything but, so let us go back to that infuriating little bit of code from earlier:</p>
+<p>Here, the program loads the value 0x80 into A, then copies it to the DMA register. This triggers a DMA transfer from 0x8000 to the OAM at 0xfe00. It’s done from the cartridge ROM, with no HRAM procedure of any kind to wait for it to complete or anything.</p>
+<p>Which means that, from the emulator’s perspective, once DMA starts, the code no longer looks like it did above, but like this instead7:</p>
+<p>Worse yet, address 0x0038 is not in high RAM either, so during the whole DMA transfer, the CPU will only read 0xff there and jump to the same address again and again. However, DMA only lasts 160 cycles, so when it ends, the CPU finally resumes normal execution at address 0x0038. What’s even there?</p>
+<p>Huh, that’s weird. It’s loading the byte at 0x0afa into A, then jumps to 0x01e0 if that byte is not zero. Both addresses point to the ROM itself. Whatever is at address 0x0afa is either zero or it isn’t (spoiler: it isn’t), but it shouldn’t change8 so testing its value feels strange.</p>
+<p>But did you notice that 0x01e0 address? That’s where the crash occurred. Somewhere in that cartridge, for some reason, we are decoding a CALL instruction that jumps to a byte that a Game Boy cannot possibly execute!</p>
+<p>Now, it’s entirely possible — and in fact quite probable — that what I have shown as assembly code above was actually just raw data in the first place. The disassembler can’t easily tell, it just translates bytes. Or maybe this could be some kind of piracy protection. But the sure thing is that the CPU should normally never get there.</p>
+<p>So far, every bug in Goholint was obviously due to me not understanding the source material properly. But all the relevant docs I have read in the past 8 years say the same thing: the CPU can only access high RAM while a DMA transfer is in progress.</p>
+<p>If that was actually true, then how do all the other emulators do it?</p>
+<p>I checked the source code of a few of them. Some didn’t seem to do anything while DMA was running. I even used GameRoy to step through the beginning of Burai Fighter and confirm that the CALL at 0x017a was definitely executed. Moreover, Gekkio’s mooneye-gb suite of test ROMs includes several DMA timing tests. None of those ROMs ran on Goholint, for the same reason as above: the test code was clearly expecting at least some of the memory to be accessible even during DMA.</p>
+<p>So, recently, I scoured the Internet again, this time looking specifically for documentation about DMA bus conflicts. I found one page describing Game Boy memory accesses and timings that mentioned how DMA took control of some part of the memory bus, but not all of it. That got me to start accepting that maybe I had been working off incorrect assumptions.</p>
+<p>Another interesting piece of information I found was a terse reddit answer from 2016 by Gekkio himself:</p>
+<p>The internal bus structure of Game Boy is not completely clear and there might be differences between models and/or CPU versions. But so far it looks like for OAM DMA there’s two buses that matter:</p>
+<p>So bus conflicts happen if the CPU and OAM DMA are accessing the same bus at the same time.</p>
+<p>This answer linked to comments on an issue in mooneye-gb’s repo that made it even clearer:</p>
+<p>CPU is only able to access HIRAM during OAM DMA</p>
+<p>This is a very common myth, and the truth is a lot more complicated. HIRAM is the only area which the CPU can access without any chance of conflicts. Other memory areas are still accessible but you might get a bus conflict and end up doing something unexpected.</p>
+<p>That comment was written two years before I started writing Goholint and I only found it last month. I’m still somewhat baffled that this isn’t mentioned anywhere in modern-days Pan Docs.</p>
+<p>And just like that, things suddenly made so much more sense!</p>
+<p>If we go back to the beginning, we’ll see that Burai Fighter starts a DMA transfer between 0x8000 and 0xfe00. Both addresses are in video RAM! This means DMA should only need to access the video RAM bus, leaving the CPU free to access the rest of the memory and keep going about its business without reading spurious 0xff bytes and going into RST $38 cascades.</p>
+<p>Armed with that newfound knowledge, I was really excited to try and make it work. And maybe finally see the game run.</p>
+<p>Once again, now that I knew what the actual issue was, fixing it required surprisingly few changes to the code. I already had an object in Goholint that took care of DMA transfers and would restrict memory access while one was in progress. It sat between the CPU and the rest of the memory, and performed a simple check in its Read() and Write() methods:</p>
+<p>I needed to change it so it would only block reads and writes if the target address belonged to a bus that DMA was using. I started with a simple enum to list relevant buses, and a function to return which bus was used by a given address.</p>
+<p>Then it was just a matter of keeping track of which buses were involved in a DMA transfer. As I mentioned earlier, DMA always copies data to the OAM, which sits in video RAM, so that bus is always busy during DMA.</p>
+<p>The source bus, now, depends on which start address was written into the DMA register. I stored this in the DMA object itself whenever a transfer was started.</p>
+<p>Finally, I simply had to compare those buses in Read() and Write():</p>
+<p>And that, my friends, was enough to finally run the game9!</p>
+<p>In closing, I should address the elephant in the room: why even bother blocking memory while DMA is active? I could probably have just allowed any memory access regardless of DMA, and it should have worked!</p>
+<p>Back when I first tested Burai Fighter, I actually did try that approach. It produced the same crash. I’m not sure why, because if I try disabling DMA checks in Goholint’s current code, it sure does work! My guess is that I must have had another bug back then that also caused the CPU to execute 0xff bytes, one that “got fixed at some point”, while I was working on other parts of the emulator.</p>
+<p>Also, I really want Goholint to successfully run the full mooneye test suite someday. That includes emulating OAM corruption, which also relates to bus access conflicts, and the latest changes seemed to be a good first step in that direction.</p>
+<p>In the end, I sort of feel silly for taking so long to find out such crucial information. Still, a game that previously didn’t run at all in my emulator now does, and if that’s not a win, I don’t know what is!</p>
+<p>Have I mentioned it’s running Gargoyle’s Quest? I might take some small pride in that. ↩︎</p>
+<p>After a quick and shameful little fix, at least. Erm. ↩︎</p>
+<p>And since RST, like CALL, pushes the return address to the stack whenever you call it, the Game Boy also keeps attempting to write that return address across all the memory space. I’ll let you imagine how much fun it is when it writes over PPU registers. ↩︎</p>
+<p>It can still be done, using .sym files containing some metadata, but you have to provide those. I obviously didn’t have a list of the symbols from Burai Fighter. ↩︎</p>
+<p>I mean M-cycles here — a.k.a memory cycles. One M-cycle takes four T-cycles, what I’ve been calling ticks in my articles all along. For this example it’s not particularly relevant, I just want to have a number that we can easily compare. ↩︎</p>
+<p>6 cycles to set up source and destination addresses. Then, for the first 255 iterations of the copy loop, 11 cycles for each byte copied, and for the last iteration only 10 cycles because JR Z evaluates its condition to false and does not take an extra cycle jumping back to the copy label. ↩︎</p>
+<p>Okay, technically, there is a one-cycle delay before DMA actually starts — Goholint actually implements it. But this just ends up looking like CALL $FFFF to the emulator, which jumps to 0xffff, which is also technically not in high RAM, so it reads 0xff there and gets stuck in that RST $38 loop anyway. ↩︎</p>
+<p>Actually, with the right combination of memory mapper, ROM banks and RAM banks, there is a way to map another area of a large enough ROM to the first 16KB of address space. I lost a lot of time investigating that, but Burai Fighter, while using the MBC1, is still not large enough that this could have been a possibility. ↩︎</p>
+<p>And then remember that it’s not such a great shooter in the first place. You’ll be better off playing R-Type or Parodius. At least the ring shot upgrade sounded exactly as horrible in Goholint as it did in my memory, so I’d say the game is running well! ↩︎</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.producthunt.com/products/naksa" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://blog.tigris.fr/2026/12/02/funny-bugs-dma-myths/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Backup Atlas</title>
+    <title>Six MCP Servers, and No Secret in Any Client</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9602.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,24 +15,48 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Backup Atlas</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-06</p>
+        <h1>Six MCP Servers, and No Secret in Any Client</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-07</p>
         
         <div class="article-body">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fblog.bsdserver.nl%2Fcontent%2Fimages%2F2026%2F11%2Fsix-mcp-servers-no-client-secret_hu_ceb720c467f85ca5.jpg" alt="Six MCP Servers, and No Secret in Any Client" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fblog.bsdserver.nl%2Fcontent%2Fimages%2F2026%2F11%2Fsix-mcp-servers-no-client-secret_hu_ceb720c467f85ca5.jpg" alt="Six MCP Servers, and No Secret in Any Client" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p><p>
-            Menu-bar companion for Apple's Time Machine
-          </p>
-          <p>
-            <a href="https://www.producthunt.com/products/backup-atlas?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
-            |
-            <a href="https://www.producthunt.com/r/p/1337092?app_id=339">Link</a>
-          </p></p>
+                <p>Posted on Dec 7
+•
+Originally published at blog.bsdserver.nl</p>
+<p>Part 4 ended with a gateway in front of one MCP server that had no credentials and no way out of its namespace. This part fills in the rest. Six MCP servers now run behind that gateway: Grafana, GitLab, n8n, Vault, Kubernetes and listmonk. Each gets its own credentials from Vault by proving who it is with SPIFFE. Claude Code and Codex point at the gateway and keep no tokens in their config files.</p>
+<p>The goal we set for this phase was short: all six usable from both clients, and no secret left in any client config. Most of it worked the first time. The parts that didn't are below.</p>
+<p>Every server needs a credential for the system behind it: an API token for GitLab, a service-account token for Grafana, an API key for n8n. In phase 1 those tokens lived in the AI clients' config files. Now they live in Vault, and the pod fetches them itself when it starts.</p>
+<p>The main container sources that env file and starts the server:</p>
+<p>/run/creds is an emptyDir with medium: Memory. No Kubernetes Secret is involved, nothing touches the node's disk, and the Vault token lives 60 seconds and is never written anywhere. Each Vault role is bound to exactly one service account and can read only that server's own paths. The GitLab server can't read the n8n key, and the reverse.</p>
+<p>A Vault Agent config for one server is short:</p>
+<p>Everything around it is Terraform: the Vault roles, the policies, and the secrets where we can generate them. Where an upstream system has to issue the credential, Terraform issues and rotates it too. The Grafana token comes from a small new module that creates a Viewer service account, gives its token 90 days, and replaces the token after 60. The GitLab token is a group access token with rotation turned on, written straight into Vault by the same apply.</p>
+<p>Two servers don't follow the pattern exactly.</p>
+<p>The Vault MCP server talks to Vault itself, so it needs a token for as long as it runs. Instead of rendering one once, the pod runs spiffe-helper and Vault Agent as sidecars. The agent keeps a fresh login and runs an API proxy on 127.0.0.1:8200 that adds the token to every request. The server is pointed at the proxy and never holds a token itself. It does insist on VAULT_TOKEN being set, so it gets a placeholder value that the proxy replaces.</p>
+<p>The Kubernetes MCP server doesn't need Vault at all. A projected service-account token, mounted only into that one container, is already short-lived and rotated by the kubelet. Its service account has the built-in view ClusterRole, which can't read Secrets, and the server runs with read_only = true.</p>
+<p>Each server listens on 127.0.0.1 only. The single way into the pod is ghostunnel on port 8443, which accepts a client certificate from SPIRE and only the one with the gateway's SPIFFE ID. The gateway reaches every server over mTLS with its own certificate. A network policy also allows ingress only from the gateway pod, so there are two locks: the network path and the certificate.</p>
+<p>GitLab's and n8n's MCP servers refuse to run over HTTP without a bearer token of their own. Those tokens are generated in Vault. The gateway renders them to a file at startup and sends them with backendAuth, which reloads the file when it changes. They exist only between the gateway and the server, and no client ever sees them.</p>
+<p>People now sign in on our real Keycloak realm instead of the test realm from part 4. Login there is limited to the platform-admins group, and the gateway rule on every route is the same:</p>
+<p>Sessions. We turned on agentgateway's encrypted session state, the shortcut from part 4, with its key from Vault. Our smoke test then failed on every call after initialize with a 400. Stateful sessions mean the client has to send back the Mcp-Session-Id header from the first response. Real clients do. Our curl script didn't.</p>
+<p>n8n. Its MCP server has SSRF protection that refuses private IP addresses. Our n8n is on a private address, so every call failed with "Private IP addresses not allowed". We set WEBHOOK_SECURITY_MODE=permissive and leave the boundary to the network policy, which lets that pod reach one host on one port.</p>
+<p>Host headers. The MCP SDKs guard against DNS rebinding by checking the Host header. Behind the gateway that header is the Kubernetes Service name, not localhost. Each server needed it on its allow-list in its own way: --allowed-hosts, MCP_ALLOWED_HOSTS, or disable_localhost_protection. We listed exact names, never *.</p>
+<p>The Kubernetes API. The API server runs on the host network, so a normal network policy with an IP block doesn't match it. Cilium needs toEntities: kube-apiserver.</p>
+<p>listmonk. This one took the most work. The listmonk MCP server is only published on PyPI and only runs over stdio. We expected to need a stdio-to-HTTP bridge, but it's built on the MCP SDK's FastMCP, which can serve streamable HTTP by itself. So we built a small image with an entry point of about a hundred lines and left upstream's code untouched.</p>
+<p>Writing that entry point turned up a bug that only shows over HTTP. The SDK runs the server's startup and shutdown hook once per HTTP session, not once per process. listmonk-mcp opens its API client in that hook, keeps it in a global variable and closes it on exit. Over HTTP, the first session to end would close the client for everyone else. Our entry point replaces that hook with the SDK's empty default and opens one client per process instead. A test covers it. Any FastMCP server you move from stdio to HTTP is worth checking for the same thing.</p>
+<p>The firewall. The listmonk pod then timed out on every request. Hubble showed the packets leaving the node, with no reply. Our firewall keeps the management cluster, where listmonk runs, closed to non-production by default and drops silently, which looks just like a dead service. We opened one rule, from non-production to the management ingress on port 443, through the firewall's own repository and deploy pipeline.</p>
+<p>As a workload. A short-lived pod with its own SPIFFE identity, spiffe-smoke, asked SPIRE for a JWT-SVID and called every server through the gateway. Its rule allows exactly one tool per server. Every server returned real data for that tool: Grafana's datasources, GitLab's projects, n8n's health, Vault's mounts, the cluster's namespaces and listmonk's health. A second tool on every server was refused by the gateway with a 400.</p>
+<p>As a person. We signed in from Claude Code and from Codex through the browser and called a read-only tool on each of the six, from both. All six returned real data under our own login in both clients. That also closes the one item part 4 left open: a tool call from Codex through the gateway.</p>
+<p>Then we cleaned up the client configs. The old entries in Claude Code and Codex carried a GitLab personal access token, a Grafana key, an n8n key, a Vault token and a listmonk password. They're gone. Each server is now one entry like this one:</p>
+<p>Neither config file contains a token for any of the six servers any more.</p>
+<p>This is still the dev stage, on our non-production cluster. The next part moves the platform to production: its own SPIRE trust domain, its own Vault mount, and the other AI clients in the house.</p>
+<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
+<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
+<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
+<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.producthunt.com/products/backup-atlas" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/postmanpat/six-mcp-servers-and-no-secret-in-any-client-5acj" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

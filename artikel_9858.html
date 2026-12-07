@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Your Agent Aced the Task. Will It Do It Again?</title>
+    <title>Aseprite Model Maker 3D</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9858.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,59 +15,93 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Your Agent Aced the Task. Will It Do It Again?</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-06</p>
+        <h1>Aseprite Model Maker 3D</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-07</p>
         
         <div class="article-body">
-            <img src="https://cdn-uploads.huggingface.co/production/uploads/6435a1131860001f144239ea/dI5J2sSc3TSprk9VB4EVJ.jpeg" alt="Your Agent Aced the Task. Will It Do It Again?" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://img.itch.zone/aW1nLzMzMzE4NDYwLnBuZw==/original/WPVBCq.png" alt="Aseprite Model Maker 3D" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://cdn-uploads.huggingface.co/production/uploads/6435a1131860001f144239ea/dI5J2sSc3TSprk9VB4EVJ.jpeg" alt="Your Agent Aced the Task. Will It Do It Again?" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://img.itch.zone/aW1nLzMzMzE4NDYwLnBuZw==/original/WPVBCq.png" alt="Aseprite Model Maker 3D" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Your agent works in rehearsal, but during the live demo, it takes a different path and fails the same task.</p>
-<p>That is embarrassing onstage. In production, it is a reliability problem: a workflow that succeeded once may fail the next time a user makes the same request. For mission-critical work, such as reconciling a financial transaction or checking a contract for an obligation, that can be a showstopper.</p>
-<p>Most benchmarks hide this variability behind an average. On AppWorld, a ReAct agent using GPT-4.1 succeeded on 77.4% of runs across five repetitions. But it succeeded in all five runs for only 53.0% of tasks — a 24.4-point consistency gap.</p>
-<p>Most benchmarks report the first number. We built a way to measure the second — and improve it.</p>
-<p>In an earlier post, we introduced ALTK-Evolve — a system that turns an agent's own past trajectories into reusable guidelines, distilled automatically and injected back at inference time. It measurably improves task success, but those results only asked the average-case question too.  This post introduces consistency guidelines, a new guideline type in altk-evolve built on top of a diagnostic tool we call the Consistency Analyzer, that targets this gap directly.</p>
-<p>Standard agent evaluation reports Mean@k: run a benchmark k times, average the pass rate. Often k=3, sometimes just 1. It's the number on every leaderboard, and it's what "77% accurate" means in practice.</p>
-<p>Mean@k answers "how good is this agent, on average?" It does not answer the question a real user cares about: will it still be good if I ask this exact question again? For that you need Pass^k: the fraction of tasks where the agent succeeds on all k runs.</p>
-<p>⚠️ Pass^k is not Pass@k. The familiar Pass@k is optimistic — it asks whether at least one of k attempts succeeded, the right question when you can verify and retry. Pass^k is its pessimistic mirror image: every attempt must succeed. Same letters, opposite question. Pass^k ≤ Mean@k ≤ Pass@k, always.</p>
-<p>A ReAct agent backed by GPT-4.1 posts a Mean@5 of 77.4% — genuinely strong. But Pass^5 is only 53.0%. Nearly a quarter of the benchmark consists of tasks the agent can sometimes solve and sometimes can't, with nothing about the task changing between runs. We call this gap — Mean@k minus Pass^k — the consistency gap.</p>
-<p>This isn't a capability problem you fix with a bigger model. It's an orthogonal axis: an agent can be capable and inconsistent at the same time.</p>
-<p>Every time an LLM agent decides something — which API to call, what argument to pass, whether to retry — that decision comes out of a probability distribution over next tokens. What matters is the shape of that distribution. A sharp one puts most of its mass on a single token: the runners-up are far behind, and the same choice comes out run after run. A flat one spreads comparable mass across several near-tied tokens, and which one wins is close to a coin flip.</p>
-<p>The shape decides how much noise it takes to change the outcome. Sharp distributions are resilient — GPU floating-point non-associativity, request batching, and other platform-side effects nudge the numbers slightly, but nowhere near enough to reorder a clear winner. Flat distributions are vulnerable to exactly that nudge: near-ties may reorder under small perturbations. And because a trajectory chains dozens of decisions, a small per-step chance of flipping compounds into a large chance that some run goes differently. That's where a 24-point gap comes from.</p>
-<p>This is also why the problem survives your decoding settings. Greedy decoding and a fixed seed both govern how a distribution gets turned into a token — they say nothing about the distribution itself. On a hosted endpoint the probabilities shift slightly from run to run, so the same prompt to the same model at temperature zero can still resolve a near-tie one way today and the other way tomorrow.</p>
-<p>Our setup: the ReAct agent runs at temperature 0.0, so none of the variance above is ordinary sampling.</p>
-<p>Which turns the problem into a search: which steps in a given trajectory were the flat ones — and what do you do about them once you know?</p>
-<p>Consistency guidelines come out of a two-stage pipeline that plugs into ALTK-Evolve's existing machinery — with a new source signal driving what gets written.</p>
-<p>1. Detect — the Consistency Analyzer. 
-Given one recorded trajectory, the analyzer replays each decision step through controlled resampling, measuring how much the model's output actually varies at that point. Concretely, that's one additional model call per decision step, done once offline — issued with the sampling parameter set to draw k completions at once (k=5 by default) — replayed against the already-recorded context, not new tool calls, not new environment interactions, and not a second end-to-end rollout of the task. This yields a consistency score per decision step that is written into a scorecard to pinpoint exactly which decisions are at risk of flipping on the next run. Detection is fully black-box — no logits, no model internals, no instrumentation beyond the trace you already have.</p>
-<p>2. Generate — targeted guidelines.  Every flagged step becomes a candidate consistency guideline in the standard ALTK-Evolve format, so it slots into the existing storage and retrieval pipeline. Here's a real example, generated by GPT-4.1 from a trajectory of the AppWorld task "How many activities are done in my bucket list as per my SimpleNote note?":</p>
-<p>[Guideline 1] When counting checkbox-style markers in note content, use a line-anchored regex match rather than a plain substring count — note titles often repeat the marker symbol in a legend line.</p>
-<p>[Guideline 2] Always verify search results for note queries by checking for multiple matches and confirming the correct note before proceeding.</p>
-<p>Nothing here is task-specific trivia. String-counting bugs and unverified search results are decision points that show up with high uncertainty across many AppWorld tasks. That's the point: the analyzer targets instability, not failure — so it catches steps the agent happened to get right this time but could easily get wrong next time.</p>
-<p>Watch the 2-minute demo — five parallel runs of the agent split 3-2 on this task because of agent uncertainty about the counting strategy, then run again after these guidelines in context: all five agree.</p>
-<p>We evaluated on AppWorld test_normal (168 tasks) with a ReAct agent on GPT-4.1, generating consistency guidelines from a single baseline trajectory per task and testing them on 5 fresh runs.</p>
-<p>Mean@5 (%), aggregate — same scale as Pass^5 above.</p>
-<p>The consistency gap is cut roughly in half. Aggregate Pass^5 rises 53.0% → 69.0% while Mean@5 rises 77.4% → 81.0%, narrowing the gap between "looks capable" and "can be counted on" from 24.4pp to 12.0pp. Nearly a third of previously-inconsistent tasks become tasks the agent passes on every single run.</p>
-<p>The middle and hard tiers gain most. Medium +22.9pp (+44% relative), Hard +14.3pp (+45% relative) — effectively tied in relative terms, with Medium ahead absolutely. Easy gains +12.2pp, having had the least room. This is consistency guidelines doing what they're designed to do: finding and stabilizing the specific decision points where an agent's own uncertainty was leaking into the outcome.</p>
-<p>Mean@5 never drops. Preserving average accuracy was a hard requirement, not a nice-to-have: a system that boosts Pass^5 by trading away Mean@5 would just be shifting unreliability around, not fixing it. Mean accuracy holds or improves at every difficulty level.</p>
-<p>Applied to a different but related task in the same AppWorld scenario — another variant of the scenario the guidelines were mined from — consistency guidelines still lift Pass^5 by +13.0pp, only 3 points below the same-task number. A guideline derived from one run isn't just patching that run; it's capturing something that transfers.</p>
-<p>The sharper evidence comes from a weaker model, gpt-oss-120b. Same-task Pass^5 rose +6.0pp from a much lower baseline (10.1% → 16.1%) — and, interestingly, the similar-task generalization number (+8.7 pp) actually exceeded the same-task gain, suggesting the guidelines were capturing genuinely reusable failure patterns rather than memorizing one trajectory's specifics.</p>
-<p>Try the ALTK-Evolve — the open-source repo now includes the Consistency Analyzer and consistency-guideline generation used in these experiments — or read the technical report on arXiv for the complete methodology.</p>
-<p>If accuracy numbers you can't reproduce on your own tasks sound familiar, we'd like to hear about it — concrete examples of flip-prone behavior in your own agents are exactly the kind of feedback that shapes what we build next. Open an issue or a discussion.</p>
-<p>Great perspective on agent reliability. Measuring consistency alongside accuracy seems especially important as AI agents move into workflows where reproducibility matters. The Consistency Analyzer approach is a fascinating way to identify unstable decisions without requiring full task replays.</p>
-<p>The useful split is the one most dashboards still refuse to print: Mean@k answers “how good is this agent on average?” Pass^k answers “will the same request still succeed if I ask again?”</p>
-<p>Once you’ve watched a trajectory chain dozens of near-tied tool choices, a strong average with a wide consistency gap is exactly the demo that fails live. Capability and consistency are orthogonal — buying a bigger model can lift Mean without closing the gap.</p>
-<p>What I want teams to take from the Consistency Analyzer framing is operational, not the guideline machinery itself: treat flip-prone decision steps as first-class eval targets. One offline resample pass over a recorded trace is a cheaper reliability signal than another end-to-end leaderboard screenshot.</p>
-<p>Practical ask for anyone shipping agents from this: do you report Pass^k (even k=3) next to Mean@k in the release gate, and do you refuse the “stable” label when the consistency gap is still large on your hard tier?</p>
-<p>Reproducible reliability will not remove disagreement about which guidelines to inject. It will make the disagreement about the right metric.</p>
-<p>Thanks, and you've landed on exactly the operational takeaway we hoped for: flip-prone decision steps should be eval targets in their own right. Beyond that, knowing where they are also turns the eval into a diagnostic: a consistency gap tells you that an agent is unreliable, while the flip-prone steps tell you where and why.</p>
-<p>On your release-gate question: we'd strongly encourage it, and k=3 is a sensible default. A few things we'd suggest to anyone adopting Pass^k as a gate:</p>
-<p>I'd like to understand your closing point better. In our experiments, we didn't choose among individual guidelines: for each new task, we injected the guidelines derived from the most similar task. I'm curious where you see the disagreement about which guidelines to inject arising.</p>
-<p>https://huggingface.co/spaces/observantdistressed/minimax-h3</p>
-<p>Loved your space, any plan to set it up again in near future?</p>
+                <p>A downloadable tool for Windows, macOS, and Linux</p>
+<p>A plugin that brings a full on polygonal, blender-like 3D editor to aseprite!</p>
+<p>(it's not voxel art!! it's the one with verticles! ;p)</p>
+<p><a href="https://puszke.itch.io/pucks-pixelizer">Puck&#x27;s Pixelizer by Puck</a></p>
+<p>Check out the TUTORIAL I've made for the tool!</p>
+<p>In order to download this tool you must purchase it at or above the
+              minimum price of $5.99 USD. You will get access to the following files:</p>
+<p>I really like this tool but it seems the performance for me is extremely slow and not very nice to use. What I think could be the issue is it running on linux as I saw someone else mention the same issue in these comments. I have a 4080, r9 5900x. Hope for the best in performance improvements soon :)</p>
+<p>What are the export file options? Can I output in glb or gltf?</p>
+<p>Hi, Iâve already paid, but I still haven't received the file. What should I do to fix this? :(((</p>
+<p>A demo to test the extension would be great! Iâd like to try it out before purchasing, just to see how good it is in its current state (or perhaps check out some earlier versions)</p>
+<p>Hey, saw you were using AI to improve stability of the software. I'm a game developer/software engineer, if you want some help I might be able to help.</p>
+<p>I bought the bundle 12 days ago, before Model Maker was added. Can I access it?</p>
+<p>Unfortunately I'm not happy with this tool, at least not yet.</p>
+<p>Installing it took a while because the .aseprite-extension file the README mentions isn't in the download, only a loose folder. The README is also only in Polish. Once I knew to press U before painting (thanks for the note on this page), modelling and painting worked as described.</p>
+<p>My main issue is performance. I'm on Fedora Linux (KDE, Wayland) with an i5-12400F, 16 GB RAM and a 3440x1440 ultrawide. In a full-size window it was barely usable. After shrinking the 3D window, your FPS Test reports 100 to 200 fps, but continuous painting and moving vertices still feel sluggish, and as soon as I orbit around the model a bit faster, the view starts lagging behind the mouse.</p>
+<p>Other comments here sound much more positive, so this might be specific to Linux or to my setup.</p>
+<p>Hi! Thank you for checking out the plugn!! I'm constantly working rn onto updating it with a better performance and mirrors and other useful stuff ><!! It kinda blew up and I'll be putting a lot of my focus onto the tool! I hope you stay here :3!! Look forward to new updates!!</p>
+<p>I'm trying to use it but my aseprite isn't recognizing it, I am on v1.2.21 and are inserting the extracted folder into the extensions folder, am I doing something wrong?</p>
+<p>I'm not sure :O I'm on 1.3.18.6, it's the newest one on steam I think. Try changing to that one! I'll try to make it work for the older versions, but I don't think I have an access to them, since I only use aseprite on steam D:</p>
+<p>Was AI used in any part of the development of this plugin?
+Specifically to generate source code?</p>
+<p>Just read the description (where the tags are indicated)</p>
+<p>it says ai helped you improve performance, but i think we wanna know if that's all it was used for, or if ai generated original code as well in any way</p>
+<p>Specifically, it's in the More Information (tab which is closed by default). There is an "AI-Assisted" tag, which means it was made in some way or another with the use of AI. To what extent isn't clear, but it is in there, and that's your answer, because I had to search for it as well and I don't think you ought to have to when I can just tell you what I found instead of telling you (as others have) to hunt for it.</p>
+<p>hey this plugin seems cool but i cant buy it cuz it dosent support IDEAL so i want ask if it possible to add more payment optiones</p>
+<p>Puck! I really love these cool tools youre making ^^ and you sound really nice! I hope you have a nice day :D I bought two from you and will def follow!:3</p>
+<p>Thank you so much!! <3 im so happy to hear that >< i hope they'll help you with your projects!!</p>
+<p>hi, this is great and just what i was looking for. however, i cannot find the inset hotkey since i is the eyedropper per default, and you clearly use some sort of inset on the tutorial view. Can we maybe get a list of all the keyboard shortcuts?</p>
+<p>you extrude and just scale the extruded part without moving it</p>
+<p>Is Fbx support planned ? I can surely import into blender for that but then one could just use blender for everything.</p>
+<p>Just bought it and have been using it, love it! It is like "PuckoCad" haha. Do you have a community server to share what we make with this tool? That would be awesome.</p>
+<p>I'll take your entire stock (love it thanks for uploading cool stuff :D)</p>
+<p>Hi, are there any future plans to support the use of tools such as the spray, jumble and blur ones? Because I use them a lot when shading sprites-textures! The plugin looks awesome so far! :D</p>
+<p>yep! I'll keep updating it ><!! I'll try to add those asap too!</p>
+<p>Very Cool! i am however unable to recreate the computer in the trailer because i can't seem to figure out how to create the hole for the screen. it looks like you used the scale tool, but scaling on an extruded face results in chamfers instead of what ever happened in the video</p>
+<p>I bought the bundle yesterday. If I had just waited one more day, this could have been mine too. ð­ð­</p>
+<p>I plan to give it for those who bought the bundle this week! I need to think about how to do it, but for now you can just dm me at @puszke on discord!! I'll be home later and ill try to send it to everyone!!</p>
+<p>i can't fucking buy itbecause of my contry's shenanigans</p>
+<p>This is awesome! Really wanted some alternative to Blockbench with the ability to render low-resolution preview while editing. Works pretty much flawlessly on my macbook. Some of the features I'd want to see in the future:</p>
+<p>- Gizmos for transforming the faces & vertices - translation, rotation, scale- Bevel- Mirroring- Bilinear rendering of the textures would be great for some non-pixel art vibes- Having a hotkey cheatsheet inside would be awesome- Also not sure how to make faces (after deleting them)- Baking the model into fixed-angled sprites would be such a cool feature to have for this project_ Maybe some settings like scene lighting, pixelization intensity- Shift could act as a modifier when extruding / moving / rotating to halve the grid temporarily - Freecam mode- Show/hide floor (not sure if it's possible yet)_ Layers!Still tho, this feels so nice!</p>
+<p>I think you could benefit from setting up a Boosty for those who canât pay via itch io (I would be happy to buy it but I canât because of the restrictions)</p>
+<p>EDIT: I checked the plugin.lua file and found lots of places where optimization can be improved, for now applied some fixes myself and currently it seems to be working flawlessly, if you are interested in the fixes contact me personally. You can find contact information on my GitHub account.I just bought it but it's way too laggy on my system for some reason, note that my system is highly capable of heavy rendering main problem seems to be causing CPU spikes, here are the specs for reference:</p>
+<p>GPU 1: NVIDIA GeForce RTX 4060 Laptop GPU [Discrete]</p>
+<p>They used AI for optimization, that's probably why</p>
+<p>do you have any proof, or is that just a feeling you're getting?</p>
+<p>in any case, i'd like to hear from the dev before we jump to any conclusions.</p>
+<p>omg it would be great! I'll contact you once I get some free time!! thank you!</p>
+<p>No worries, waiting for it, great project!</p>
+<p>Can I be really dumb and ask...is this just Blender for Aseprite?</p>
+<p>Sometimes that's reason enough ð NP, it looks great and I can see the benefits of keeping someone's workflows to one application.</p>
+<p>This plugin has a lot of potential, and I just bought it! I hope that in the next update, we'll be able to import our own low-poly models so I can easily drag and drop them from Blender.</p>
+<p>Is there a way to fuse vertices together?</p>
+<p>If you add 3DS max (industry standard) control schemes that would be super cool, too.</p>
+<p>ÐÐ¼Ð±Ð° Ð¿ÑÐ¾ÐµÐºÑ Ð½Ð¾ Ð¶Ð°Ð»Ñ ÑÑÐ¾ Ð´ÐµÐ½ÐµÐ³ Ð½ÐµÑ =(</p>
+<p>This is super cool!! Any chance for a .obj import option eventually? I'd love to use this to UV & texture models I've already made :)</p>
+<p>how good is it for curved, rounded materials? this is super sick btw.</p>
+<p>Ty!! >w< it's not that great with rounded stuff, at least if you try to make it rounded by hand, but you can import cylinders and stuff!!</p>
+<p>It's Sunday, I just woke up and open twitter. I saw a friend reposted your post and I was like "What in the goddamn...?"</p>
+<p>I instantly open my PC and look at the itch.io page and it's true! A 3D Plugin inside Aseprite. I was thinking like "What kind of sorcery is this!?". I suddenly bought it and love it ever since.</p>
+<p>This plugin is blowing my mind! I do wonder, can you produce animated textures using the usual timeline?</p>
+<p>Tbh never tried it x3 i made the plugin hide the animation tab but you can get it back by pressing tab while being focused on the sprite editor section! It should work!!</p>
+<p>Very neat tool. Does this have the ability to export models as transparent PNGs, by chance? I'd love to be able to render out models from different angles and then drop them into my project as 2D sprites. Would probably be an instant buy from me if so, I love Aseprite.</p>
+<p>pal, can u send me da extension pls? i dont have money :(</p>
+<p>i'm not helping you download warez under the post it's about bro idk how you think this is acceptable to say</p>
+<p>is there plans to add a import option? and its stored in the aseprite file but how cause id like to make my own importer tool if i can get a crack at it</p>
+<p>Although not mentioned, is it possible that you can animate the models?</p>
+<p>you can't :c you can make it's parts separate and animate them later in unity or blender tho!</p>
+<p>Found your tweitter post randomly, and I absolutely love it. It's streamlined and heavily simplified blender for retro style assets, which is something i've always wanted!! Thank you for making this. If you're taking feature requests, a mirror modifier would be extremely useful :). Cheers!</p>
+<p>hi!! im so happy you like it and it can help you ><!!! I'll add the mirror asap!! I also need it!! x3</p>
+<p>this looks so fun!!! i already have aseprite so im very excited to see how this works!</p>
+<p>i hope this isnt rude to ask, but i bought the bundle for your other tools a while ago, and i think its the same price as it was beforei was wondering if id be able to get a key? sorry if im missing something, im not super experienced with itch so if theres an automated option or if the bundle has been updated, i dont know where to go for it</p>
+<p>Wow you are consistently able to make such cool and useful programs</p>
+<p>alot of the stuff I made was thanks to puck's pixelizer</p>
+<p>omomgomg ><!! I'm so happy it could help!! share them!! I would love to see some of your projects! :3</p>
+<p>Lol, it's on my profile, it's not good as your stuff but it's a start lol</p>
+<p>followed u! :3 I'll check them out later!!</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/ibm-research/altk-evolve-consistency" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://puszke.itch.io/asepritemodelmaker" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
