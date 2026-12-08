@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kafka Beyond the Basics: Surviving Hot Partitions, Rebalance Storms, and Consumer Lag</title>
+    <title>Yarkr</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9550.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,46 +15,24 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Kafka Beyond the Basics: Surviving Hot Partitions, Rebalance Storms, and Consumer Lag</h1>
+        <h1>Yarkr</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
         
         <div class="article-body">
-            <img src="https://hackernoon.imgix.net/images/6ann3vywHFdXVVAoyGOAXRIMuoE3-6q93w40.png" alt="Kafka Beyond the Basics: Surviving Hot Partitions, Rebalance Storms, and Consumer Lag" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://hackernoon.imgix.net/images/6ann3vywHFdXVVAoyGOAXRIMuoE3-6q93w40.png" alt="Kafka Beyond the Basics: Surviving Hot Partitions, Rebalance Storms, and Consumer Lag" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>I am passionate Software Engineer who loves to build solutions!</p>
-<p>I am passionate Software Engineer who loves to build solutions!</p>
-<p>I am passionate Software Engineer who loves to build solutions!</p>
-<p>The first time I watched a single malformed JSON payload freeze an entire consumer group in production, our cluster dashboards looked completely healthy. CPU was flat, brokers had plenty of disk, and producers were writing without a single error. Yet, downstream processing had ground to a halt on one partition, and consumer lag was climbing by the second.</p>
-<p>That is usually how Kafka teaches you its hardest lessons. Getting a topic running in staging takes an afternoon, so teams assume scaling it will be just as straightforward. In reality, high-throughput Kafka pipelines rarely fail because someone misunderstood basic pub-sub concepts. They fail because an early partitioning shortcut, an aggressive timeout, or an unthrottled backfill collides with real production traffic six months later.</p>
-<p>Over the past decade of operating distributed streaming systems, I have seen the same five production traps show up repeatedly. Here is how they happen and how I handle them.</p>
-<p>Picking a partition count is one of the first things you do when creating a topic, and one of the hardest things to change cleanly once consumers depend on ordering. If you set the count too low, you cap your parallelism because only one consumer in a group can read from a given partition at a time. Set it too high, and you bloat cluster metadata, multiply replication overhead, and slow down leader elections whenever a broker restarts.</p>
-<p>Sizing from average daily traffic is a classic mistake. You have to size from your peak burst rate and how long a single consumer takes to process a batch. If one consumer instance can sustain 500 events per second and your peak burst hits 10,000 events per second, you need at least 20 partitions just to avoid falling behind during spikes.</p>
-<p>Even when your partition math is right, poorly tuned consumer timeouts can kick off a rebalance storm. Suppose a sudden traffic spike or a long garbage collection pause slows a consumer down just enough that it misses max.poll.interval.ms (which defaults to five minutes, though teams often tighten it aggressively). The group coordinator assumes that instance is dead, evicts it, and triggers a rebalance across the rest of the group.</p>
-<p>Under an eager rebalance protocol, every consumer stops reading while partitions are reassigned. When they finally resume, they immediately hit the backlog that piled up during the pause, blow past their own poll intervals, and trigger another rebalance in a continuous loop.</p>
-<p>To break that cycle, switch to CooperativeStickyAssignor so rebalances only revoke the specific partitions that actually need to move instead of freezing the whole consumer group. Pair that with a conservative max.poll.records setting (such as 100 or 250 records instead of the default 500) so every poll loop finishes well inside your timeout budget, even when downstream databases get sluggish.</p>
-<p>Because Kafka only guarantees strict ordering within a single partition, engineers naturally reach for high-cardinality identifiers like customer ID, account ID, or tenant ID as the partition key. That works fine until your traffic distribution becomes lopsided.</p>
-<p>In one ingestion pipeline I worked on, overall cluster CPU and network usage sat well below 40%, yet end-to-end processing latency spiked into minutes. Checking per-partition lag immediately exposed the problem: one large enterprise tenant was generating nearly 40% of our total event volume. Every message for that tenant hashed to the exact same partition, pegging one broker and one consumer thread at 100% while the other 31 partitions barely broke a sweat.</p>
-<p>If strict per-key ordering is a hard business requirement, you cannot split that key without breaking semantics. Your single-partition throughput becomes a hard ceiling, and your only option is to strip work out of the consumer's hot path by batching database writes, caching lookups locally, or deferring non-essential enrichment.</p>
-<p>When strict ordering across the entire key is not required (for instance, independent telemetry updates or idempotent state snapshots), you can break up the hotspot with key salting:</p>
-<p>Adding a bounded salt spreads a heavy tenant across four partitions instead of one, keeping the blast radius predictable without destroying key locality completely.</p>
-<p>At-least-once delivery is the workhorse of most production Kafka setups, meaning a consumer only commits its offset after it finishes processing a record. That safety net turns into a trap the moment a malformed payload (a poison pill) lands in a partition.</p>
-<p>If your consumer hits an unhandled deserialization error or schema mismatch and crashes before committing the offset, the consumer group rebalances. Another consumer instance picks up that exact partition at that exact offset, reads the same broken message, and crashes too. One bad payload out of ten million can stall an entire partition indefinitely.</p>
-<p>Retrying infinitely in memory blocks healthy traffic behind the bad record, while catching the exception and moving on silently drops data. Instead, separate transient failures from permanent ones. Retry network blips or temporary database lock timeouts two or three times in-process with short backoff.</p>
-<p>When a record fails deterministically (bad JSON, missing required fields, or a constraint violation that will never succeed on retry), publish the raw bytes to a dedicated “<topic>.dlq” topic along with headers capturing the original topic, partition, offset, exception class, and stack trace. Once the DLQ write succeeds, commit the source offset so the partition keeps moving.</p>
-<p>One important caveat: an unmonitored DLQ just turns a visible crash into silent data loss. Set alerts on DLQ ingress rate, and keep a simple replay script ready so you can re-inject fixed records after deploying a patch.</p>
-<p>Climbing consumer lag is usually the first sign that something downstream has degraded. If an upstream system replays a day's worth of missed events or a database stalls for twenty minutes, lag can jump from near zero to millions of messages before the on-call engineer even finishes joining the incident bridge.</p>
-<p>The natural instinct is to scale out consumers and burn through the backlog as quickly as possible. In practice, that is an easy way to trigger a second outage. A consumer group catching up at 10x normal throughput will happily saturate your relational database connection pool or trip rate limits on external APIs, causing timeouts that trigger fresh rebalances and push you right back into lag.</p>
-<p>When I triage severe lag in production, I focus on three things:</p>
-<p>Kafka's transactional APIs and read_committed isolation give you genuine exactly-once semantics as long as your data never leaves Kafka (for example, reading from one topic and writing to another inside Kafka Streams).</p>
-<p>The second your consumer writes to an external store like Postgres, DynamoDB, Elasticsearch, or a third-party billing endpoint, you are back in an at-least-once world. If your service inserts a row into Postgres and crashes milliseconds before committing its offset back to Kafka, the replacement consumer will replay that event and write it again.</p>
-<p>Kafka configuration alone cannot solve an external boundary problem, so your downstream sinks have to be idempotent. Derive a deterministic idempotency key from the business event itself (such as event_id or order_id + event_type) rather than generating a random UUID when the consumer reads the message, and enforce uniqueness at the storage layer with INSERT ... ON CONFLICT DO NOTHING or conditional upserts.</p>
-<p>Whether you self-host Kafka on KRaft or run a managed cluster, the teams that avoid 2:00 AM paging storms share a few practical habits. They size partitions for peak bursts instead of daily averages, route poison pills to DLQs before a single bad record blocks a partition, instrument per-partition skew alongside consumer lag, and treat every external database write as idempotent from day one.</p>
-<p>Nail those fundamentals on your first critical stream, and scaling the rest of your platform becomes much less dramatic.</p>
-<p>I am passionate Software Engineer who loves to build solutions!</p>
+                <p><p>
+            Explore 469k+ skills, agents and MCP configs for your AI
+          </p>
+          <p>
+            <a href="https://www.producthunt.com/products/yarkr?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
+            |
+            <a href="https://www.producthunt.com/r/p/1347218?app_id=339">Link</a>
+          </p></p>
                 <p style="margin-top: 25px;">
-                    <a href="https://hackernoon.com/kafka-beyond-the-basics-surviving-hot-partitions-rebalance-storms-and-consumer-lag?source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.producthunt.com/products/yarkr" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

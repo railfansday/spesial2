@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Finding a zero-day RCE in Zoom&#x27;s custom video codec</title>
+    <title>UK to Ban Ransom Payments &amp;amp; Mandate Incident Reporting</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9843.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,65 +15,58 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Finding a zero-day RCE in Zoom&#x27;s custom video codec</h1>
+        <h1>UK to Ban Ransom Payments &amp;amp; Mandate Incident Reporting</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
         
         <div class="article-body">
+            <img src="https://eu-images.contentstack.com/v3/assets/blt6d90778a997de1cd/blt27397d0711598317/6b11be3c73ceac02636ecd82/UK_cabinet-Yau_Ming_Low-Getty.jpg?disable=upscale&amp;width=1200&amp;height=630&amp;fit=crop" alt="UK to Ban Ransom Payments &amp;amp; Mandate Incident Reporting" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://eu-images.contentstack.com/v3/assets/blt6d90778a997de1cd/blt27397d0711598317/6b11be3c73ceac02636ecd82/UK_cabinet-Yau_Ming_Low-Getty.jpg?disable=upscale&width=1200&height=630&fit=crop" alt="UK to Ban Ransom Payments &amp; Mandate Incident Reporting" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>TLDR: Found a Zoom zero-day RCE that is still unpatched.</p>
-<p>I had recently read A Security’s writeup where they used AI to find a Zoom zero-day RCE in under 24 hours. I thought it’d be funny if a human could do the same and time how long it took for comparison.</p>
-<p>I do not recommend anyone else do this, but I ended up working on this for four days straight, starting at 8 am each day and finishing at around 2 am the following morning. In total I estimate I spent about 60 to 70 hours researching. (Yes I have ADHD, Yes this severely burnt me out for several weeks afterwards)</p>
-<p>So to start with, I went ahead and loaded the Linux zoom binary in IDA Pro. One slight problem: the zoom binary was over 300 Megabytes and ended up taking over 3 hours for my poor laptop to finish loading.</p>
-<p>IDA Pro had found 500 thousand functions, I spent a couple hours digging through it but I could feel my remaining brain cells turning to mush by the second. So I decided to work smarter, not harder.</p>
-<p>I extracted Zoom for the other three platforms (Windows, macOS and Android) and found that they are all modular instead of being one big monolithic executable.</p>
-<p>The nice thing about modular software is that the libraries they use need to “export” the name and location of any functions they intend to use. Zoom’s first-party binaries and libraries export a total of 70 thousand function names and locations across 148 files. This is extremely useful in figuring out what files do what functionality.</p>
-<p>Part way through my four day marathon, one of the files I looked at was zlt.dll.</p>
-<p>I checked the exports and saw several references to a “Decoder” and “Encoder”. Given that Zoom is used for teleconferencing, I figured that zlt.dll was either a video or audio codec.</p>
-<p>So I searched the strings for “codec”, and what do you know, I found a bunch of strings containing stuff like “Width”, “Height”, “Framerate” and reference to a video file format called .yuv. So at this point it was pretty clear zlt.dll is a video encoder/decoder.</p>
-<p>A custom video encoder/decoder made by Zoom is a goldmine for vulnerabilities, it is such a well known issue that in 2025 a $20k bounty was announced if someone was able to make the memory safe (rust) variant of FFMpegs AV1 encoder as quick as the existing C implementation.</p>
-<p>To be precise, this seems to be a custom implementation of an H.264 video decoder/encoder written by Zoom in C++.</p>
-<p>So after a bunch more digging, I found a video-decoder-related (virtual) function table that looked like this:</p>
-<p>In C++ it would look something like this:</p>
-<p>If we follow the “Decode” function down the chain, we find something interesting.</p>
-<p>There are two different types of “frames” we care about in the FrameInit function, an SPS and SEI frame.</p>
-<p>An SPS frame contains metadata for the video frames that follow it, for example it contains the width and height of the video. SEI frames follow an SPS frame and contain additional video metadata such as captions or HDR information.</p>
-<p>For any non SPS frames, the width and height are pulled from the last SPS frame and bitpacked into “picDims”.</p>
-<p>Further through the function, for SPS frames they hardcode a 5120 byte buffer size. For all other frames, the buffer size is set to 2 * Width * Height that the previous SPS frame specified.</p>
-<p>This size is then passed into sub_180097D90 which allocates the memory for the frame to be loaded into.</p>
-<p>The problem with this is that attackers could trigger a buffer overflow in two separate ways.</p>
-<p>Now to be completely honest, this is where my skills start to run dry. Binary exploitation is by far my biggest weakness.</p>
-<p>In CTFs I have been able to find the vulnerable code, but I never seem to be able to turn that into a shell. So I at this point, turn to a Chinese LLM model to help PoC this so I can report it to Zoom.</p>
-<p>What the Chinese model (no not Alice Huang) came up with was actually pretty smart. After the video frame in loaded in the buffer, is it then parsed by a subsequent function.</p>
-<p>What you could do is overwrite the vtable that pointed to that function’s location with the location of malicious shellcode, which you could also embed in the malicious video frame.</p>
-<p>After the buffer is overflowed with our malicious payload, it gets “parsed” but execution instead jumps into our malicious shellcode. Once that happens, you could do anything such as launching calculator, or installing remote access software onto their system.</p>
-<p>GLM managed to create a shoddy proof of concept that would load Zoom into memory and then jump execution to the decoder function with a malicious video frame as the input. This would reliably run shellcode and lead a Linux command of my choice to run.</p>
-<p>The obvious next step is to trigger this live, and remotely from a different device. This, unfortunately, is where issues started to occur.</p>
-<p>This specific path to trigger the vulnerable decoder requires a setting called “Scalable Video Coding” to be enabled. This is where anyone in the meeting can upload multiple different video “layers”.</p>
-<p>Each layer has a different video quality, such as 1080p, 720p and 360p. Other clients in the meeting can choose which video quality they want to receive. This allows for flexibility, as some people may have better or worse internet connections than others.</p>
-<p>The problem is that Zoom’s servers decide if, per client, the multi-layer path is enabled. There is almost zero transparency on what is required for Zoom to enable this.</p>
-<p>My best guess is that it depends on the quality of your internet connection, and how powerful your computer is.</p>
-<p>I spent about two weeks all up, and even with the help of the LLMs I was not able to get Zoom to enable SVC in a real meeting. I assume it was because my laptop had a pretty weak iGPU or because my internet is really slow.</p>
-<p>I did not realise this until writing this up, but Zoom on macOS does not require SVC to be enabled for the vulnerable parser to be used. It’s still not of any use though as I don’t own a Mac and am not going to buy one just for this.</p>
-<p>I reported this four months ago in August, and given that I wasn’t able to trigger this remotely I was not expecting a bug bounty payout. Or even if I did, I was not expecting to get the full $50k payout.</p>
-<p>So anyhow, I reported this and basically showed that I could get remote code execution locally by injecting a malicious video frame into the decoder function. But I couldn’t do it remotely because of the SVC bit not being enabled, and asked Zoom for what the requirements were to enable it and if they could tell me I would return with a full proof of concept.</p>
-<p>Client does not have an overflow issue. The POC invokes the encoding interface directly via a hook, thereby bypassing the pre-encoding stream check;</p>
-<p>(and closed the report as Informative - Closed)</p>
-<p>In short, Zoom was saying that this buffer overflow was not exploitable because the attacker does sanitisation before encoding the video to make sure that it’s not corrupted in any way.</p>
-<p>The problem is that this does not matter in the slightest, as any real attacker can just bypass or disable any client side sanitisation.</p>
-<p>I confirmed that there was no sanitisation that I had missed on the victim’s end, and there is nothing that would prevent a custom crafted video frame from reaching them.</p>
-<p>So I responded to Zoom explained the above, and asking again for the preconditions for the multi-layer video codec to be enabled (they did not respond the first time).</p>
-<p>They ghosted me for another month, so I asked again and also said that I would be writing this up since they had closed the report and were not planned to fix this issue.</p>
-<p>They responded to me within 48 hours saying I needed approval for my writeup, while again ignoring the other parts of my message. So clearly they were reading my messages but did not care enough to respond.</p>
-<p>Even if there was sanitisation when receiving and parsing video frames (which there isn’t), I still consider it bad practice to leave a buffer overflow in your video decoder. If it’s not exploitable now, it may be exploitable in a year or two when other parts of the code change, so it’s just a ticking time bomb.</p>
-<p>While I understand Zoom not being willing to pay out a bug bounty, I still think that their unwillingness to communicate or fix these issues to be unprofessional and somewhat concerning.</p>
-<p>At the time of writing, this vulnerability is still present in the latest version of Zoom for Android, Linux, MacOS and Windows.</p>
-<p>At a minimum, I hope that this knowledge will empower you to make the choice on if you wish to continue to use software that has deliberately unpatched vulnerabilities live in it.</p>
-<p>If you would like to support me, consider buying me a coffee here.</p>
+                <p>Breaking cybersecurity news, news analysis, commentary, and other content from around the world, with an initial focus on the Middle East & Africa, the Asia Pacific, Europe, and Latin America.</p>
+<p>Long heralded as a good idea in theory, Britain will be the first to test whether banning ransom payments actually works.</p>
+<p>The United Kingdom government is banning public sector entities and critical infrastructure organizations from paying off their ransomware attackers in an effort to disrupt the extortion economy.</p>
+<p>Few governments have been as active as the UK's with regard to cybersecurity this year. At the same time as its Cyber Security and Resilience (Network and Information Systems) Bill is moving through Parliament, it's also planning to launch a "National Cyber Action Plan," which, according to a new press release, will do no less than "provide a generational upgrade to the UK's cyber security."</p>
+<p>In teasing the new Action Plan, the office of Dan Jarvis, minister of state for security, announced on Dec. 3 that the country will require organizations of a certain size to report their ransomware attacks. Even more headline-grabbingly, the government will ban ransom payments across the public sector and critical national infrastructure (CNI) providers.</p>
+<p>Related:Japan Pushes Emergency Funding for Cybersecurity as AI-Assisted Breaches Rise</p>
+<p>"It's quite a bold step forward," says Jack Chapman, UK-based senior vice president of threat intelligence for KnowBe4. "People have theorized before that this is a great idea. But this is the first time we're [seeing a government] actually putting it down into a lawful motion."</p>
+<p>The new ban will apply to all public sector organizations, from small schools and medical facilities to critical national organizations and government agencies.</p>
+<p>The UK government characterized it as a "first-of-its-kind ban," which is largely true. Only certain US states — namely North Carolina and Florida, and, to some extent, Ohio — have the same sort of rule in force. At a national level, the closest precedent was in 2023, when 46 national governments aligned with the International Counter Ransomware Initiative (CRI) and non-bindingly pledged not to pay ransoms.</p>
+<p>Organizations that aren't covered by the ransom payment ban and choose to pay their attackers will have to notify the government within 24 hours of the payment being made. To support less well-resourced small and medium-sized businesses, the government also provisioned a £90 million fund to help with cyber defense and incident response.</p>
+<p>"Obviously, the upsides are great," Chapman says of the ban. "We're not paying ransoms, we're not funding crime. Does this make us all more secure? I think the answer has to be 'yes' there."</p>
+<p>Though the payment ban is the most novel of the bunch, it isn't the only ransomware prevention measure soon to go into effect. At the beginning of 2025, the UK Home Office opened a three-month "consultation," during which time they solicited feedback from organizations about a few proposed measures for fighting ransomware. The proposals included banning ransom payments for public sector bodies, creating a larger ransomware payment prevention regime covering all victims across the country, and instituting mandatory ransomware reporting rules.</p>
+<p>Related:AIを活用したサイバー攻撃の増加を受け、日本がサイバーセキュリティへの緊急資金拠出を推進</p>
+<p>Those second and third proposals are being implemented too, to greater or lesser degrees. In a brief statement for Parliament, minister of state Jarvis announced that medium-sized and large organizations will soon be required to report ransomware incidents to the government. Borrowing from now worldwide standard deadlines, organizations will have 72 hours to report their incidents upon discovery, with more detailed reports required within 28 days.</p>
+<p>This week's ransomware rules come off the back of various other UK government actions aimed at fighting national cyber threats, including the Cyber Security and Resilience Bill currently being chewed on by Parliament. "I think the fact we are seeing proactive movements from the government should be welcomed as a whole," Chapman says.</p>
+<p>Kat Sommer, head of government affairs at NCC Group, offers a counterpoint. "The government must be careful not to confuse greater obligation with greater resilience," she says. "The UK already has multiple overlapping regimes, such as the NIS Regulations, UK GDPR breach notification and sector regulators, and we’re expecting further requirements incoming in the Cyber Security and Resilience Bill. Adding a ransomware-specific requirement risks deepening that complexity when security teams are focused on containing an attack and restoring critical services."</p>
+<p>Related:UK Wades Into Tech Sovereignty Amid AI Policy Changes</p>
+<p>Sommer said it's important that any new obligation is integrated into existing frameworks with consistent definitions and a single point of submission. "That is how reporting becomes a tool for national resilience rather than an administrative burden," she says.</p>
+<p>A ban on ransom payments is bound to make public UK organizations less attractive to cybercriminals. Yet if it were as simple as that, other countries would have done this same sort of thing already.</p>
+<p>In practice, banning ransom payments outright introduces all kinds of administrative questions, technical considerations, and theoretical risks. At the simplest level, "Financially motivated crime gangs are increasingly abandoning encryption in favor of threatening to publish stolen data. And if payment is refused, they are likely to publish it regardless," Sommer points out.</p>
+<p>Besides that, she warns that making CNI and public sector organizations less viable "could end up displacing attacks to less‑protected sectors, resulting in an increased target on organizations which lack the resources or cyber capacity of critical infrastructure."</p>
+<p>Logistically, she adds, "There is also a serious question about how far down the supply chain the ban would extend. As the Jaguar Land Rover cyberattack demonstrated, supply chains are far larger than most people appreciate. Would a ban on payments apply to a logistics firm serving a critical infrastructure operator, or a facilities company cleaning their offices? The government needs to define the scope of the ban carefully, as the practical reach of the policy could have unintended consequences."</p>
+<p>Chapman sees more of the positive. If anything is going to get in the way, "It really comes down to: What happens when security is not in place? If we don't have incident response and disaster recovery plans, especially focusing on our core industries like critical infrastructure, medical, energy, what happens when a hospital can't operate? There's potential loss of life, there are potential delays and impacts into broader society. Same with energy, same with anything in that supply chain.</p>
+<p>The consequences can be "quite negative," Chapman says, and victims won't have the option to relieve themselves with ransom payments, imperfect as such a solution may be.</p>
+<p>To reap the relatively surefire benefits of the ban, without exposing the country to theoretical future disaster, Chapman argues that "the big thing the government has to ensure is these organizations are prepared, and their toolkits are tested ahead of time."</p>
+<p>"I think that's the one gap," he says. "If the government can cross that gap, then there's only net benefits to this going forward." The prospect of closing that gap will be clearer when the UK releases its National Cyber Action Plan later this month.</p>
+<p>Nate Nelson is a journalist and award-winning scriptwriter. In addition to Dark Reading he writes for Darknet Diaries, the most popular show in cybersecurity across all media.</p>
+<p>He began his career as a freelancer, ghostwriting Forbes and CNBC op-eds for executives in tech and finance. Then he transitioned to journalism at Threatpost, where he covered cybersecurity news and trends. Throughout those years he co-created a cybersecurity podcast, Malicious Life, which in its day climbed into the Top 20 technology podcasts charts on Apple Podcasts and Spotify.</p>
+<p>He holds degrees from New York University and Bard College. As a born and bred New Yorker, he enjoys a superiority complex, but is polite enough to keep it to himself.</p>
+<p>Mirai's IoT/OT Threat Dominance Exposes Persistent Security Gaps</p>
+<p>CISA Adds Critical Azure API Flaw to KEV Catalog</p>
+<p>FBI: Artex Won't Wait for Human-Speed Containment Measures</p>
+<p>Mirai's IoT/OT Threat Dominance Exposes Persistent Security Gaps</p>
+<p>CISA Adds Critical Azure API Flaw to KEV Catalog</p>
+<p>FBI: Artex Won't Wait for Human-Speed Containment Measures</p>
+<p>Cyberattacks on Ghanaian Banks Spark Fears of 'AI Swarms'</p>
+<p>API Security Weaknesses Trigger Massive Welfare Fraud in South Africa</p>
+<p>Cyprus Becomes Espionage Target for Iranian Hackers</p>
+<p>Latin America Sees Cyberattacks on Ports, Pipelines & Manufacturing</p>
+<p>'God Mode' Flaws Could Wreak Border-Control Havoc</p>
+<p>Want more Dark Reading stories in your Google search results?</p>
+<p>Copyright © 2026 TechTarget, Inc. d/b/a Informa TechTarget. This website is owned and operated by Informa TechTarget, part of a global network that informs, influences and connects the world’s technology buyers and sellers. All copyright resides with them. Informa PLC’s registered office is 5 Howick Place, London SW1P 1WG. Registered in England and Wales. TechTarget, Inc.’s registered office is 275 Grove St. Newton, MA 02466.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://mrbruh.com/zoom/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.darkreading.com/cybersecurity-operations/uk-ban-ransom-payments-mandate-incident-reporting" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

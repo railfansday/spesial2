@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>How UK AISI and EvalEval Are Making Benchmark Results Reproducible</title>
+    <title>From Sequential to Parallel Maximum Subarray Sum</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9804.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,34 +15,342 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>How UK AISI and EvalEval Are Making Benchmark Results Reproducible</h1>
+        <h1>From Sequential to Parallel Maximum Subarray Sum</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/evaleval-aisi/thumbnail.png" alt="How UK AISI and EvalEval Are Making Benchmark Results Reproducible" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/evaleval-aisi/thumbnail.png" alt="How UK AISI and EvalEval Are Making Benchmark Results Reproducible" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>The EvalEval Coalition is thrilled to share that the UK AI Security Institute (AISI) is using EvalEval's infrastructure to openly share evaluation results, supporting more reproducible and verifiable evaluation science.</p>
-<p>AISI and EvalEval have previously collaborated on research that began at a joint workshop alongside NeurIPS 2025, and feedback from the Institute has helped shape the Every Eval Ever (EEE) schema. This next phase of the collaboration puts that shared infrastructure into practice.</p>
-<p>As AI deployment accelerates, evaluations are becoming increasingly important sources of evidence about model and system performance. Yet results are reported across many formats, platforms, and outlets, often without enough information to reproduce them. Running the evaluations again may itself be prohibitively expensive.</p>
-<p>EvalEval's mission is to improve this ecosystem through a shared reporting schema, Every Eval Ever, and an open platform, Evaluation Cards, that brings evaluation results and the information needed to interpret them into a common structure.</p>
-<p>This builds naturally on AISI's work to make evaluation more efficient through OptStop, more statistically rigorous through HiBayES, and more standardised in areas including transcript analysis and capability elicitation. Together, AISI and EvalEval are working to diagnose gaps in evaluation reporting and build shared infrastructure to close them.</p>
-<p>Transcript-level transparency matters not only for reproducibility, but also for analysis and diagnosis. In this new phase of the collaboration, AISI is making publicly reported evaluation methods and findings available through Evaluation Cards where appropriate. The release includes verified results, context, and configuration information for the five benchmarks in the paper's main experiment:</p>
-<p>These results cover six frontier models: Claude Opus 4, Claude Opus 4.5, Claude Opus 4.6, GPT-5, GPT-5.2, and GPT-5.4. The release also includes results from two related cyber evaluations—Cyber CTFs and The Last Ones—which use a different, partially overlapping set of models. The data accompany AISI's paper, How Inference Compute Shapes Frontier LLM Evaluation, which studies how benchmark performance depends on inference-time compute and evaluation protocol.</p>
-<p>Performance on Humanity's Last Exam changes with evaluation protocol and inference compute. Each curve shows the cumulative share of attempted tasks solved within a given token count, using the earliest observed success per task. When models received correctness feedback from an oracle after each attempt, they continued to solve additional tasks as token use increased.</p>
-<p>When results are openly released with setup information, researchers and practitioners can examine individual studies more closely and compare findings across the wider ecosystem. Where other reports lack these details, releases like AISI's provide verified reference points for interpreting evaluations in context—for example, by helping researchers understand how setup choices may influence reported performance. As more evaluators adopt EEE, open comparisons like these can support broader and more reliable meta-research.</p>
-<p>AISI's Terminal-Bench 2.0 results alongside other reported evaluations for the same models, under different evaluation setups.</p>
-<p>We are excited about this adoption and look forward to further standardising and sharing evaluations with AISI and other AI evaluation organisations.</p>
-<p>The EvalEval Coalition is a research community developing scientifically grounded research and robust deployment infrastructure for the evaluation ecosystem. Its goal is to improve evaluation science, address the lack of consensus around documenting evaluation applicability and utility, and broaden coverage of the impacts that matter for scientific research and policy analysis.</p>
-<p>The coalition's flagship projects include Every Eval Ever, a shared schema and repository for evaluation results, and Evaluation Cards, which combines benchmark metadata, evaluation-run data, and model metadata into interpretable records. Together, they make it easier to understand when apparently similar scores were produced under meaningfully different conditions.</p>
-<p>The UK AI Security Institute is a research organisation within the UK government's Department for Science, Innovation and Technology. Its mission is to equip governments with a scientific understanding of the risks posed by advanced AI. AISI conducts research and builds infrastructure to understand advanced AI capabilities and impacts, develop and test mitigations, and inform policy.</p>
-<p>The line that matters for practitioners is quiet: apparently similar scores can be produced under meaningfully different conditions.</p>
-<p>Once you've watched a benchmark move just by changing inference-time compute or the elicitation protocol, "Model A beat Model B on X" without a card is marketing, not comparison. Evaluation Cards that ship verified results with configuration — especially transcript-level context where it's appropriate — are how eval becomes a contract instead of a leaderboard screenshot.</p>
-<p>One ask I'd put to teams adopting EEE: which fields get skipped first under deadline pressure (seed, tool access, attempt budget, oracle feedback), and do you treat a missing field as "do not cite the delta" rather than "assume defaults"?</p>
-<p>Reproducible reporting won't remove disagreement. It will make the disagreement about the right variables.</p>
+                <p>I recently attended the biweekly meeting of the Futhark research
+group. During the meeting, Troels
+Henriksen pointed out an interesting strategy for deriving the
+maximum subarray sum monoid from its definition. Many people have worked
+on this problem, including Martin
+Elsman from our section, and it is surprisingly hard to do in a way
+that is easy to understand. This blog post derives the maximum subarray
+sum monoid from its sequential definition in an elegant way. I do not
+know whether this kind of derivation has been done before, but either
+way, this post explains it.</p>
+<p>First of all, what is the maximum subarray sum monoid? Well, it is a
+monoid that can be
+used in a reduce to
+solve the maximum subarray problem. This is nice since then we can read
+the input once and compute the maximum subarray sum in parallel. Now,
+what is the maximum
+subarray problem? It is the problem of finding a contiguous subarray
+of an input array whose sum is as large as possible.</p>
+<p>For example, in the array below the best contiguous subarray is
+[4, -1, 2, 1], so the maximum subarray sum is 6:</p>
+<p>We can solve the problem with Kadane’s algorithm, here written in
+C-style pseudocode:</p>
+<p>This also reads the input only once, but it is sequential. We can
+also write the algorithm in a data-parallel functional language like
+Futhark. Futhark has no -i32.inf, but we pretend it does,
+to keep the code close to the math:</p>
+<p>But wait a second: Futhark will try to parallelize
+reduce and scan, whereas in Haskell
+scanl is performed sequentially, so there this would not be
+an issue. For the Futhark version to be correct, both
+max\max
+and
+λsx→max⁡{s,0}+x\lambda s~x \to
+\max\{s, 0\} + x must be associative and
+form monoids with the smallest possible integer as the neutral
+element.</p>
+<p>Here we return to a previous blog post of mine about monoid
+composition, which derived the maximum subarray sum monoid, but not
+satisfactorily, because it required some creativity. In that post we
+worked over the set
+ℤ¯=ℤ∪{−∞}\overline{\mathbb{Z}} =
+\mathbb{Z} \cup \{-\infty\}, which has a
+smallest element. So to check whether this is a valid way of expressing
+Kadane’s algorithm in Futhark, we have to determine whether both
+(ℤ¯,max⁡,−∞)(\overline{\mathbb{Z}}, \max, -\infty)
+and
+(ℤ¯,λsx→max⁡{s,0}+x,−∞)(\overline{\mathbb{Z}}, \lambda s~x \to \max\{s, 0\} + x, -\infty)
+are monoids. It is easy to see that the first one is; it is part of the
+tropical
+semiring, which also appeared in the monoid composition post.</p>
+<p>Now, is the second one a monoid? No. Writing
+s⋆x=max⁡{s,0}+xs \mspace{1mu}\star\mspace{1mu} x = \max\{s, 0\} + x,
+it is not associative:</p>
+<p>(3⋆−5)⋆0=0≠3=3⋆(−5⋆0),(3 \mspace{1mu}\star\mspace{1mu} -5) \mspace{1mu}\star\mspace{1mu} 0 = 0 \neq 3 = 3 \mspace{1mu}\star\mspace{1mu} (-5 \mspace{1mu}\star\mspace{1mu} 0),</p>
+<p>and
+−∞-\infty
+is only a left identity, since
+s⋆−∞=−∞≠ss \mspace{1mu}\star\mspace{1mu} -\infty = -\infty \neq s
+for finite
+ss.
+So the scan is invalid, and no choice of neutral element can save
+it.</p>
+<p>The trick is to stop scanning over numbers and scan over functions
+instead. Let the input be the sequence
+x1,x2,…,xnx_1, x_2, \dots, x_n.
+For a fixed element
+xx,
+the step
+s⋆x=max⁡{s,0}+xs \mspace{1mu}\star\mspace{1mu} x = \max\{s, 0\} + x
+is a function of the state
+ss.
+In the tropical semiring, where
+max\max
+plays the role of
+++
+and
+++
+plays the role of
+⋅\cdot,
+the number
+00
+plays the role of
+11,
+so the step is the tropical version of
+(s+1)⋅x=x⋅s+x(s + 1) \mspace{1mu}\cdot\mspace{1mu} x = x \mspace{1mu}\cdot\mspace{1mu} s + x.
+Multiplying out the same way, using that
+++
+distributes over
+max\max,
+gives
+max⁡{s,0}+x=max⁡{s+x,x}\max\{s, 0\} + x = \max\{s + x,\;
+x\}. In ordinary arithmetic an affine
+function is
+λs.a⋅s+c\lambda s.~a \mspace{1mu}\cdot\mspace{1mu} s + c;
+in the tropical semiring it becomes</p>
+<p>fa,c(s)=max⁡{s+a,c}.f_{a,c}(s) = \max\{s + a,\; c\}.</p>
+<p>So the step for element
+xx
+is the affine function
+fx,xf_{x,x},
+with
+a=xa = x
+and
+c=xc = x.
+The identity is
+f0,−∞f_{0,-\infty},
+and Kadane’s state after the first
+kk
+elements is</p>
+<p>sk=(fxk,xk∘⋯∘fx1,x1)(−∞).s_k = (f_{x_k,x_k} \mspace{1mu}\circ\mspace{1mu} \cdots \circ f_{x_1,x_1})(-\infty).</p>
+<p>Function composition is always associative, with the identity
+function as its neutral element, so the problem with the scan
+disappears. What matters now is that we can compose affine functions
+efficiently. In ordinary arithmetic an affine function can be
+represented by a matrix</p>
+<p>L(λs.a⋅s+c)=[ac01],L(\lambda s.~a \mspace{1mu}\cdot\mspace{1mu} s + c) = \begin{bmatrix} a & c \\ 0 & 1 \end{bmatrix},</p>
+<p>since multiplying it with
+(s,1)(s, 1)
+gives
+(a⋅s+c,1)(a \mspace{1mu}\cdot\mspace{1mu} s + c, 1).
+Composition then becomes matrix multiplication,
+L(g∘f)=L(g)L(f)L(g \mspace{1mu}\circ\mspace{1mu} f) = L(g)\,L(f).
+The same works in the tropical semiring, where
+00
+is replaced by
+−∞-\infty
+(the neutral element of
+max\max)
+and
+11
+by
+00
+(the neutral element of
+++):</p>
+<p>L(fa,c)=[ac−∞0].L(f_{a,c}) = \begin{bmatrix} a & c \\ -\infty & 0 \end{bmatrix}.</p>
+<p>Multiplying two such matrices, with
+max\max
+in place of
+++
+and
+++
+in place of
+⋅\cdot,
+gives</p>
+<p>L(fa2,c2)L(fa1,c1)=[a1+a2max⁡{c2,c1+a2}−∞0]=L(fa1+a2,max⁡{c2,c1+a2}),L(f_{a_2,c_2})\,L(f_{a_1,c_1})
+= \begin{bmatrix} a_1 + a_2 & \max\{c_2,\, c_1 + a_2\} \\ -\infty & 0 \end{bmatrix}
+= L(f_{a_1 + a_2,\; \max\{c_2,\, c_1 + a_2\}}),</p>
+<p>so affine functions stay affine under composition. The bottom row
+never changes, so every function we meet is just a pair
+(a,c)(a, c):
+aa
+is the sum so far and
+cc
+is the best suffix so far.</p>
+<p>This is a two-pass approach: the scan writes an intermediate array
+that the reduce then reads, which adds overhead in memory traffic. But
+this is just a scan feeding into a reduce, so the goal now is to rewrite
+it as a single reduce with one monoid, using the monoid composition
+rule.</p>
+<p>Recall the composition rule from the monoid
+composition post. Given a non-commutative semiring
+(A,⊕,⊗,0,1)(A, \oplus, \otimes, 0, 1),
+define on pairs</p>
+<p>(a1,b1)⋈(a2,b2)=(a1⊗a2,b1⊕a1⊗b2).(a_1, b_1) \bowtie (a_2, b_2) = (a_1 \mspace{1mu}\otimes\mspace{1mu} a_2,\; b_1 \oplus a_1 \mspace{1mu}\otimes\mspace{1mu} b_2).</p>
+<p>This is a monoid with neutral element
+(1,0)(1, 0),
+and reducing the pairs
+(ak,ak)(a_k,
+a_k) with it gives</p>
+<p>(a1,a1)⋈(a2,a2)⋈⋯⋈(an,an)=(a1⊗a2⊗⋯⊗an,a1⊕(a1⊗a2)⊕(a1⊗a2⊗a3)⊕⋯⊕(a1⊗a2⊗⋯⊗an)).\begin{gathered}
+(a_1, a_1) \bowtie (a_2, a_2) \bowtie \cdots \bowtie (a_n, a_n) \\ = \\
+\big(a_1 \mspace{1mu}\otimes\mspace{1mu} a_2 \mspace{1mu}\otimes\mspace{1mu} \cdots \otimes a_n,\; a_1 \oplus (a_1 \mspace{1mu}\otimes\mspace{1mu} a_2)
+\oplus (a_1 \mspace{1mu}\otimes\mspace{1mu} a_2 \mspace{1mu}\otimes\mspace{1mu} a_3) \oplus \cdots \oplus (a_1 \mspace{1mu}\otimes\mspace{1mu} a_2
+\mspace{1mu}\otimes\mspace{1mu} \cdots \otimes a_n)\big).
+\end{gathered}</p>
+<p>The second component of the result is a reduce of a scan, which is
+exactly what our parallel scan-reduce version of Kadane’s algorithm
+computes. The goal now is to see whether this formulation can be
+expressed as a single monoid using monoid composition. Since the scan
+applies
+fx1,x1f_{x_1,x_1}
+first, we take
+f⊗g=g∘ff \mspace{1mu}\otimes\mspace{1mu} g =
+g \mspace{1mu}\circ\mspace{1mu} f, and
+⊕\oplus
+is the pointwise maximum,
+(f⊕g)(s)=max⁡{f(s),g(s)}(f \oplus g)(s) =
+\max\{f(s), g(s)\}.</p>
+<p>First of all, both operations are associative and have identity
+elements. Function composition is always associative, with the identity
+function as its identity. The pointwise maximum inherits associativity
+from
+max\max
+on numbers, with the constant function
+λs.−∞\lambda s.~-\infty
+as its identity.</p>
+<p>Secondly, we need left distributivity,
+f⊗(g⊕h)=(f⊗g)⊕(f⊗h)f \mspace{1mu}\otimes\mspace{1mu} (g \oplus h) = (f \mspace{1mu}\otimes\mspace{1mu} g)
+\oplus (f \mspace{1mu}\otimes\mspace{1mu} h),
+which in terms of
+∘\circ
+says that function composition distributes over the maximum. By the
+definitions of
+∘\circ
+and
+⊕\oplus,
+for every
+ss,</p>
+<p>((g⊕h)∘f)(s)=(g⊕h)(f(s))=max⁡{g(f(s)),h(f(s))}=max⁡{(g∘f)(s),(h∘f)(s)}=((g∘f)⊕(h∘f))(s),\begin{aligned}
+((g \oplus h) \mspace{1mu}\circ\mspace{1mu} f)(s) &= (g \oplus h)(f(s)) \\
+&= \max\{g(f(s)),\, h(f(s))\} \\
+&= \max\{(g \mspace{1mu}\circ\mspace{1mu} f)(s),\, (h \mspace{1mu}\circ\mspace{1mu} f)(s)\} \\
+&= ((g \mspace{1mu}\circ\mspace{1mu} f) \oplus (h \mspace{1mu}\circ\mspace{1mu} f))(s),
+\end{aligned}</p>
+<p>so
+(g⊕h)∘f=(g∘f)⊕(h∘f)(g \oplus h) \mspace{1mu}\circ\mspace{1mu} f = (g \mspace{1mu}\circ\mspace{1mu} f) \oplus (h \mspace{1mu}\circ\mspace{1mu} f),
+that is,
+f⊗(g⊕h)=(f⊗g)⊕(f⊗h)f \mspace{1mu}\otimes\mspace{1mu}
+(g \oplus h) = (f \mspace{1mu}\otimes\mspace{1mu} g) \oplus (f \mspace{1mu}\otimes\mspace{1mu} h).
+The right-sided law can be shown too, but it is not actually needed for
+monoid composition.</p>
+<p>The last property that remains to be shown is right annihilation,
+f⊗(λs.−∞)=λs.−∞f \mspace{1mu}\otimes\mspace{1mu}
+(\lambda s.~-\infty) = \lambda s.~-\infty.
+By the definition of
+∘\circ,
+for every
+ss,</p>
+<p>((λs.−∞)∘f)(s)=(λs.−∞)(f(s))=−∞,((\lambda s.~-\infty) \mspace{1mu}\circ\mspace{1mu} f)(s) = (\lambda s.~-\infty)(f(s)) = -\infty,</p>
+<p>so
+(λs.−∞)∘f=λs.−∞(\lambda s.~-\infty) \mspace{1mu}\circ\mspace{1mu} f = \lambda s.~-\infty.
+Left annihilation,
+(λs.−∞)⊗f=λs.−∞(\lambda s.~-\infty) \mspace{1mu}\otimes\mspace{1mu} f = \lambda s.~-\infty,
+does not hold in general. By the definition of
+∘\circ,
+for every
+ss,</p>
+<p>(f∘(λs.−∞))(s)=f((λs.−∞)(s))=f(−∞),(f \mspace{1mu}\circ\mspace{1mu} (\lambda s.~-\infty))(s) = f((\lambda s.~-\infty)(s)) = f(-\infty),</p>
+<p>and
+f(−∞)f(-\infty)
+is not
+−∞-\infty
+in general, for example
+fx,x(−∞)=max⁡{−∞+x,x}=xf_{x,x}(-\infty) =
+\max\{-\infty + x,\; x\} = x. Luckily,
+left annihilation is not needed for monoid composition either. Now we
+can construct the maximum subarray sum monoid using the monoid
+composition rule.</p>
+<p>Applying the rule to two pairs of affine functions gives</p>
+<p>=(fa1,c1,fb1,d1)⋈(fa2,c2,fb2,d2)=(fa1,c1⊗fa2,c2,fb1,d1⊕fa1,c1⊗fb2,d2)=(fa2,c2∘fa1,c1,fb1,d1⊕(fb2,d2∘fa1,c1))=(fa1+a2,max⁡{c2,c1+a2},fb1,d1⊕fa1+b2,max⁡{d2,c1+b2})=(fa1+a2,max⁡{c2,c1+a2},fmax⁡{b1,a1+b2},max⁡{d1,d2,c1+b2}),\begin{aligned}
+&\phantom{=} (f_{a_1,c_1}, f_{b_1,d_1}) \bowtie (f_{a_2,c_2}, f_{b_2,d_2}) \\
+&= (f_{a_1,c_1} \mspace{1mu}\otimes\mspace{1mu} f_{a_2,c_2},\; f_{b_1,d_1} \oplus f_{a_1,c_1} \mspace{1mu}\otimes\mspace{1mu} f_{b_2,d_2}) \\
+&= (f_{a_2,c_2} \mspace{1mu}\circ\mspace{1mu} f_{a_1,c_1},\; f_{b_1,d_1} \oplus (f_{b_2,d_2} \mspace{1mu}\circ\mspace{1mu} f_{a_1,c_1})) \\
+&= (f_{a_1 + a_2,\, \max\{c_2,\, c_1 + a_2\}},\; f_{b_1,d_1} \oplus f_{a_1 + b_2,\, \max\{d_2,\, c_1 + b_2\}}) \\
+&= (f_{a_1 + a_2,\, \max\{c_2,\, c_1 + a_2\}},\; f_{\max\{b_1,\, a_1 + b_2\},\, \max\{d_1,\, d_2,\, c_1 + b_2\}}),
+\end{aligned}</p>
+<p>where the last step uses that the maximum of two affine functions is
+again affine. For every
+ss,</p>
+<p>(fa,c⊕fa′,c′)(s)=max⁡{fa,c(s),fa′,c′(s)}=max⁡{max⁡{s+a,c},max⁡{s+a′,c′}}=max⁡{max⁡{s+a,s+a′},max⁡{c,c′}}=max⁡{s+max⁡{a,a′},max⁡{c,c′}}=fmax⁡{a,a′},max⁡{c,c′}(s),\begin{aligned}
+(f_{a,c} \oplus f_{a',c'})(s) &= \max\{f_{a,c}(s),\; f_{a',c'}(s)\} \\
+&= \max\{\max\{s + a,\; c\},\; \max\{s + a',\; c'\}\} \\
+&= \max\{\max\{s + a,\; s + a'\},\; \max\{c,\; c'\}\} \\
+&= \max\{s + \max\{a,\; a'\},\; \max\{c,\; c'\}\} \\
+&= f_{\max\{a,a'\},\, \max\{c,c'\}}(s),
+\end{aligned}</p>
+<p>where the third step rearranges the terms, since
+max\max
+is associative and commutative, and the fourth step uses that
+++
+distributes over
+max\max.
+Writing each pair of functions as the four numbers
+(a,c,b,d)(a, c, b, d),
+the monoid is</p>
+<p>$$
+(a_1, c_1, b_1, d_1) \bowtie (a_2, c_2, b_2, d_2) \\
+= \\
+(a_1 + a_2,\; \max\{c_2,\, c_1 + a_2\},\; \max\{b_1,\, a_1 + b_2\},\;
+\max\{d_1,\, d_2,\, c_1 + b_2\}). $$</p>
+<p>The neutral element is
+(1,0)=(f0,−∞,f−∞,−∞)=(0,−∞,−∞,−∞)(1, 0) = (f_{0,-\infty}, f_{-\infty,-\infty}) = (0,
+-\infty, -\infty, -\infty), each input
+element
+xx
+becomes
+(fx,x,fx,x)=(x,x,x,x)(f_{x,x}, f_{x,x})
+= (x, x, x, x), and the answer is the
+second function applied to
+−∞-\infty,
+which is
+fb,d(−∞)=df_{b,d}(-\infty) = d.
+This is the maximum subarray sum monoid from the previous post, with the
+components in the order
+(a,c,b,d)(a, c, b, d)
+instead of
+(a,b,c,d)(a, b, c, d).</p>
+<p>In Futhark, again pretending that -i32.inf exists, the
+scan followed by a reduce becomes a single reduce:</p>
+<p>One thing you might notice is that the monoid composition rule is
+exactly the same as affine function composition formulated with matrix
+multiplication. This was pointed out to me by Oleg
+Kiselyov, and it is a very nice and straightforward way to show that
+monoid composition is associative, through the fact that matrix
+multiplication is associative. And when you multiply out the matrices,
+you can figure out which properties are important for composing the two
+monoids. This also makes it interesting that a scan feeding directly
+into a reduce can be thought of as affine function composition.</p>
+<p>I enjoy that the derivation becomes mechanical: you can see how to go
+from the sequential version to the parallel one. On the other hand, you
+may have less intuition for how the parallel version actually works,
+even though you can derive it. In the derivation from my monoid
+composition blog post, it is interesting to observe that you can compute
+the maximum prefix sum and the maximum suffix sum, and then the maximum
+subarray sum is either the maximum subarray sum of one of the two parts,
+or the maximum suffix sum of the left part plus the maximum prefix sum
+of the right part. I believe that derivation gives a much clearer
+intuition for how the monoid works, but it is much less clear why it
+actually is a monoid.</p>
+<p>I think it is also interesting to think about what else this approach
+could be applied to. I believe it does not apply to much, since you need
+to exploit a distributive property. Annihilation and identity elements
+are much less of a problem, as I discussed in my previous blog post.</p>
+<p>I still believe this kind of proof is worthwhile, even though I do
+not know how generally applicable it is. Hopefully there are other use
+cases.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/evaleval-aisi" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://liljedue.dk/blog/maximum-subarray-sum/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

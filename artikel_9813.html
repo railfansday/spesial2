@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>What AI math is like: a look into the sub-n-log-n multiplication algorithm</title>
+    <title>Granite 4.2 LLMs: How They&#x27;re Built</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9813.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,392 +15,84 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>What AI math is like: a look into the sub-n-log-n multiplication algorithm</h1>
+        <h1>Granite 4.2 LLMs: How They&#x27;re Built</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
         
         <div class="article-body">
+            <img src="https://cdn-uploads.huggingface.co/production/uploads/65cc2c288ebd392213e58899/XHWV2L_wZsFe3ekksCgvQ.webp" alt="Granite 4.2 LLMs: How They&#x27;re Built" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://cdn-uploads.huggingface.co/production/uploads/65cc2c288ebd392213e58899/XHWV2L_wZsFe3ekksCgvQ.webp" alt="Granite 4.2 LLMs: How They're Built" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Recently, AI has made a significant number of algorithmic
-discoveries: sub-n-log-n
-integer multiplication, matrix
-multiplication in O(n9/4), disproving
-the exponential time hypothesis, a quantum
-quasi-polynomial attack on lattices, and there are reports of more
-cryptographic attacks soon to come. As of the time of this writing, the
-most-feared is a rumored O(n1/3) attack on elliptic curves,
-which would move some existing real-world cryptography deployments into
-the realm of (albeit very very expensive) practical attackability.
-However, most - but not all - of the results appear "galactic" -
-impressive asymptotic runtimes, but with constant factors so large that
-they do not matter at any practical sizes.</p>
-<p>This article will describe in detail one of the above results
-- specifically, how sub-n-log-n multiplication works. The goal
-of this is not to gain any direct value from a particular multiplication
-algorithm that is galactic and in any case already
-not optimal. Rather, it's to shine a light on some deeper questions
-that the above results have caused many of us to start pondering:</p>
-<p>To understand sub-n-log-n multiplication, we need to first understand
-the "classic", quite elegant, \(O(n *
-log(n)^{1+\epsilon})\) algorithm for multiplying two
-integers. Here is how it works:</p>
-<p>The core ingredient is the Fast Fourier
-Transform (FFT) (note: sometimes you will see people saying
-"number-theoretic transform" (NTT) instead). The algorithm:</p>
-<p>The algorithm is \(O(n *
-log(n)^{1+\epsilon})\) because:</p>
-<p>In our improved algorithm, we will keep the above fundamental
-structure, except we will implement the FFT (and inverse FFT, which as
-you can see above is basically the same thing with a tiny tweak) in a
-different and asymptotically more efficient way.</p>
-<p>Here, instead of working over a power-of-two width, we will work over
-a width that is a product of distinct primes. As it turns out, if you
-reorder \(p_1 *
-p_2 * ... * p_k\) values into a k-dimensional
-hyper-rectangle, where index \(x\) in the full list gets put into
-position \((x\
-mod\ p_1, x\ mod\ p_2\ ...\ x\ mod\ p_k)\), then you do a
-size \(p_i\) FFT
-along each axis, and then you shift back, you get a valid FFT of the
-whole thing. Here's what this looks like for 3 Ã 5:</p>
-<p>For this kind of decomposition, you can only use each prime once.
-Hence, as the width goes up, the primes you use will get bigger and
-bigger - scaling roughly with \(log(w)\). Fortunately, we have
-efficient - less concretely efficient but still asymptotically
-\(O(n *
-log(n)^{1+\epsilon})\) - ways to do these FFTs. One of
-these is Rader's
-algorithm. Here's what a size-3 Rader looks like internally:</p>
-<p>The core ingredient in each of the Raders is the "\(\sqrt{NOT}\) gate", the 2Ã2 matrix
-that we multiply the pair of values by in each "butterfly" step. This
-matrix is called \(\sqrt{NOT}\) because if you apply it
-twice it sends \((a,
-b)\) to \((b,
-a)\). Larger Raders are similarly a mix of \(\sqrt{NOT}\) matrices and per-item
-multiplications at specific points.</p>
-<p>Now, here is the core trick. Instead of doing the FFTs along each
-dimension (ie. each prime) one after the other, we do all of them in
-parallel. We structure it so that the butterflies are done at the
-same time wherever possible. Whenever there are butterflies
-happening along k dimensions simultaneously, we replace them with a
-k-dimensional Walsh transform.</p>
-<p>The paper also uses a different advanced FFT algorithm that similarly
-can be broken down into parts that get tensored with each other: Bluestein's
-algorithm.</p>
-<p>Now, what is a k-dimensional Walsh transform? The simplest definition
-to understand is: it's the function that you get by arranging \(2^k\)
-numbers into a \(k\)-dimensional hypercube and then
-applying the \(\sqrt{NOT}\) matrix along one
-dimension at a time. But the point here is that we will have an
-algorithm that can do k-dimensional Walsh transforms - at least if \(k\) is
-large and there's a heck of a whole lot of transforms that can be run in
-a batch - just a little bit faster.</p>
-<p>(Technically, this is slightly different from what's formally
-called a Walsh transform, but the two are equivalent and can be
-transformed into each other with a simple per-element multiplication
-layer)</p>
-<p>Now, let's focus on the remaining problem. You have a heck of a lot
-of Walshes, and you want to compute them slightly faster. First, let's
-remember what a Walsh is. You have \(2^k\) values in a \(k\)-dimensional hybercube, and you
-apply the \(\sqrt{NOT}\) matrix along one axis
-(ie. dimension) at a time.</p>
-<p>At each point, we track each hypercube's "type" (the AI paper uses
-"frame"). The type refers to the "step" along a Walsh that a
-partially-Walshed hypercube is at. You can add or subtract together
-hypercubes of the same type, but not of different types. For now, we are
-representing types via a bitfield, the 1s are the axes that have already
-been transformed along.</p>
-<p>Now, let's do something that is not yet useful, but is interesting.
-Let's say we have two Walshes. One thing that is valid to do is: instead
-of treating the starting state as \(000...0\) and the ending state as
-\(111...1\),
-you can make the starting state whatever you want, as long as the ending
-state is the exact opposite. Here, we'll make the starting state \(100...0\) and
-the ending state \(011...1\):</p>
-<p>Now, let's add some more moving parts. We will introduce a "shear"
-phase that does a series of additions and subtractions, to put X into
-the position of the Y and vice versa:</p>
-<p>Here, you can already see the goal that we are getting towards. The
-left value starts at \(100...0\) and ends at \(111...1\),
-and the right value starts at \(000...0\) and ends at \(011...1\). So
-in principle, we're only moving \(2k-2\) steps. But there's a problem:
-to get the right value to be in a compatible "type" to the left value,
-we need to flip its first bit to \(1\) at some point, and then we need
-to flip it back to \(0\). So we're still doing \(2k\) steps.
-That is what the remaining construction will be fixing.</p>
-<p>(We're also doing extra linear work with the shears, but remember:
-Walshes are super-linear and linear work is linear, so reasoning purely
-asymptotically, linear work does not matter)</p>
-<p>Here is the full construction. For now, we will track only one of the
-three shears:</p>
-<p>First of all, "types" are no longer just a bitfield of
-axes. As it turns out, you can do a Walsh not just by going one
-axis at a time, but also by going one direction at a time, eg.
-a diagonal that moves along the first, third and fourth axis
-simultaneously is a direction.</p>
-<p>The main rule is that the directions must be odd-weight and
-even-intersection. That is, instead of \(\sqrt{NOT}\)-ing each pair of values
-\(x\) and
-\(y\) which
-differ along only one coordinate in the hypercube, you can choose a
-direction \(d_i\), and \(\sqrt{NOT}\) each pair \((x, x \oplus
-d_i)\) (that's xor). The \(d_i\) must have an odd number of
-ones, and any \(d_i
-\land d_j\) (that's and) must have an even number of ones.
-(The mathematical term for this pair of criteria is "orthonormal over
-\(F_2\)").</p>
-<p>Directions of weight 3 mod 4 must also use \(\sqrt{NOT}^{-1}\) instead of \(\sqrt{NOT}\).</p>
-<p>Introducing non-axis-parallel directions is crucial because over
-\(d\)
-dimensions, there are only \(d\) axis-parallel directions, but
-once you allow weight-3 directions, there are \(\approx
-\frac{dÂ³}{6}\) of them. This lets us have \(\approx
-\frac{dÂ³}{6}\) \((X, Y)\) pairs, and our approach for
-saving a step on each of those wires (so, \(O(dÂ³)\) savings) involves
-introducing \(d\) "center" wires that will have to
-incur \(O(dÂ²)\)
-"extra" steps.</p>
-<p>Second, instead of shearing between each \(X\)
-and \(Y\) directly, we are using
-go-between wires.</p>
-<p>Third, we are using some clever geometry to make sure that
-most of the go-between wires assigned to a particular \(X\)
-never need to interact with that \(X\). This
-is crucial, because each \((X, Y)\) pair as assigned gets a
-direction \(D\),
-and:</p>
-<p>The solution is to create two types of go-betweens, called
-side wires and center wires. Roughly,
-center wires are a small number of wires that carry a lot, but not all,
-of the information about \(X\), and side wires apply the
-corrections.</p>
-<p>For each \((X,
-Y)\) pair, there is one side wire for every other
-direction that is orthogonal to that pair (ie. intersects along 0 or 2
-axes). There are only \(d+1\) center wires: one for each
-dimension (ie. axis), plus one global center wire.</p>
-<p>The problem we are solving: how to add \(X\) to \(Y\)?</p>
-<p>In the first \(d\) center wires, the k'th wire gets
-the \(X\) value
-from each direction that contains axis \(k\). The last wire gets all \(X\) values.
-Thus, in total, for example, if we take the \(d=5\) case, \(c_1\) gets
-the X values from directions \(123, 124, 125, 134, 135,
-145\) (here, "123" is the direction that goes along the
-first, second and third dimension), and the final \(c_*\) wire
-gets all ten directions.</p>
-<p>Then, if you want to recover just the value for direction \(123\), you
-do:</p>
-<p>Sides with zero intersecting axes get a
-plus, sides with two intersecting axes get a minus. In this example
-(five dimensions), zero intersection is not possible so all sides get
-subtracted, with six or more dimensions it becomes possible so some
-sides will get added.</p>
-<p>Now, to do this adding and subtracting
-inside of a gadget where we can "borrow" wires that are themselves
-values we are computing over, we do a standard reversible-computing
-trick: if some go-between wire s has a pre-existing value you don't
-know, and you want to use it to add x to wire y, then you first subtract
-s from y, then add x to s, then add s to y, then subtract x from
-s:</p>
-<p>The diagram further above is basically this, except with the role of
-\(s\) split
-between \(S\) wires
-and \(C\)
-wires.</p>
-<p>We have added \(X\) into \(Y\) through a combination of center wires and side
-wires. Each side wire never shares a type with \(X\). It only shares a type with a
-different \(X'\),
-that is perpendicular to the \(X\) we
-are focusing on. Hence, if \(X\) has direction \(D\), the side wire's path is: 0 â D â ALL-BUT-D â ALL,
-which is a valid "path" for a Walsh. The center wires have to go back
-and forth between type 0 and type ALL, but that's fine because there
-are \(d+1\) center wires for \(\approx
-\frac{dÂ³}{6}\) \((X, Y)\) pairs.</p>
-<p>Thus, in total, we have "wasted" \(2d(d+1)\) extra steps moving the
-center wires back and forth between types, and gained two steps among
-each \(\approx
-\frac{dÂ³}{6}\) \((X, Y)\) pairs. And so, it seems
-like we win: we've done \(N\) Walshes with \(O(N)\)
-linear work plus slightly-less-than-\(N\) nonlinear work.</p>
-<p>To wrap this up, there are two further steps we have to take.</p>
-<p>First, the above was one shear. To do a genuine swap \((X, Y)\) to
-\((-Y, X)\),
-we need to do three shears.</p>
-<p>Here is how we do this. Instead of giving each \((X, Y)\)
-pair a direction \(D\), we arrange the dimensions into
-a cube, and give each pair a triplet (D1,
-D2, D3). Then, to do the three shears, we
-"tensor" the operation. We arrange all the directions that a pair needs
-to move through in a cube. We start \(X\) with type (D1 x
-D2 x D3), and \(Y\) and \(S\) (each side wire) both at
-zero:</p>
-<p>In the first shear, the direction of movement is (something x D2
-x D3). Thus, at the end of the first shear, here are
-the new types:</p>
-<p>For the second shear, we will need new side wires, because we need
-side wires that start from type 0. The direction of movement is (ALL x
-something x D3), so each "step" expands out into \(d\) steps
-(in this example, 6). At the end of the second shear, here are the new
-types:</p>
-<p>So \(X\) and
-\(S\) all get
-type (ALL x ALL x
-D3) and Y gets type (ALL-BUT-(D1 x
-D2), D3). In this example, that means that
-either 35 or 36 of 216 steps are now done.</p>
-<p>For the third shear, we again need new side wires, and the direction
-of movement is (ALL
-x ALL x something), so each "step" expands out to \(dÂ²\) (in
-this example, 36) underlying steps. At the end of the third shear, we
-get to:</p>
-<p>So \(X\) and
-\(S\) get
-type (ALL, ALL,
-ALL) and \(Y\) gets type (ALL-BUT-(D1 x
-D2 x D3)). And we're done.</p>
-<p>Second, the base building block of this whole mechanism was so far a
-\(\sqrt{NOT}\) matrix operating over
-two dimensions. To get asymptotic gains, we still need to recurse it. To
-do that, we replace "dimension" with "bucket of dimensions", and "\(\sqrt{NOT}\)" with "Walsh".</p>
-<p>Now, let's look at the asymptotics. We came in doing Walshes on a
-cube containing \(O(d^9)\) \((X, Y)\)
-pairs, and pair had lots of side wires, bringing the total to \(O(d^{12})\)
-wires. This would "normally" take \(O(d^{15})\) steps (remember, the
-total path now has \(dÂ³\) steps because of the tensoring
-we just described). But here, we shaved off a single step from each
-\((X, Y)\)
-pair, so we got it done in \(O(d^{15}) -
-O(d^9)\) steps, plus linear work. Once you fix a constant
-for \(d\), this
-means you can reduce a Walsh batch of size \(k\) to \(l \lt  m\) Walsh batches of size
-\(\frac{k}{m}\) plus linear work. Once
-you recurse this, you can do \(N\) walshes in time \(O(N *
-log(N)^{log_m(l)})\). In practice, that's roughly \(O(N *
-log(N)^{1 - 2^{-182}})\).</p>
-<p>This is where this post ceases to be a math explainer, and becomes a
-very opinionated take.</p>
-<p>First of all, the above algorithm is made up of building
-blocks that have existed for decades. The idea that if you can
-break up a super-linear thing into fewer superlinear things than you're
-"supposed to" have, plus lots of linear work, then you can get
-asymptotic speedups, is the fundamental trick behind Karatsuba and
-Strassen.</p>
-<p>Second, the above algorithm is complicated.
-First, we turned multiplication into an FFT. Then, we built an FFT out
-of Walshes, by tensoring multiple sub-FFTs together to run them in
-parallel. Then, we did the pile of Walshes by running them in parallel,
-putting them into (X, Y) pairs that we pretend have different "types",
-and using go-between wires to swap their values during the Walsh. And to
-avoid going backward along the Walsh transform chain, we represented
-each value as a combination of side wires and a small number of shared
-sums. Then, because there are three shears in a swap, we tensored that
-whole algorithm in a cube. And then we recursed by replacing the inner
-\(\sqrt{NOT}\) with a Walsh.</p>
-<p>Think of algorithm design as being a game where there are a
-few hundred types of Lego bricks, and if you arrange them together in
-the right way, you get a useful algorithm. Human math is doing that with
-the constraint that we humans are only able to keep 5-9
-objects in our heads at once. AI math is the same,
-using the same basic Lego bricks, but keeping 6089 objects in its head
-at once instead - and being able to make much more complicated
-constructions to show for it.</p>
-<p>Third, the greater number of moving parts is exactly where
-the "galacticness" comes from. Each step in the tower added its
-own overhead. We had to use a more-obscure less-concretely-efficient FFT
-because it's more amenable to tensoring. We had to cube inside a
-cube, and then add even more side wires on top of that. We
-had to do an ungodly amount of additions, just to avoid a single
-sub-Walsh along the X and Y. The complexity of the algorithm is both
-what put it slightly outside our reach to invent before the bots came,
-and what makes it impractical in real life.</p>
-<p>One other place where you can see the same mechanism playing out is
-indistinguishability
-obfuscation protocols, specifically the more conservative school
-building from close-to-standard assumptions. There too, the
-constructions are a tower stacking half of all the cryptographic
-primitives we invented before on top of each other. And there too, the
-sheer height of the tower is simultaneously what makes it so hard to
-understand, and so impractical in terms of concrete
-runtime.</p>
-<p>Fourth, we get diminishing returns from greater
-complexity. For hundreds of years, we have had the \(O(n^2)\)
-"schoolbook" multiplication algorithm. For about sixty years, we have
-had the \(O(n*log(n)^{1+\epsilon})\) FFT-based
-multiplication algorithm. And now, the
-latest result knocks it down to \(O(n*log(n)^{0.5+\epsilon})\), with
-galactic constants. Complexity goes up exponentially, the gains decrease
-approaching an asymptote. We saw a similar thing with matrix
-multiplication: first we got naive \(O(n^3)\) multiplication, then we got
-\(O(n^{\approx 2.8})\) Strassen
-multiplication, then we got progressively more complicated algorithms
-dropping the exponent down to \(O(n^{\approx
-2.37})\), and this year finally we got an AI-driven leap
-to \(O(n^{2.25})\) - but in reality, only
-Strassen ended up useful, and the later improvements ended up too
-galactic to matter.</p>
-<p>Basically, the jump from "smart high school student" to "2000-era
-human frontier" seems plausibly more meaningful than the jump from
-"2000-era human frontier" to "superintelligent god math".</p>
-<p>Fifth, annoyingly for theoreticians, the asymptotic
-complexity of many problems quite possibly won't be a clean function
-like "n * log(n)". It may well look more like an inverse Busy
-Beaver: an incomputable infimum over an infinite set of
-algorithms, with new algorithms that have progressively
-less-meaningfully better asymptotics and progressively worse
-constant-factor overhead that can be discovered at greater and greater
-levels of complexity.</p>
-<p>This is a pattern that has already been playing out. There are quite
-few "elegant" algorithms that have been invented after 2000. Generally,
-the "elegant" algorithms that computer scientists know and love have
-already been around for half a century. So far, AI has been "merely"
-continuing and accelerating this trend. I expect this to continue.</p>
-<p>Now, let's apply these intuitions to the cryptography
-breakthrough everyone is talking about at the time of this writing: the
-potential O(n1/3) elliptic curve break. There, it is
-very plausible that the break will be "meaningful" and non-galactic. The
-basic reason is that the asymptotics are exponential and not polynomial,
-and so it's much easier for better asymptotics to overcome worse
-constant factors.</p>
-<p>The precedent to look at is what already happened to factoring.</p>
-<p>The naive \(O(n^{1/2})\) factoring algorithm is
-trial division: given an \(N\) that equals some unknown \(p*q\), try
-\(p=2\), then
-\(p=3\), then
-\(p=5\), keep
-going until \(p \ge
-\sqrt{N}\). In the 1970s, we discovered \(O(n^{1/3})\) algorithms that beat
-this. The first algorithm to beat it by a wide margin is the quadratic
-sieve. Here is the quadratic sieve:</p>
-<p>After the quadratic sieve, we came up with something even better, the
-general
-number field sieve (GNFS). The complexity increase from QS to GNFS
-is large, but the gain is smaller than the gain from trial
-division to QS.</p>
-<p>There is a very plausible story to tell, where similar algorithms
-exist for elliptic curves, perhaps with less favorable (for the
-attacker) asymptotics, where the complexity of coming up with each
-algorithm is a few steps higher. It probably won't look like QS with
-tower of tweaks to adapt it to elliptic curves - it may be a different
-set of lego bricks.</p>
-<p>Here, these new algorithms do have large constant factors.
-But the constant factors are small relative to the asymptotics. That
-said, the further rightward we go, the less meaningful each gain in
-asymptotics becomes, and on the flip side, the constant factors will
-probably get exponentially worse.</p>
-<p>This is where I get to my hopeful (for cryptography)
-prediction:</p>
-<p>This is how I see the future of algorithmic progress. I believe we
-will mostly be discovering bigger combinations of familiar lego bricks.
-The reactions will be rarely "wow, I was an idiot for not thinking of
-that" and most often "ok yeah I could have invented that if you gave me
-drugs to boost my IQ and my motivation to read all prior art from every
-subfield and let me think about the problem for another 8720 years". And
-the results will feel like an acceleration, but still ultimately
-continuous, with the direction that math has been going so far.</p>
+                <p>A technical walkthrough of how we built the Granite 4.2 reasoning model family.</p>
+<p>TL;DR: Granite 4.2 is our first family of dense, decoder-only reasoning LLMs, released in three sizes: 3B, 8B, and 30B. These  models are post-trained from Granite-4.1 base models. Granite-4.1 base models were pre-trained from scratch on roughly 15T tokens with a five-phase strategy that extends the context window to 512K tokens, supervised fine-tuned on chain-of-thought, reasoning, and agentic-trajectory data, then post-trained with a multi-stage reinforcement learning pipeline. That pipeline includes agentic RL, where the 8B and 30B models learn to act with tools inside real sandboxed environments. Every model has a thinking / non-thinking switch, a low-effort thinking mode that spends a short reasoning budget on easy questions, and native tool calling. All Granite 4.2 models are released under the Apache 2.0 license.</p>
+<p>Granite 4.2 is the reasoning-focused release of the Granite language-model family. Earlier Granite releases were strong instruction-following assistants; Granite 4.2 adds explicit reasoning. Every model can produce a chain of thought before its answer and can run in thinking or non-thinking mode depending on how much deliberation a task needs. A low-effort mode falls between the two, spending a short reasoning budget on easy questions.</p>
+<p>The three sizes (3B, 8B, and 30B) share the same architectural design and follow the same training pipeline (base model, SFT, then multi-stage RL), each at its own scale. All three are strong reasoners and instruction followers. The clearest capability split shows up in post-training. The 8B and 30B models additionally go through an agentic RL block that teaches them to operate as agents: calling tools, editing and running code, driving a terminal, and searching the web inside real environments. Every model supports native tool calling. Served through an OpenAI-compatible endpoint (for example, with vLLM), it emits tool calls in the OpenAI function-calling format and plugs into agentic harnesses without extra glue. Granite 4.2 is also supported in SGLang, see the SGLang cookbook for a ready-to-serve recipe.</p>
+<p>The rest of this post walks through the build: architecture, pre-training, supervised fine-tuning, the multi-stage RL pipeline, and results.</p>
+<p>Granite 4.2 models are built on a decoder-only dense transformer architecture with the following core components:</p>
+<p>Granite 4.2 models are post-trained from Granite-4.1 base models. Granite-4.1 base models were trained from scratch on approximately 15 trillion tokens using a five-phase training strategy. Phases 1–2 focus on foundational pre-training, phases 3–4 perform mid-training with progressively higher-quality data annealing, and phase 5 introduces long-context training, extending the context window to 512K tokens. Each phase uses a distinct data mixture and learning-rate schedule, gradually shifting from broad web-scale data toward more curated, high-quality sources.</p>
+<p>The pre-training recipe closely follows the previous generation; for a detailed treatment of the data blend, phase schedule, and long-context extension, see the Granite 4.1 blog.</p>
+<p>Supervised fine-tuning (SFT) turns the base model into a reliable instruction-following, reasoning, and tool-using assistant. The SFT data mixture combines agentic (31.6%) and non-agentic (68.4%) data, totaling approximately 7.2 million samples, or roughly 100B tokens, of which about 65B are trainable.</p>
+<p>The agentic corpus covers a broad range of domains, including software engineering (SWE, 69%), tool calling (12.1%), terminal use (8.0%), math (3.5%), search (0.8%), and action (0.2%). These samples and trajectories are generated using a diverse set of agent scaffolds and harnesses, including OpenHands, OpenCode, Terminus-2, SWE-agent, OpenResearcher, MiniSWE, OpenSeeker, EnvScaler, Gemini CLI, Hermes, Codex, and Goose. The agentic data combines samples from both open-source datasets and our own synthetically generated RL environments, spanning a variety of agent–harness combinations.</p>
+<p>The non-agentic corpus consists of several major categories: instruction following (18.8%), coding (18.8%), math (14.6%), multilingual (7.0%), science (5.4%), reasoning (3.0%), and safety (0.8%).</p>
+<p>We apply multiple stages of quality control before a sample enters the final SFT mixture. First, data from different sources is normalized and reformatted into a consistent OpenAI Chat format, making the conversation structure and tool interactions uniform across datasets and scaffolds.</p>
+<p>We then use GPT-OSS-120B and Gemma 4 as LLM-based judges to assess sample quality. Low-scoring samples are removed, as are samples containing hallucinated or fabricated information, invalid tool interactions, or tool calls to functions that are not defined in the corresponding tool list. Several targeted, dataset-specific heuristic rules are also applied where appropriate to further improve quality and remove known sources of noise.</p>
+<p>Finally, we perform both local and global deduplication. Deduplication is based on SHA-256 hashes computed over the combination of the tools and messages fields, removing duplicate samples both within individual data sources and across the overall SFT mixture.</p>
+<p>The complete corpus is first globally shuffled to reduce ordering effects and ensure that samples from different domains are well mixed during training. The shuffled corpus is then partitioned into equally sized .parquet shards, which are tokenized using the model's tokenizer and chat template and prepared for large-scale distributed training.</p>
+<p>Before launching the final large-scale runs, we tune hyperparameters on representative configurations, sweeping learning-rate schedules, initial learning rates, and warm-up ratios to find settings that train stably across model sizes. The final training configuration is summarized below:</p>
+<p>For the 30B model, we additionally perform a second phase of SFT focused specifically on agentic coding. In this phase, agentic, SWE, and coding data are upsampled to increase their effective contribution to the training distribution, while approximately 16% of the mixture is retained as replay data from the original SFT corpus.</p>
+<p>The 30B model is then fine-tuned for roughly one additional epoch at a lower learning rate of 3.0e-6. This targeted second phase increases the model's exposure to agentic coding trajectories without discarding the capabilities acquired during the initial SFT phase.</p>
+<p>After SFT, we apply a multi-stage, multi-environment reinforcement learning pipeline. Rather than a single RL pass, we run a chain of focused stages spanning many environments: math, code, science, instruction following, tool use, and structured output, then software engineering, terminal use, and web search. Each stage is an independent RL run that targets one capability and warm-starts from the previous stage's checkpoint.</p>
+<p>Figure 1. The staged RL curriculum. Foundational RL (verifiable rewards + skill boosters) runs for all sizes; the agentic RL block (SWE → Terminal → Search) runs for 8B and 30B only. Every model finishes with RLHF. Each stage is a separate GRPO run that warm-starts from the previous checkpoint.</p>
+<p>Every stage trains with asynchronous GRPO (Group Relative Policy Optimization), so the generator and trainer halves of the loop never block on each other. A pool of generation workers keeps sampling responses and dropping the finished trajectories into a shared buffer; once the buffer holds a full step's worth, the trainer pulls that batch, takes an optimizer step, and streams the updated parameters back to the generator workers without pausing them. A refresh can land partway through a rollout, leaving a single trajectory stitched together from two adjacent policy versions. We allow this instead of paying to prevent it: the workers reuse their existing KV cache rather than rebuilding it after each refresh, and the one guardrail is a limit that keeps them from drifting more than a single update behind the trainer, which bounds how off-policy any sample can get. Whatever mismatch survives that limit is handled in the objective by truncated importance sampling, which clamps the train-versus-generation log-probability ratio to a fixed ceiling so a handful of stale tokens cannot dominate an update.</p>
+<p>Advantages are group-relative with a leave-one-out baseline: each response is judged against the mean reward of the other samples drawn for the same prompt, which removes the need for a separate value network. To make this concrete, take RLVR, the first and longest-running stage: each step pairs 256 prompts with 16 sampled responses apiece for a 4,096-example batch, which the trainer consumes in a single optimizer step before the next rollout begins. Later stages keep this machinery unchanged and adjust only the per-stage shape, shown next.</p>
+<p>The pipeline keeps a common backbone of hyperparameters across every stage, which makes the curriculum easier to run and compare. A handful of knobs are fixed everywhere:</p>
+<p>What changes from stage to stage is the shape of each run: how many prompts and generations per step, how long the context is, whether the agent loop runs, and how hard we pull back toward the reference policy. The table below gives the exact settings for the 30B chain, stage by stage:</p>
+<p>Parameters shown for the 30B model. Global batch size = prompts/step × generations/prompt (e.g. 256 × 16 = 4096 for RLVR). The 3B and 8B models use the same recipe and hyperparameters with fewer stages (see How the Three Sizes Differ); the stage list is what changes, not the knobs.</p>
+<p>The KL schedule follows the reward type: explore freely where the reward is objective and verifiable (RLVR and SWE 2 run at KL 0), and stay close to the reference where the objective is preference, safety, or a narrow skill graft (RLHF and the code booster use KL 0.05). The rollout-turns column counts the environment interactions GRPO itself sees per rollout. In every case the model is trained on complete, real-environment trajectories.</p>
+<p>Each stage is a separate RL run with a single objective and its own reward signal. When it finishes, its policy is exported to Hugging Face format and becomes the base model for the next stage, so the pipeline is a sequence of warm-starts:</p>
+<p>The 8B and 30B models follow the full ladder. The 3B model takes a shortened path: foundational RL and alignment, without the agentic block.</p>
+<p>A stage is defined mostly by how it is rewarded. Across the pipeline there are three reward types, and a single stage can use more than one:</p>
+<p>Verifiable rewards are objective and hard to game, so the pipeline front-loads them. Judge- and preference-based rewards handle open-ended qualities that no checker can express. Agentic-outcome rewards are the sparsest: often a single bit at the end of a long tool-use trajectory.</p>
+<p>RLVR is the foundational stage and the broadest data mix in the pipeline: a single blended dataset spanning many verifiable domains.</p>
+<p>Each task type carries its own verifier, so the reward is grounded per example. RLVR runs for two rounds on 3B and 8B, and three on 30B. Each round is a fresh warm-started run on a re-weighted mix of public and internally curated RL data.</p>
+<p>After RLVR, a few short booster stages sharpen specific capabilities that benefit from concentrated training focusing on the following domains:</p>
+<p>Boosters are small, focused runs. A light KL penalty keeps the model close to its current behavior while nudging one skill.</p>
+<p>In the agentic stages the model learns to act: call tools, observe results, and iterate inside a real environment, rewarded on whether the task was actually solved. These stages share the same shape: multi-turn tool use, real (not simulated) environments, sparse outcome rewards, and GRPO, warm-started from the coding-boosted checkpoint. They run in order: SWE → Terminal → Search.</p>
+<p>Figure 2. The three agentic-RL environments. Each pairs a real harness with a real environment and a sparse, outcome-based reward. The 3B model runs none of these.</p>
+<p>The final stage of every model is RLHF for human preference and safety. It optimizes against a generative reward model (GenRM) for preference, plus a safety reward covering jailbreak resistance and appropriate refusals. This stage uses the highest KL penalty in the pipeline, aligning tone and safety without eroding the capabilities the earlier stages built. In addition to human preference and safety alignment, this stage also applies a reasoning-length penalty to discourage overly verbose reasoning behavior acquired during earlier stages.</p>
+<p>Same method and infrastructure; the difference is how far up the ladder each model goes.</p>
+<p>3B is a strong foundational-RL model; 8B and 30B add the agentic-RL block on top, learning to act with tools in real environments.</p>
+<p>Reinforcement learning at this scale needs infrastructure that can drive a training loop and a fleet of live environments at the same time. This matters most in the agentic stages, where every training example is a multi-turn rollout that edits code, runs commands, or browses the web. Granite 4.2's RL runs on two open components: NeMo-RL on the training side and NeMo-Gym on the rollout side.</p>
+<p>Figure 3. The RL system. NeMo-RL drives the GRPO loop (Megatron-Core training backend, vLLM generation, and Megatron-Bridge for HF⇄Megatron weight conversion). NeMo-Gym orchestrates rollouts and hosts the tools, sandboxes, and reward/verifier calls as pluggable Resources.</p>
+<p>That uniformity is what makes the staged curriculum above practical: a booster's rule-based checker and a full SWE sandbox present the same interface to GRPO.</p>
+<p>This split is also what makes the asynchronous training loop described above physically possible: generation and policy updates live on separate GPU pools, so the expensive generation fleet — including the live agentic environments — stays busy instead of idling through optimizer steps.</p>
+<p>Granite 4.2 was evaluated across agentic coding, general agentic and tool use, reasoning, chat and instruction following, and long context. The full benchmark table is below, followed by charts that break out the headline results by model size.</p>
+<p>Supported languages: English, German, Spanish, French, Japanese, Portuguese, Arabic, Czech, Italian, Korean, Dutch, and Chinese.</p>
+<p>The charts below break these results out by capability area.</p>
+<p>Figure 4. Reasoning (pass@1). Scores rise consistently with model size across math (AIME25, HMMT), science (GPQA), and code reasoning (LiveCodeBench, SciCode).</p>
+<p>Figure 5. Agentic coding resolve rates. The agentic-RL block is trained only for 8B and 30B; the 30B model leads across SWE-Bench variants and Terminal-Bench.</p>
+<p>Figure 6. General agentic and tool-use benchmarks, reported for all three sizes.</p>
+<p>We also released four quantized variants of the Granite 4.2 models for inference with vLLM. The models are converted to FP8, NVFP4, and MXFP4 using LLM Compressor, and to the GGUF format using the llama.cpp framework for reduced-memory deployment.</p>
+<p>The FP8 version is quantized with dynamic per-channel weights and per-token activations.  No calibration is used.</p>
+<p>The NVFP4 and MXFP4 versions are quantized using GPTQ calibrated on 2K samples drawn from the SFT dataset.  Max context length is 2K during calibration.</p>
+<p>Conversion of the Granite 4.2 models to GGUF is done with the canonical llama.cpp tool as described in https://github.com/IBM/gguf#gguf-conversion--quantization.</p>
+<p>We trained the Granite 4.2 language models on an NVIDIA GB200 NVL72 cluster hosted by CoreWeave, featuring:</p>
+<p>This infrastructure delivers the high-bandwidth, low-latency communication required for efficient large-scale distributed training.</p>
+<p>The training software stack is packaged into .sqsh container images, each giving a run a reproducible, portable environment with its SBSA-compatible CUDA targets, Linux aarch64 Python wheels, and GPU-specific binaries pinned. The large-scale SFT runs build on an NGC PyTorch base image (Ubuntu 22.04, CUDA 12.8, Python 3.12); the RL stack runs in its own NeMo-RL container.</p>
+<p>Granite models support tool calling with integrated reasoning: the model reasons about which tool to call and why before calling it. Tools are defined with the OpenAI function definition schema.</p>
+<p>Granite models can serve as the backbone for agentic coding tools. Because they support reasoning and tool calling through the OpenAI-compatible API, they integrate with popular agentic harnesses without extra adapters. Start the vLLM server, then follow the harness-specific instructions below.</p>
+<p>OpenCode is an AI coding agent that runs in your terminal.</p>
+<p>Configure ~/.config/opencode/opencode.json:</p>
+<p>For full documentation, see opencode.ai/docs.</p>
+<p>Pi is a minimal agent harness for AI-powered coding that runs in your terminal. It supports custom providers via a models.json configuration file.</p>
+<p>Then select the granite-4.2-30b model with /model or Ctrl+L in the interactive session.</p>
+<p>OpenHands is an AI software engineer that can plan, write code, and execute commands.</p>
+<p>Install and launch OpenHands following the official installation guide.</p>
+<p>Configure the LLM in the OpenHands settings with:</p>
+<p>Note: The openai/ prefix is required when connecting to OpenAI-compatible endpoints like vLLM. Refer to the OpenHands local LLM documentation for detailed setup instructions, troubleshooting, and alternative installation methods.</p>
+<p>Last updated: September 11, 2026 to clarify base models.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://vitalik.eth.limo/general/2026/12/07/what_ai_math_is_like_a_look_into_the_sub-n-log-n_multiplication_algorithm.html" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://huggingface.co/blog/ibm-granite/granite-4-2" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

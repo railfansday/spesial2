@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>How to Schedule SPF and DKIM Publishing Through 3 Release Holds</title>
+    <title>Chrome 2027 P-256 CA Distrust (97 Days Left): We Scanned 401 Domains</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9595.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,48 +15,40 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>How to Schedule SPF and DKIM Publishing Through 3 Release Holds</h1>
+        <h1>Chrome 2027 P-256 CA Distrust (97 Days Left): We Scanned 401 Domains</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F7oj9p2a4h441d9gbgxc5.png" alt="How to Schedule SPF and DKIM Publishing Through 3 Release Holds" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fxfryyfsssgmwk3wq7gl2.png" alt="Chrome 2027 P-256 CA Distrust (97 Days Left): We Scanned 401 Domains" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F7oj9p2a4h441d9gbgxc5.png" alt="How to Schedule SPF and DKIM Publishing Through 3 Release Holds" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fxfryyfsssgmwk3wq7gl2.png" alt="Chrome 2027 P-256 CA Distrust (97 Days Left): We Scanned 401 Domains" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Publish SPF and DKIM before releasing developer notification jobs, and hold the sender cutover until receiver evidence confirms DMARC alignment.</p>
-<p>The deciding constraint is how long old DNS answers can remain cached, not how quickly a configuration write returns.</p>
-<p>Short answer: SPF authorizes a sending host for an envelope identity; DKIM signs a message using a domain identity. Publishing one cannot substitute for the other. DMARC can pass through either mechanism, but that mechanism must pass authentication and align with the visible From domain. Forwarding can break SPF while an intact, aligned DKIM signature still passes.</p>
-<p>Treat this as a release with 3 holds: record publication, receiver authentication, and queue activation. For a developer tool sending build notifications, the risk is concrete: a queued notification can leave through the new sender while a receiver still sees the old authorization. A duplicate retry won't repair that mismatch. It can just deliver the same build alert twice.</p>
-<p>The examples below are proposed checks for a fictional deployment using notify.example.com. Their values are illustrative configuration, not observed delivery results.</p>
-<p>Authentication does not guarantee inbox placement.</p>
-<p>SPF evaluates whether the connecting host is authorized for the SMTP MAIL FROM identity, or the HELO identity in the applicable case. It does not authenticate the address a reader sees in the From header. DKIM instead verifies a signature over selected headers and the message body, using the public key identified by the signature's domain and selector. RFC 7489 describes how DMARC connects these mechanisms to the visible From domain; the underlying mechanisms are specified in RFC 7208 and RFC 6376.</p>
-<p>That distinction matters during a sender migration. A receiver might report SPF pass for bounce.example.net, DKIM pass with d=example.net, and still fail DMARC for a message whose From domain is notify.example.com. Both mechanisms authenticated identities. Neither identity aligned. Under relaxed alignment, the relevant domains must share an Organizational Domain; strict alignment requires an exact domain match. Do not implement relaxed alignment by comparing the last two labels. Public suffix boundaries make that shortcut unsafe.</p>
-<p>Now put a forwarding hop in the path. The destination sees the forwarder's connecting address, which may not be authorized by the original envelope domain's SPF policy. Rewriting the envelope can give the forwarder an SPF pass for its own domain, without creating alignment with the original From domain. A DKIM signature can survive that route because verification does not depend on the forwarder's IP address. It still needs to verify, and its signing domain still needs to align.</p>
-<p>Content changes complicate that useful property.</p>
-<p>A forwarding service that modifies signed content can invalidate DKIM. Publishing the selector record proves that a key is discoverable; it does not prove the outgoing message was signed correctly or that the forwarded message survived unchanged.</p>
-<p>Begin with a desired-state manifest owned by the notification release. Record the envelope domain, visible From domain, signing domain, selector, and expected TXT values. Keep the private signing key out of this manifest. Coordinate the sender and DNS owners so that a selector change cannot be activated by only one side of the release.</p>
-<p>The timing decision comes before publication. If a positive answer was cached with an illustrative TTL of 3,600 seconds, lowering its TTL to 300 seconds does not shorten that existing cache entry. Allow for the previous TTL before depending on the shorter one. Newly created names also need a plan for cached negative answers, whose lifetime follows the zone's negative caching rules. A release timer based only on the new TTL can open too early.</p>
-<p>This first program checks that the runtime's configured resolver returns the exact intended TXT value. Save it as checktxt.go and run it with go run checktxt.go NAME EXPECTED, supplying the real record name and intended value. It uses the standard library, joins the resolver's TXT results as returned by that API, and has an explicit timeout. It performs no DNS writes, so rerunning it is safe.</p>
-<p>Run this observation for the SPF policy at the envelope domain, the public key at release1._domainkey.notify.example.com, and the DMARC policy at _dmarc.notify.example.com. Use the actual selector and names from the manifest. An SPF update should replace the intended policy rather than append another SPF policy record; multiple SPF records at the same name cause an SPF permanent error.</p>
-<p>The pass message has a narrow meaning. It confirms one expected value through one resolver, not globally completed propagation, correct key material, or valid SPF evaluation. Compare authoritative answers and observations from the receiver paths you control before advancing. Check the complete SPF policy as well: its DNS lookup limit applies to terms that cause lookups, including nested evaluation. A string match cannot establish compliance.</p>
-<p>The trade-off is slower activation in exchange for more consistent receiver evidence. This staged approach is not suitable as an emergency containment plan for a compromised sender: retaining that sender through a cache window would conflict with containment. For routine notification releases, keep the existing approved sender active during the wait rather than accumulating an unbounded backlog behind a speculative cutover deadline. The limitation is that these checks sample receiver paths; they cannot establish a universal DNS convergence time. A successful observation is evidence to retain with the release, not permission to discard the previous TTL or ignore a failed observation elsewhere.</p>
-<p>Send a controlled build notification through the proposed sender, then send another through a forwarding path into a mailbox you control. Inspect the final receiver's authentication results. Trust only results inserted within that receiver's trusted boundary; a sender can supply its own misleading Authentication-Results header.</p>
-<p>Capture the evaluated SPF domain, DKIM signing domain, From domain, authentication results, and applicable alignment mode. Do this for both routes. For the forwarded message, an SPF failure paired with a passing aligned DKIM signature is materially different from both mechanisms failing. The former can satisfy DMARC. The latter cannot satisfy DMARC authentication, although receiver disposition can also depend on local policy.</p>
-<p>The following strict-alignment gate makes the Boolean rule executable. Save it as alignment.go. For an illustrative forwarded result with failed SPF and passing aligned DKIM, run go run alignment.go notify.example.com bounce.example.net notify.example.com false true. The program should pass. Change the signing domain argument to example.net and it should hold the release.</p>
-<p>This checks supplied observations, not a raw message. Inputs must be validated ASCII domain names from the controlled test, and the example assumes strict alignment for both mechanisms. It neither verifies a signature nor implements relaxed Organizational Domain discovery. For several DKIM signatures, evaluate each verified signature; one passing aligned signature can satisfy the DKIM side of DMARC.</p>
-<p>Do not change enforcement policy merely to make the test look green. A monitoring policy can provide visibility while sources are being inventoried, but it does not make failed authentication pass. Keep the authentication rollout and any move toward stronger DMARC enforcement as separate release decisions.</p>
-<p>Make queue activation depend on both earlier holds. The scheduler should attach the approved sender configuration version to the release, so a later worker cannot silently interpret an old job using a different selector. Keep retries tied to the same logical notification identity. This is a proposed application invariant: DNS checks are repeatable, but repeating an accepted mail submission can produce another message.</p>
-<p>The final program implements a small release decision with that separation. Save it as release.go. Run go run release.go true true false only after the publication and receiver checks have succeeded. Its third argument records whether the logical notification was already accepted for submission. The program intentionally emits a decision without sending mail.</p>
-<p>The application must enforce that acceptance state durably and coordinate concurrent workers. A Boolean command-line input is a demonstration, not an exactly-once delivery mechanism. If submission times out after the remote server may have accepted it, preserve that ambiguity for reconciliation; a blind retry is a duplicate risk. Track release evidence by sender version, and keep backlog age, submission outcomes, and controlled receiver checks visible to the on-call operator. Aggregate DMARC reports add useful feedback, but they are not a synchronous release acknowledgment.</p>
-<p>Keep the previously approved sender configuration available, and retain its public DKIM selector while messages signed with that key can still be verified. A new selector lets old and new keys coexist. Overwriting the old selector's key can invalidate verification of messages signed with the old private key.</p>
-<p>If receiver checks fail, stop activating new jobs on the candidate version and route eligible work through the last approved sender. Investigate whether the evidence shows missing DNS, failed authentication, or failed alignment before changing records again. Restoring a record is another DNS change subject to caching; it is not an instant undo. Recheck direct and forwarded paths after recovery, and reconcile uncertain submissions before releasing retries.</p>
-<p>The release ends when both the DNS evidence and the receiver evidence support the intended sender identity. SPF and DKIM cover different failure paths. Give them separate checks, then let aligned authentication decide whether the queue can move.</p>
+                <p>Starting March 15, 2027 (Chrome 164), Google Chrome will stop trusting TLS certificate chains that include any ECDSA P-256 (secp256r1 / prime256v1) Certificate Authority (CA) key — whether it is a root, intermediate, or cross-certificate.</p>
+<p>One detail that trips up a lot of teams: your leaf certificate can still use P-256. The distrust targets CA keys in the chain (depth > 0), not your end-entity leaf key.</p>
+<p>To see how ready the public web actually is less than 100 days before enforcement, we ran passive port-443 TLS chain checks across 401 live domains (Global Tech, Cloud/CDN/DevOps, Security/CAs, DACH/Europe, Finance, and community-verified sites).</p>
+<p>Most WE1 / WE2 hits come from Cloudflare Universal SSL or Google Trust Services defaults where managed rotation will happen — except for pinned intermediates, custom ACME profiles, legacy load balancers, or forgotten api. / portal. subdomains on older Sectigo or ACM chains.</p>
+<p>openssl s_client -connect yourdomain.com:443 -servername yourdomain.com -showcerts /dev/null | \
+awk '/——BEGIN CERTIFICATE——/{i++} i>1' | \
+openssl crl2pkcs7 -nocrl -certfile /dev/stdin | \
+openssl pkcs7 -print_certs -text -noout | \
+grep -E "Subject:|ASN1 OID:|NIST CURVE:"</p>
+<p>If any intermediate or root CA above your leaf shows prime256v1 / P-256, your chain is affected.</p>
+<p>Caddy (Caddyfile):
+yourdomain.com {
+    tls {
+        key_type p384
+    }
+}</p>
+<p>Certbot (Nginx / Apache):
+certbot certonly —key-type ecdsa —elliptic-curve secp384r1 -d yourdomain.com</p>
+<p>If you want to verify your chain online (alongside Post-Quantum X25519MLKEM768 readiness) or explore the full CC BY 4.0 live dataset:</p>
+<p>Are you seeing WE1 or Amazon Root CA 3 on your production subdomains? Drop what your stack is serving in the comments.</p>
 <p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
 <p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
 <p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
 <p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/robertmiller4179/how-to-schedule-spf-and-dkim-publishing-through-3-release-holds-4on8" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/moncef00327cloud/chrome-2027-p-256-ca-distrust-97-days-left-we-scanned-401-domains-2ak4" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

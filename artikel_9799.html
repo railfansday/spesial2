@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Using 4016017 threads and asynchronous exceptions to solve AoC1.1</title>
+    <title>Raspberry Pi can now enter suspended animation</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9799.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,131 +15,58 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Using 4016017 threads and asynchronous exceptions to solve AoC1.1</h1>
+        <h1>Raspberry Pi can now enter suspended animation</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
         
         <div class="article-body">
+            <img src="https://image.theregister.com/237745.jpg?imageId=237745&amp;x=0&amp;y=0&amp;cropw=100&amp;croph=100&amp;panox=0&amp;panoy=0&amp;panow=100&amp;panoh=100&amp;width=1200&amp;height=683" alt="Raspberry Pi can now enter suspended animation" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://image.theregister.com/237745.jpg?imageId=237745&x=0&y=0&cropw=100&croph=100&panox=0&panoy=0&panow=100&panoh=100&width=1200&height=683" alt="Raspberry Pi can now enter suspended animation" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>A cursed solution to Advent of Code 1.1 which yielded surprisingly good insights about Haskell asynchronous exceptions and (uninterruptible) masking</p>
-<p>Once in a while I feel like doing something silly.</p>
-<p>So… here’s a solution to the first and easiest Advent of Code challenge using
-O(n2)O(n^2) threads and asynchronous exceptions, uninterruptible masking, and even
-IO-fixpoints.</p>
-<p>Beware! The Haskell in this post is not for the faint of heart.</p>
-<p>To get the problem statement out of the way, here’s my one-liner solution:</p>
-<p>The input is given in a file called i, and it’s just a list of numbers like:</p>
-<p>In this list, the number occurring more often is 222, which occurs twice. The
-problem is simply to take the three numbers occurring more often and taking
-their product. The “official” input has 2004 lines.</p>
-<p>This solution should be easy to read, even for non-Haskellers. Just read it
-right to left, starting with readFile (because f . g stands for function
-composition, “f after g”).</p>
-<p>Now, let’s try to do the same thing, but as cursed as possible. Can we
-write this program without group-ing and sort-ing entirely, nor using maps
-or other Ord-ered data structures at all? And it must be wicked.</p>
-<p>I had a few good laughs to finally end up with the following monstrosity. It
-will work roughly like this:</p>
-<p>Throw an asynchronous exception from each thread to all the others
-announcing each thread’s thread-id and input number.</p>
-<p>Asynchronous exceptions1
-are essentially a Haskell-only feature that allows a thread to throw
-exceptions to another thread. This allows us to define combinators like
-timeout at the library level as well as create our own composable
-concurrency abstractions like
-async. Or, you know, to
-implement a full-blown Erlang-style actor framework2.
-Your mileage may vary.</p>
-<p>How do we implement this? It takes just about 30 Haskell lines! (And a lot of
-care to not deadlock the heck out of them).
-Let’s start with the exception type we’ll throw to other threads:</p>
-<p>An N thread_id 333 is an exception capturing the id of the thread throwing
-that exception and the number assigned to that thread.</p>
-<p>The main thread reads the input as lines and creates an IO reference to
-accumulate the results as the workers throw them to us. Then, it spawns one
-thread per input number and sets up one catch frame per worker. At the end, it
-takes the 3 most-recent (thus most-occurring) numbers and multiplies them
-(product):</p>
-<p>The lines which are interesting to unpack capture the
-do-not-use-this-in-production-ever idiom beautifully:</p>
-<p>The veil of uninterruptibleMask means we are unkillable3. Anyone trying to throw
-us an exception will block waiting to throw, and we won’t receive any
-of them! Even a ^C won’t interrupt us for now. The unmask function
-brought into scope allows us to go back to full-exception-receiving mode.</p>
-<p>We forkIOWithUnmask one thread per number. This spawns a thread with a
-worker that receives the number (t), the main thread id (mid), the
-worker ids (ts) and an unmask action.</p>
-<p>Now, all workers have been spawned, and we will block waiting to catch NN
-exceptions, one per worker. Every time we’re ready to receive the next
-exception, we’ll call unmask (inside catchN).</p>
-<p>The (\(N _ m) -> modifyIORef results (m:)) is the handler run when an N tid m exception is thrown to main. It simply accumulates the thrown number
-m in the results list stored in the IO reference.</p>
-<p>Did you notice the list of thread-ids constructed from spawning all the
-workers (ts) is fed as an input to each worker itself? Such is the dark
-magic of RecursiveDo.</p>
-<p>The worker will use a pattern similar to main. It receives the main thread id
-(sink), the thread id of all workers (ws), the number (n), and the action
-to unmask exceptions (unmask). It creates an IO reference to accumulate a
-list of the thread ids of all other workers that have the same number as
-itself. It’s split across the next three code blocks:</p>
-<p>The worker throws to all other workers its number, then catches the numbers all
-other workers send it. The forked worker inherits the uninterruptibleMask
-state of the parent thread, and unmask was received as an argument:</p>
-<p>We must forkIO a thread to throwTo, because throwTo blocks waiting for
-the exception to be delivered, but no worker can receive an exception until
-it unmasks (which only happens after the worker throws its number to all
-other threads). I expand on this deadlock in the conclusion. That’s 2004
-new threads per each of the 2004 workers :).</p>
-<p>For each exception caught, we receive the thread id of the worker who sent it
-(f) and that worker’s number (m). If we have the same number, we add f
-to our list of workers with the same numbers. We’ll call them our friends.</p>
-<p>Each worker will determine whether they are a leader (the thread
-responsible for communicating the number shared by a group of threads to main),
-or not a leader. Each worker determines this independently by comparing its
-thread id against its friends. The thread with the highest
-ThreadId is the leader of that group:</p>
-<p>The leader throws immediately one zero-d exception per friend in the group
-because main is expecting one exception per worker. Secondly, it sleeps an
-amount of time proportional to the amount of friends (aka the amount of
-occurrences of that number). This means a number with more occurrences will be
-delivered later to main. Only afterwards, it throws its number to main. The
-last thrown number is the one with most occurrences!</p>
-<p>Finally, we have catchN, which just waits forever unmasked (unmask wait)
-NN times, until an exception is thrown NN times (if we hadn’t unmasked the
-wait, no exception would ever arrive). Every time the exception arrives, it
-aborts the wait, and runs the catch handler. On the last catch, we stop
-waiting (this is when i > 0).</p>
-<p>It was a fun challenge to solve the puzzle in this contrived way. Writing the
-solution was quite hard, since asynchronous exceptions are subtle. I ran into
-two major deadlocks while implementing this:</p>
-<p>The first was forgetting that throwTo blocks until the exception can be
-delivered to the thread. Since every worker is uninterruptibly masked,
-throwing to them would block inside the uninterruptible mask.</p>
-<p>The solution is to forkIO a thread to do the throwTo. That forked thread
-will be blocked, but the worker will move on. When it is done, it will
-unmask, and all the threads waiting to deliver exceptions will start to
-succeed.</p>
-<p>My second mistake was forgetting that a forked thread inherits the masked
-state of its parent. So, the forkIO being under main’s uninterruptibleMask
-means every worker is already uninterruptibly masked.</p>
-<p>Not accounting for this, I had a second uninterruptibleMask in the worker,
-and then its corresponding unmask was only unmasking the innermost mask.
-The worker would still be masked because of the inherited mask when I was
-expecting it to be unmasked, and you can imagine the rest.</p>
-<p>For further reading on async exceptions in Haskell, see the excellent
-series on exceptions by Well-Typed.</p>
-<p>Note: this, and all the code, was written fully by me, human.</p>
-<p>“Asynchronous Exceptions in Haskell” by The Simons et. all↩︎</p>
-<p>“An Exceptional Actor System (Functional Pearl)” by Patrick and Lindsey↩︎</p>
-<p>Please, please,
-do not use uninterruptibleMask gratuitously. You almost, almost, always want
-interruptible operations to be interruptible, even when masked.
-See The Haskell Unfolder Episode 15: interruptible operations
-for an in-depth explanation.↩︎</p>
+                <p>Can we set a wake-up call for when RAM prices go down?</p>
+<p>The Raspberry Pi 5 has gained suspend-to-RAM support in preview, opening up a new range of applications for the diminutive computer.</p>
+<p>The feature is also available in for the Compute Module 5, Pi 500, and Pi 500+. Alongside a hard shutdown and standby, users can now suspend the computer, powering down everything except the memory. Resume from that state, and everything should be exactly as you left it.</p>
+<p>Users of other operating systems might scoff at the concept, and Linux has long supported it, but the Pi's drivers weren't up to the job. Peter Bailey, a Raspberry Pi intern, was tasked with getting it working, which meant picking through the device's drivers to ensure each could handle suspend and resume before the preview went public.</p>
+<p>Suspending is no mean feat. According to Raspberry Pi: "The kernel quiesces every driver and makes a call to the firmware, which puts the SDRAM into self-refresh mode and switches off the CPU and peripherals.</p>
+<p>"All that's left running is a small, always-on corner of the chip whose only job is to preserve state and wake the system on demand.</p>
+<p>"On wake, the firmware restores power and clocks, brings the SDRAM back, and resumes the CPU into a kernel that never left memory. Then every driver has to come back, and userspace has to not notice any of it happened."</p>
+<p>When in a suspended state, the computer sips power. The Raspberry Pi team writes, "Paired with our USB-C power supplies, you can expect a mains draw of less than 600mW, typically only 450mW, for any mains voltage or frequency that’s within spec."</p>
+<p>With the Pi 5 now three years old, the team reckoned things were mature enough to tackle the feature. Tim Gover, a software engineering manager at Raspberry Pi, told The Register: "The older models don't have the hardware support for the deep sleep state that we can use in BCM2712 (Raspberry Pi 5 family)."</p>
+<p>Still, never say never. "Once this is stable, I think some parts could be backported to older models to improve idle power or sleep, but not the switching off core power like we do on Raspberry Pi 5."</p>
+<p>"The focus right now," he said, "is on the OS side to give us a solid baseline to work from."</p>
+<p>Getting the preview running (or snoozing) is relatively straightforward, although not for the faint of heart.</p>
+<p>According to Raspberry Pi: "First, update the bootloader using Raspberry Pi Imager: choose the bootloader recovery image, write it to a spare SD card, and boot from it once."</p>
+<p>Once done, enable beta software in raspi-config, and then perform an update. Suspend and resume should now work. The team noted, "We're calling this a preview, but it already works well enough that we think people will find it useful; we're not releasing it to go bug hunting."</p>
+<p>There are other limitations to consider beyond the Pi 5 requirement. You'll need to use the latest 64-bit Raspberry Pi OS and boot from SD, eMMC, or NVMe. USB or network boot is not supported.</p>
+<p>When suspended, the Pi can be woken with a jab of the power button, or a real-time clock can wake it at a set time. It can also be woken on HDMI CEC or HDMI hot plug.</p>
+<p>Beyond convenience, we can imagine having a Pi wake up, take a picture, and then return to a suspended state could save an organization money on power bills. Is there scope to wake up the Pi upon motion detection? Gover said, "It takes about 1 second from the wake-up signal before the CPU starts running, and probably 2–3 seconds for the camera stack to start running fully. The latter part (Arm side OS) may improve over time."</p>
+<p>Gover suggested that one way of making it work could be to "have an RP2350 connected to motion sensors that wake up the Raspberry Pi 5 via J2." J2 is a jumper that allows a user to add their own power button. Briefly closing it does the same thing as the onboard power button. ®</p>
+<p>Claude and kin lend a hand to computing's more unconventional projects</p>
+<p>Security biz insists customer data is safe, but questions remain over blanket license revocation</p>
+<p>PARTNER CONTENT: How to evaluate sovereign cloud infrastructure beyond certifications</p>
+<p>Academic researchers say the prevalence of benchmark gag clauses has surged</p>
+<p>Gigabit networks seemed impractical, and buffer sizing debates raged for ages</p>
+<p>Wireless power system promises a smaller design with fewer parts to wear out</p>
+<p>Academic researchers say the prevalence of benchmark gag clauses has surged</p>
+<p>AI agent helps intruder raid a logistics firm and two insurers in 5 days</p>
+<p>Another competing standard? More like the IEEE of agentic AI</p>
+<p>Plus a new LLM touting Gemma 4-like performance</p>
+<p>It might sting a bit. Let's pray they nobble the blockchain, though. Worth a trillion of anyone's capex</p>
+<p>Security biz insists customer data is safe, but questions remain over blanket license revocation</p>
+<p>Woolworths’ Australian stores still open following loyalty scheme data breach, but now all e-commerce is down</p>
+<p>Hypervisor breached, and guest VMs started to do odd things at NHN Cloud</p>
+<p>AI agent helps intruder raid a logistics firm and two insurers in 5 days</p>
+<p>Better to cough up a hefty bounty than deal with the fallout from an exploited flaw</p>
+<p>Claude and kin lend a hand to computing's more unconventional projects</p>
+<p>New contribution policy bars chatbot credits in commits, while downstream Nura maintains its ban</p>
+<p>Commercial reality pushes for signed, sealed kernels and more</p>
+<p>Scott Hanselman's open source Calendar and People alternatives offer somewhere to go after December 16 retirement</p>
+<p>Lightweight Arch-based distro bundles retro emulators alongside tools for making your own diversions</p>
+<p>Another day, another bot-assisted project breaking boundaries</p>
+<p>Contact usAdvertise with usWho we areNewsletter</p>
+<p>The Next PlatformDevClassBlocks and FilesSituation Publishing</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://alt-romes.github.io/posts/2026-12-03-using-4016017-threads-and-asynchronous-exceptions.html" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.theregister.com/personal-tech/2026/12/08/raspberry-pi-can-now-enter-suspended-animation/5315242" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>If you use Tokio, you should override the default allocator</title>
+    <title>The Open ASR Leaderboard Adds Its First Global South Language</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9805.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,225 +15,61 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>If you use Tokio, you should override the default allocator</h1>
+        <h1>The Open ASR Leaderboard Adds Its First Global South Language</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
         
         <div class="article-body">
+            <img src="https://huggingface.co/blog/assets/open-asr-leaderboard-global-south/thumbnail.png" alt="The Open ASR Leaderboard Adds Its First Global South Language" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/open-asr-leaderboard-global-south/thumbnail.png" alt="The Open ASR Leaderboard Adds Its First Global South Language" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>This is a guest post from Matthew Pope. I spend a lot of time telling folks to not use the default allocator, this post captures a lot of the "why."  — Russell</p>
-<p>AI was used to assist with organizing and editing this post, and was
-especially helpful at criticizing me whenever I contradicted myself.</p>
-<p>Adding a glossary for folks not familiar with the Rust ecosystem — Russell</p>
-<p>My team is building a multi-threaded Rust service on Tokio. Our serialization
-and deserialization were many times slower in production than in any benchmark I
-could run locally, and it was jeopardizing the entire project,1
-but it turned out that the serialization library was only a minor part of the
-problem. Once we figured out that we were seeing symptoms of contention for the
-global allocator, one of the most impactful fixes ended up being very simple.</p>
-<p>With a two-line change to replace the system allocator (glibc's malloc, since
-we run on Linux) with tikv-jemallocator, we were able to
-cut serialization and deserialization time by more than half at the median and
-by about 40% at p99.</p>
-<p>Hourly server-side latency percentiles for the identity operation, which is almost entirely serialization and deserialization. Switching the global allocator to jemalloc cut latency by more than half at the median and by about 40% at p99, and it stayed there.</p>
-<p>If you have a concurrent Rust application and allocator frames are noticeable in
-your flame graph, one of the first steps you should consider is changing the
-global allocator. Though it was not the only fix we
-needed, it was a simple change with a high payoff.</p>
-<p>This problem is not caused by Tokio, nor is it unique to Tokio. It can happen
-whenever many heap allocations are passed or shared between threads, whether
-you use Tokio, Rayon, std::thread, or anything else that runs work on
-multiple threads. Tokio happens to make it easy to do without even trying.</p>
-<p>We're building a service in Rust that runs pluggable business logic against
-structured data, at high request rates and with tight latency targets. Clients
-send requests to it as Amazon Ion, which we chose for its rich types,
-self-describing nature, and efficient binary format. Every request takes the
-same path through the service. A Tokio worker reads the HTTP payload,
-deserializes it into our domain model using ion-rs, and dispatches the
-work to a separate worker pool (the business logic can't share threads with the
-async runtime). The worker pool runs the business logic and hands back a
-response, which a Tokio worker serializes and sends back to the client.</p>
-<p>We knew that ion-rs was not as fast as the more mature ion-java. On
-single-threaded tests, ion-rs 1.0.1 read our payloads at a little less than
-half the throughput of ion-java. However, it came as a surprise when some of
-our initial CPU profiles suggested that more than 40% of the total CPU work done
-in production was related to serialization and deserialization, so we started to
-dig deeper.</p>
-<p>To measure Ion (de)serialization in isolation, we added an identity operation to
-the service. It deserializes an Ion request (ranging 40–400 kB in this case)
-into our domain model, performs trivial business logic (i.e., the identity
-function), and serializes it straight back. Nothing significant happens in the
-request, so changes to Ion (de)serialization show up directly in latency (and we
-have specific metrics for it too), and we can profile it under real load. We
-also have a traffic file that we captured from real-world traffic so that we
-know we have representative data. (The identity operation is also the worst case
-for Ion (de)serialization. More on that later.)</p>
-<p>The identity operation confirmed the problem. Our server-side p50 latency was
-more than 9× the client-side p50 latency of the equivalent identity operation on
-the Java system the service is replacing. Comparing our server-side latency to
-their client-side latency understates the gap, so the real number is
-worse.2 However, a parser that is ~2.3× slower doesn't
-explain a 9× gap, and local benchmarks only confounded the problem. When I
-benchmarked the same payloads single-threaded on a development server with an
-older CPU (Graviton2 rather than the Graviton4 we run in production, but the
-same vCPU count and memory), the results were still much faster than in
-production.</p>
-<p>It is hard to compare a benchmark with production using elapsed time alone. Real
-payloads vary in size and shape, so they don't all do the same amount of work.
-To get a slightly more stable point of comparison, I divided the request size by
-the deserialization time to get a throughput in MB/s.3</p>
-<p>The same deserialization code was more than twice as fast on real traffic as on
-the identity operation. In other words, deserialization got cheaper in
-absolute terms when the requests also had real work to do. This suggested that
-the parser was not the (primary) bottleneck, and I began to suspect that some
-resource had contention that was specific to the Ion (de)serialization portion
-of the code. At first, I suspected thread oversubscription, with threads waiting
-for a free CPU core.</p>
-<p>We run dial9 (introduced here) on some of our production
-servers. Having it enabled meant that we didn't have to guess what was going on
-because we had profiles of the service under real load. (dial9 also had
-corresponding Tokio stats and CPU usage for the same time frame.) The first
-thing we were able to rule out was scheduling delay for Tokio tasks. CPU
-utilization was also too low for threads to be waiting on a free core, so the
-slowness had to be the result of waiting rather than computing. Surprisingly, it
-was a CPU flame graph that gave the first concrete evidence of the problem.</p>
-<p>An early CPU flame graph of the identity operation, with service-specific names replaced by placeholders. The preview shows the bottom of the graph; open it for the full, interactive version, where you can zoom in and search for frames.</p>
-<p>Most of the samples under ion_rs frames weren't parsing Ion at all. In an
-early profile,4 ~63% of samples had a clone or drop frame
-on the stack, and ~60% had malloc, free, or realloc on the stack. Only
-~22% were in the reader itself. (These categories overlap, because the allocator
-is called from inside the clones and drops.) Seeing drop_in_place, malloc,
-and free this prominently in a profile is always a red flag.</p>
-<p>You can check this yourself on this flame graph or on your own application's
-profile by finding the inclusive time5 for
-^(malloc|free|realloc|calloc)$6.</p>
-<p>It is worth noting that those frames sit under ion_rs because of the design of
-ion_rs::Element, which makes at least one allocation per node in the tree.
-Charging that cost to ion_rs is fair, even though the parser isn't where the
-time goes.</p>
-<p>I suspected allocator contention (not just excessive memory use), but I didn't
-yet know how to prove it or have a complete explanation for how it would be
-happening. I was discussing the problem with a colleague and shared some of our
-dial9 data, and he pointed out that the time spent in malloc on a CPU profile
-understates the wall-clock cost. If a thread sleeps on a contended allocator
-lock, it's de-scheduled, and a CPU flame graph will not report that time.</p>
-<p>Many years ago, I had a computer science class where I had to build a simplified
-memory allocator. Real-world systems are much more sophisticated, and as I was
-trying to understand the observed behavior, I learned a lot about low-level
-system architecture and memory management. What follows is my current
-understanding of what was happening.</p>
-<p>Modern allocators typically use thread-local caches (and often a thread-local
-arena) so that they don't have to acquire a global lock for every malloc and
-free. Allocating and freeing on the same thread is fast because it rarely
-touches anything shared, but when you start freeing memory on a different
-thread, it gets more expensive. The allocator has to return the memory to the
-cache or arena that owns it, which requires synchronizing with the owning
-thread, either through a lock or through atomic operations on a shared list.</p>
-<p>Sharing between threads also affects the L1 and L2 caches, which are usually
-private to each core.7 When one thread builds a tree of small
-nodes and another thread frees them, the cache lines holding those nodes have to
-move from one core to another, which typically takes tens of nanoseconds per
-line.8 A small allocation can share its cache line with
-other small allocations, and if neighboring allocations are being used by
-different threads, you can also get false sharing, where two
-cores repeatedly invalidate a cache line even though they aren't logically
-sharing any data.</p>
-<p>You don't have to intentionally pass values between threads for all of this to
-happen because Tokio's work-stealing scheduler moves tasks between worker
-threads, and values that are handed from one task (or worker pool) to another
-get dropped wherever the last reference happens to end up.</p>
-<p>The cross-thread allocation and freeing costs are why the identity operation was
-the worst case for Ion (de)serialization, and why deserialization ran faster on
-real traffic (see the table above). With real traffic, the business logic
-spreads out the allocation-heavy work, whereas the identity operation is nothing
-but allocation-heavy work.</p>
-<p>I ran a three-way comparison between mimalloc, jemalloc, and the default
-allocator (glibc). Because our existing benchmarks could not reproduce the
-problems we were seeing in production, I created a synthetic workload to more
-accurately reflect the behavior of our production code. It deserialized into the
-domain model in one thread, passed the value to another thread, and then dropped
-it there. I measured the number of requests per second with a fixed payload
-size, varying the thread topology and the allocator. (The configurations use
-different numbers of threads, so compare allocators within a row rather than
-across rows.)</p>
-<p>When the work stays on one thread, the three allocators are roughly comparable.
-(Although 15–20% slower might be reason enough to stop using glibc.) As soon
-as values are freed on a different thread, glibc is roughly 2.5× slower than
-either of the others.</p>
-<p>Why is glibc so much worse than the others? My best explanation is that
-glibc's thread-local cache (tcache) is small (7 entries per size class by
-default), so steady, cross-thread traffic overflows the tcache on the freeing
-thread and completely drains the tcache on the allocating thread, so on both
-sides it falls through to the arena that owns the memory, and the allocating and
-freeing threads end up contending for that arena's lock. While holding that
-lock, glibc also takes time to consolidate adjacent free chunks. glibc can
-push small chunks to a "fastbin" with an atomic operation, but still needs to
-consolidate them later in malloc_consolidate (which accounted for ~8% of CPU
-time in our profile). At the time, many of our allocations were too large for
-fastbins. In ion-rs 1.0.1, an ion_rs::Element alone was 128 bytes, and our
-domain model carried Elements.</p>
-<p>jemalloc and mimalloc serve small allocations from slabs of fixed-size
-slots, so there's nothing to coalesce.</p>
-<p>The choice of jemalloc over mimalloc was arbitrary. Both represented a
-significant improvement over the current state, and at the time we were just
-looking for improvement rather than perfection. If switching allocators isn't an
-option, raising glibc's tcache size with
-GLIBC_TUNABLES=glibc.malloc.tcache_count=... might be worth an experiment. We
-didn't try it.</p>
-<p>Switching the allocator doesn't fix all of the problems you might see in that
-flame graph. Other fixes include eliminating the intermediate ion_rs::Element
-between the serialized Ion and our domain model, deserializing request payloads
-into a request-scoped arena, moving some of the deserialization work onto the
-worker threads, and contributing performance improvements directly to ion-rs
-(for example, v1.1.0). Some of that work is still ongoing, and
-to discuss it all in detail would be too large for one blog post.</p>
-<p>I wasn't setting out to write a blog post when this occurred. I was just
-trying to address a latency problem that was so bad it was making the
-project look infeasible, so I was favoring speed and directional accuracy
-over scientific rigor and precision. You'll see this show up in this blog
-post as approximations, inconsistent hardware, and source data for some
-claims that is missing because the source data was deleted by log retention
-policies. ↩</p>
-<p>You probably noticed that we tracked the server-side latency rather than the
-client-side latency, even though our goal is ultimately defined in terms of
-client-side latency. The service's network configuration changed several
-times during development, so client-side numbers weren't comparable over
-time. Also, we report p50 latency because it's easy to compare with local
-benchmarks (Criterion reports medians). TM99 gave similar
-results. ↩</p>
-<p>Different shapes do actually require different amounts of work, so using
-throughput is still not a completely fair comparison, but it can still be
-helpful as long as you're aware of the limitations. ↩</p>
-<p>Although we started using dial9 around this time, the flame graph I am
-sharing was not generated by dial9. I lost the dial9 flame graph from that
-time to an ever-so-punctual S3 lifecycle policy. ↩</p>
-<p>In a flame graph generated by inferno, press Ctrl+F (or click
-"Search") and enter the pattern. The "Matched" percentage is the share of
-samples with a matching frame anywhere on the stack, with nested matches
-counted once. inferno omits frames narrower than its --minwidth setting,
-so generate the flame graph with --minwidth 0 if you want a complete
-count. ↩</p>
-<p>Note that the symbol names vary by platform and glibc version. On the
-server where this profile data was collected, perf resolved free to the
-versioned alias cfree@GLIBC_2.17. (The suffix is a symbol version, not the
-installed glibc, which was 2.26. You must include that alias if you want
-to replicate my figures for that flame graph.) If you have the wrong names,
-you will end up under-counting, so be sure to check the names in your own
-profile data before trusting any suspiciously small number. ↩</p>
-<p>When a core needs a cache line that currently belongs to another core's
-cache, it has to wait for that line to arrive. This kind of cache miss is
-called a coherence miss. A stalled access keeps the thread scheduled, so
-while our flame graph doesn't have a "stalled_load" frame, it can hint at
-the stall as extra samples in the function where the stall occurs. This is
-probably why malloc, free, and drop_in_place were so prominent in our
-profiler data. ↩</p>
-<p>The nviennot/core-to-core-latency repo on GitHub has
-a tool for measuring core-to-core latency and published measurements for
-many architectures. ↩</p>
+                <p>Voice Arena and Hugging Face partner to launch open ASR evaluation for Hindi and Indian English</p>
+<p>Benchmarks decide what gets built. A model that scores well on the Open ASR Leaderboard gets adopted and iterated on, while capabilities the leaderboard does not measure tend not to improve. Much of the recent work on the leaderboard has gone into making the evaluation metrics more trustworthy:</p>
+<p>All of that makes one number (WER) harder to game. It is still one number. A long line of work has shown that ASR error rates are not evenly distributed across the people using them. Racial disparities in automated speech recognition found commercial systems roughly twice as bad for Black speakers as for white speakers, and Quantifying Bias in Automatic Speech Recognition found further differences by gender, age and accent. None of that is visible on a leaderboard, and not because the leaderboard is hiding it. The test sets it runs on record what was said and almost nothing about who said it.</p>
+<p>To address this gap, we introduce two evaluation sets to the Open ASR Leaderboard: Monsoon en-IN and Monsoon hi-IN. Hindi, spoken by more than half a billion people, is the first Indic language on a multilingual tab that currently covers only European languages. Each set is released as a public split, available for self-scoring, and a private split withheld to limit benchmark-specific optimisation. The four splits are speaker-disjoint, comprising 4,888 speakers, with 12 speaker attributes recorded for each.</p>
+<p>A test set can only expose a failure mode it varies along. Most benchmarks are built from whatever audio was readily available. Monsoon was built to vary along nine axes: geography, age, gender, vocabulary, devices, acoustic environments, speech type, speech rate, and the existence of multiple valid transcripts for the same audio. Each is a way an aggregate WER can be right on average and wrong for a particular population.</p>
+<p>Four splits, two languages, collected through one pipeline.</p>
+<p>The data is sourced from unscripted dual-channel spontaneous conversations, with clips segmented from a single channel so that each clip carries one speaker. Along with the fields reported in the table, each clip also records occupation, education, marital status, income band, handset brand, current city and years in the current district.</p>
+<p>Five clips from the public Indian English split, with the metadata each one carries:</p>
+<p>29-year-old woman, West Tripura, Tripura. Student, samsung SM-G781B.</p>
+<p>32-year-old woman, Satna, Madhya Pradesh. Unemployed, samsung SM-E146B.</p>
+<p>22-year-old man, Rohtas, Bihar. Student, motorola moto g54 5G.</p>
+<p>27-year-old woman, Warangal, Telangana. Unemployed, vivo V2247.</p>
+<p>57-year-old man, Puducherry. Private job, Xiaomi M2006C3LI.</p>
+<p>The English sets use standard string references, where the leaderboard's normaliser collapses most spelling variation. Hindi has far more of it, and no normaliser can resolve it, because the variants are not a fixed mapping between two conventions. The Hindi sets therefore ship a lattice: for each span of the transcript, a list of the spellings that are accepted as correct.</p>
+<p>Monsoon is small measured in hours and large measured in speakers. That is the design, and it is where most of the value sits.</p>
+<p>Speaker concentration and diversity beyond the fields above.</p>
+<p>Three properties follow, and each is a claim about variance rather than volume.</p>
+<p>No voice carries the score: The ten largest contributors account for between 2.8% and 6.8% of total duration, and more than half of all speakers appear exactly once. A result on Monsoon is an average over hundreds of distinct voices, not a small number of talkers recorded at length. Test sets of comparable duration are usually constructed the other way.</p>
+<p>No region or handset carries it either: The Indian English public set draws on 428 native districts across 30 states and union territories; the Hindi sets, being a Hindi-belt language, concentrate more tightly but still span 202 and 295 districts. Recordings come from 315 to 582 distinct device models, with no single model exceeding 2.1% of segments in any subset. Corpora collected on standardised hardware overfit to one microphone response; this one cannot.</p>
+<p>Indian English here is not one accent: This is English as it is spoken across the country, not the English of one region. All six zones are represented: in the public set, 35% of segments are contributed by southern speakers, 18% from the East, 18% from Central, 16% from the North and 11% from the West. The accent variation that follows from that spread is recorded in the metadata rather than asserted.</p>
+<p>Monsoon ships 18 columns per segment, of which 12 are metadata, where most public ASR test sets ship an identifier, a transcript and a duration. Demographic fields are complete or near-complete; contributors consented to this use.</p>
+<p>The two languages have different geographic shapes, and the shape is informative. The Hindi sets concentrate in the Hindi belt, with Uttar Pradesh accounting for roughly 40% of speakers, which is what a Hindi corpus sampled by population should look like. The Indian English sets are much flatter: no state exceeds 13%, and a third of speakers come from outside the eight largest. Public and private halves match closely on both.</p>
+<p>Indian state boundaries were drawn along linguistic lines, so district and state carry real accent signal, which is why these fields are released rather than summarised away. Analysis of this kind has been reported at scale for Indian ASR: district-level error rates spanning roughly 4% to 44%, with underrepresented regions well behind the Hindi belt and the metros, plus disaggregation by audio quality, speaking rate, utterance duration, gender, age and device. Those runs were on a closed benchmark. Monsoon makes the same class of analysis possible on a public leaderboard test set.</p>
+<p>Broad geographic coverage requires recruitment across hundreds of districts rather than longer sessions from fewer speakers, and distributed recruitment at this scale introduces failure modes that a smaller collection does not face: contributors gaming the task, played-back audio submitted as live speech, and inattentive annotation. Each is addressed by an explicit check.</p>
+<p>Recruitment and recording: Contributors were recruited through the Voice Arena community, a global digital platform whose reach extends into the rural and semi-urban districts that speech corpora rarely cover. Pairs then recorded two-person conversations over a peer-to-peer interface, dual-channel, on assigned everyday topics. Contributors used their own handsets and their own connections. Many of those are low-end devices on unstable bandwidth, which is why that condition is present in the released audio rather than filtered out of it. Prospective contributors completed a language proficiency screening before being granted recording access, were compensated, and provided informed consent covering use in training and distribution. A per-speaker duration cap, calibrated per language to the population size and geographic distribution of its speakers, prevented a small number of prolific contributors from dominating a language or region; more than half of the speakers in these sets contribute exactly one segment.</p>
+<p>Elicitation: Eliciting spontaneous speech at scale presents its own difficulty, as contributors tend to produce short and sparse responses without structured guidance. Each conversation was therefore seeded with an open-ended narrative cue and progressively revealed follow-up questions, spanning domains including travel, healthcare, agriculture, education and digital services, guiding the exchange toward extended description without scripting it. Candidate topics were generated with large language models, then reviewed and localised by native-speaker linguists.</p>
+<p>Quality control: Every recording passed a set of gating checks prior to transcription. The spoken language was verified against the assigned language using language identification models trained on human-annotated data across more than 30 languages. Speaker gender was confirmed against the self-reported label using a dedicated classifier, applied as corroboration of the self-report rather than as a replacement for it. A further model distinguished genuine spontaneous conversation from pre-recorded or played-back audio. Signal-to-noise ratio estimation removed recordings degraded beyond intelligibility, while natural environmental background noise was deliberately preserved so that the acoustic realism of in-the-wild speech is retained. Recordings clearing these checks were segmented by voice activity detection, split at two seconds of continuous silence or at a fifteen-second soft cap closed at the next detected silence. Segmentation was applied independently per channel, so every segment is single-speaker and single-channel. Segments then passed a DNSMOS P.808 check.</p>
+<p>Transcription: Reference transcripts are human work. A first draft was generated by internal ASR models trained on in-domain data, none of which appear on any public leaderboard, so no system evaluated on these sets contributed to the references it is scored against. Every subsequent stage was performed by native-speaking linguists under a five-level protocol built on a strict separation of labour, in which each correction round is followed by an independent verification round performed by a different annotator, so no linguist audits their own output. A linguist first corrects the draft segment by segment against the acoustic signal; a second re-verifies it and flags residual disagreements. Subsequent levels iterate this cycle with fresh annotators, progressively resolving ambiguous phonetic realisations, code-switching boundaries, named entities, and orthographic consistency across spelling variants. Numerals are written as words, so that the transcript corresponds directly to what was spoken. Segments still flagged at the final level were returned for re-transcription before admission. Annotator behaviour was monitored automatically throughout, flagging submissions containing characters outside the target script, unnatural character or word repetitions, and unusually low or high edit counts.</p>
+<p>What follows is one example, run on the public Indian English split, to show the kind of evaluation the metadata makes possible. It is not the finding the sets exist to deliver; it is an illustration of what becomes answerable once every clip carries a speaker.</p>
+<p>Eight models on the leaderboard land between 4.81 and 4.99 WER on this set. That is 0.18 points from best to worst, inside what five hours can resolve. Ranked on the corpus, they are the same model.</p>
+<p>Grouping speakers by region tells a different story. Each speaker's native district is rolled up to its zonal council, the Ministry of Home Affairs grouping of Indian states, giving five well-sampled zones. openai/whisper-large-v3-turbo varies by 0.46 points across them. mistralai/Voxtral-Mini-3B-2507, fourteen hundredths of a point behind it on the corpus, varies by 1.68, running 4.38 in the Central zone against 6.06 in the East. Two systems that are indistinguishable on the leaderboard differ almost fourfold in how much their accuracy depends on where the speaker is from.</p>
+<p>Which zone is hardest is not fixed either. ibm-granite/granite-speech-3.3-2b is worst in the North, microsoft/VibeVoice-ASR-HF in the South, mistralai/Voxtral-Mini-3B-2507 in the East. If a single region were simply harder to transcribe, every model would rank the zones the same way. They do not, which points at the models rather than the audio.</p>
+<p>Region is one of twelve recorded attributes, and the zones above are a coarse rollup of 428 districts. The same breakdown runs on age, education, occupation and handset, and the released files carry everything needed to reproduce it. None of it is available for a test set that records only what was said.</p>
+<p>English orthographic variation is bounded. British against American spelling, punctuation, casing, digits against words: a normaliser can map most of it to a single form, and the leaderboard's does. Hindi is not bounded in the same way. Everyday speech is heavily code-mixed, English-origin words have no settled Devanagari spelling, and compound forms are written joined or separated according to preference. A single phrase can have ten or more valid written forms, and no fixed mapping collapses them, because there is no canonical side to map to.</p>
+<p>Scored with a single reference, WER rewards a system for producing the spelling the annotator happened to choose. Two systems that recognised the audio equally well can differ by several points on orthography alone.</p>
+<p>The Hindi sets therefore ship a lattice: for each span of the transcript, the set of written forms accepted as correct. Building it is manual work. Candidate variants are drawn from multiple ASR transcripts of the same audio and expanded with language models, then native-speaker linguists decide which are valid for that utterance and prune the rest, so only forms consistent with what was said are admitted.</p>
+<p>Thus, for Hindi we report the Orthographically-Informed Word Error Rate (OIWER), introduced by AI4Bharat, instead of WER. A hypothesis is aligned against the accepted set at each span, so any admitted form counts as correct and only genuine recognition errors are charged.</p>
+<p>To quantify the effect, the same hypotheses were scored twice. Flattening each lattice to its first variant per span yields a single string reference of the kind a conventional benchmark provides; any of the admitted variants would serve equally well, and a different choice would yield a different reference. Scored against the flattened reference, error rates rise for every system, and they do not rise uniformly. Rankings change as a consequence. The figure below shows two pairs of systems that reverse order between the two references: under a single reference a system is rewarded in part for reproducing the annotator's orthography, whereas the lattice scores only recognition.</p>
+<p>We also open source our implementation, voi-oiwer, so every result on these sets can be reproduced directly.</p>
+<p>For the private splits, get your model on the Open ASR Leaderboard and the Hugging Face team will run the evaluation. As before, the process for adding a model to the leaderboard takes place on the Open ASR Leaderboard GitHub:</p>
+<p>Indian-English joins the main leaderboard as Voice Arena Monsoon, in the default column set rather than as an opt-in toggle, so it contributes to the headline Average WER for every model. The private split feeds the aggregated Private (conversational) column alongside Appen and DataoceanAI data. The public and private Hindi appears in the Multilingual tab, where a model is ranked only if it supports every selected language, making that column a like-for-like comparison. Alternative, select "Hindi" from the "Language dataset breakdown" dropdown menu.</p>
+<p>Hindi is a sharp case of a general problem. Any language written more than one way, spoken by people a benchmark has not sampled, carries both of the failures described here. These sets do not fix them. What they add is a way to see them: a test set on a leaderboard the field already watches, carrying enough about each speaker and each reference that a difference between two systems can be traced to who was talking and how they write it, instead of disappearing into one number.</p>
+<p>These four sets are part of Monsoon, Voice Arena's broader dataset initiative for the Global South.</p>
+<p>Explore speech-to-text model performance across languages</p>
+<p>Explore speech-to-text model performance across languages</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dial9-rs.github.io/blog/allocator-contention-in-a-tokio-service/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://huggingface.co/blog/open-asr-leaderboard-global-south" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
