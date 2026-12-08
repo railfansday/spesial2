@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Building OpenPak 02: One account across incompatible console ecosystems</title>
+    <title>Sending on Solana with 0 SOL: how Ghost Gas notes work, and the fine print most posts skip</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9609.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,27 +15,40 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Building OpenPak 02: One account across incompatible console ecosystems</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-07</p>
+        <h1>Sending on Solana with 0 SOL: how Ghost Gas notes work, and the fine print most posts skip</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fpostiz.avila-fernandes.ie%2Fuploads%2F2026%2F11%2F27%2F9afc715fa1f52095910313b4acc9d0dcd.png" alt="Building OpenPak 02: One account across incompatible console ecosystems" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fg1ug0s6psvac7qq3yso1.png" alt="Sending on Solana with 0 SOL: how Ghost Gas notes work, and the fine print most posts skip" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fpostiz.avila-fernandes.ie%2Fuploads%2F2026%2F11%2F27%2F9afc715fa1f52095910313b4acc9d0dcd.png" alt="Building OpenPak 02: One account across incompatible console ecosystems" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fg1ug0s6psvac7qq3yso1.png" alt="Sending on Solana with 0 SOL: how Ghost Gas notes work, and the fine print most posts skip" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Building OpenPak — episode 02 of 36. Engineering notes based on the public project documentation reviewed in November 2026.</p>
-<p>A console-native identifier is not a universal identity. OpenPak's account core stores accounts and links, while platform adapters retain the identifiers their own firmware understands. That separation avoids making the central account service depend on Nintendo, Xbox or PlayStation protocols.</p>
-<p>The challenge is reconciling identifiers with different lifecycles and naming constraints without silently merging unrelated players. The documented handle policy keeps permanent public handles separate from display names and numeric platform identifiers.</p>
-<p>A friend code can resolve to a canonical account UUID; a different adapter can represent the same account with its own native identifier. Revocation and account deletion must still be handled explicitly, rather than treating a link as permanent trust.</p>
-<p>The core is backed by PostgreSQL and exposes shared identity and social contracts. Adding an adapter does not require teaching the core its wire protocol. Platform coverage remains uneven.</p>
-<p>Although a lot of OpenPak already works, it remains highly experimental and in public alpha. Features may break, data may be reset and compatibility varies. Keep independent backups. Check the title catalogue and status page for current information.</p>
-<p>Technical reference: Project repository and documentation · OpenPak architecture</p>
+                <p>Disclosure: I wrote this as an entry to the Ghost Labs Creator Contest ($1,000 USDC pool). I haven't used the Ghost app with real funds. Everything below comes from reading Ghost's litepaper, docs, blog and open-source repo, plus a read-only check of the token on-chain. My opinions are my own.</p>
+<p>Every Solana user has hit this at least once: a wallet full of USDC that won't send anything, because there's no SOL in it for the fee. The fix is always the same. You send a bit of SOL from your main wallet, and that small top-up becomes a permanent public link between the two wallets.</p>
+<p>Ghost Labs is an early-stage Solana project built around exactly that annoyance. I spent some time in its litepaper, docs and GitHub repo to see what it actually does, and I found a few details you won't see in most promotional threads, including one inconsistency in its own fee documentation.</p>
+<p>Ghost's docs describe it with two wallets. X1 is your main wallet, which holds the money. X2 is the second wallet you actually want to send from, but it has tokens and zero SOL. To make X2 work, X1 sends it SOL. From then on, anyone looking at a block explorer can see that X1 funded X2.</p>
+<p>Instead of sending SOL to X2, X1 deposits USDC with Ghost and gets back a gas note. The note is a text string that starts with ghost-gas:v1:…. It's prepaid credit for network fees.</p>
+<p>The result is that the tokens go straight from X2 to the recipient. Ghost never holds them. X2 never receives SOL from X1, so that visible SOL link never exists.</p>
+<p>This is the part I haven't seen anyone mention.</p>
+<p>The flat fee and the cost-plus fee are not the same pricing model. They also haven't announced which one the app uses today. It's a small thing, but if you're integrating Ghost, ask them to confirm.</p>
+<p>There's also a real edge case in the cost-plus model: creating a new token account for the recipient. On Solana that costs roughly 0.002 SOL in rent, far more than a 5,000-lamport signature fee. The litepaper itself puts the relayer's cost for a standard send at about $0.001 at a SOL price of $200. Ghost lists "rent-aware pricing" as unfinished work in "Our first week on mainnet".</p>
+<p>Ghost Shield is separate. It's a private USDC pool with one fixed amount, 1 USDC. You deposit exactly 1 USDC with a commitment. Later you prove, with a Groth16 zero-knowledge proof generated in your browser, that you own some deposit, without revealing which one. You then withdraw 0.99 USDC to a fresh address. The 1% fee is enforced on-chain.</p>
+<p>The pool holds at most 1,024 deposits (a Merkle tree of depth 10). So the biggest anonymity set you can get is 1,024. Amounts are fixed on purpose, because odd amounts act like fingerprints.</p>
+<p>On-chain, the pool program (69gepJRrDXGgaKExaUHWmDjtLe4LHxTrNiGVzBGoTczR) enforces exact deposits, unique commitments, single-use nullifiers, and a fee cap of 10%.</p>
+<p>To Ghost's credit, their own pages are blunt about this. From "Is Ghost Labs safe?":</p>
+<p>On-chain verification with alt_bn128, a multi-party setup and an audit are all on the roadmap, "plans, not promises," as they put it.</p>
+<p>My read: for Gas, the risk is mostly about the credit you prepaid. Your tokens move only with your signature. For Shield, the risk is the pool itself, so treat any deposit there as money you could lose until proof verification moves on-chain and an audit happens.</p>
+<p>Then there's the token, $GHOSTLHQ, launched on pump.fun on 5 Dec 2026. Here's what I checked myself (read-only, 8 Dec 2026, around 01:30 WIB):</p>
+<p>The idea behind Ghost Gas is genuinely useful and easy to explain. Separating the wallet that pays from the wallet that sends solves a real leak, and the narrow instruction allowlist is a sensible design choice. The team's willingness to publish its own weak spots, like the trusted relayer and the missing audit, is a good sign.</p>
+<p>But this is an early mainnet pilot. There's no audit, the relayer is trusted for proofs and credit, the fee documentation contradicts itself, and the token is very small and new. I'd follow the progress. I wouldn't put meaningful funds into Shield yet.</p>
+<p>Ghost Labs on X: @ghostlabshq · #GhostLabs
+Token CA: iViPLHa1g7CLPUEZpVgKmWNwXpQFgwKfknzY5GYpump</p>
 <p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
 <p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
 <p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
 <p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/tobagin/building-openpak-02-one-account-across-incompatible-console-ecosystems-5ejm" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/zidanpratama_kin/sending-on-solana-with-0-sol-how-ghost-gas-notes-work-and-the-fine-print-most-posts-skip-4eon" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

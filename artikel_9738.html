@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Palette: teaching a small model to build decks in your design language</title>
+    <title>Sans AI reads fine to AI. It doesn&#x27;t read at all to me</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9738.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,50 +15,47 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Palette: teaching a small model to build decks in your design language</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-07</p>
+        <h1>Sans AI reads fine to AI. It doesn&#x27;t read at all to me</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
         
         <div class="article-body">
-            <img src="https://cdn-uploads.huggingface.co/production/uploads/63890e3843d8b0797a0ad606/5pHD09UHuAK-6OyKGKimD.png" alt="Palette: teaching a small model to build decks in your design language" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://xogium.me/img/avatars/t.png" alt="Sans AI reads fine to AI. It doesn&#x27;t read at all to me" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://cdn-uploads.huggingface.co/production/uploads/63890e3843d8b0797a0ad606/5pHD09UHuAK-6OyKGKimD.png" alt="Palette: teaching a small model to build decks in your design language" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://xogium.me/img/avatars/t.png" alt="Sans AI reads fine to AI. It doesn't read at all to me" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Ask a frontier model for a slide deck and you'll get a good one. Ask for ten and they start to look alike: the same tasteful defaults, the same house style, a faint "AI-generated deck" look. That's fine until you want the deck to look like your template. Frontier models have their own house style, and no amount of prompting stops them drifting back to it. And sometimes the content is confidential and can't leave your systems at all.</p>
-<p>Both of those point to a model you own: open weights, running on your own infrastructure, trained on your own design language. The catch is that small open models, the kind you'd actually self-host, are bad at this. Their decks come out broken: titles that vanish into the background, text running off the slide, shapes stacked on top of each other.</p>
-<p>Palette tests one bet: that a small open-weight model, trained on synthetic data in your design language and checked by a harness, can compete with frontier systems while you keep ownership of the result. We fine-tuned a 20B model to build decks the way people do: a designer plans the deck and a coder draws each slide. Its training data follows the IBM Design Language, and on PresentBench it ranks first on two of the three domains we measured. This post covers how we synthesized the data, trained the model and built a harness around it.</p>
-<p>A slide deck looks simple, but making one asks a model to do three things small models are bad at.</p>
-<p>It lays out the slide without seeing it. The model doesn't draw slides; it writes code that places every element at an x, y, width and font size. Whether a 75-character title fits on two lines at 56pt is arithmetic the model does in its head, and it only finds out it was wrong after the code renders. Small models get this wrong often, which is where overlapping shapes and text running off the slide come from.</p>
-<p>It makes two kinds of decisions at once. Deciding what each slide says and how to show it (a chart or a table? what to cut?) is editorial judgment. Placing it precisely is geometry. A single pass has to do both across 10–20 slides, while keeping the palette, type and layout consistent.</p>
-<p>There's no data showing how decks get made. Plenty of finished decks exist, but not the rationale behind the design choices or the code that produced them.</p>
-<p>Nobody makes a deck in one pass. You decide the story first (how many slides, what each one says, which gets a chart and which gets a table) and only then build each slide. Palette splits the work the same way, into two roles served by a single LoRA adapter:</p>
-<p>Each role now makes one kind of decision: the designer handles the editorial judgment, and the coder handles the geometry. The brief between them is readable and editable, so a person or an agent can change one slide's layout without regenerating the deck. And because every slide's context is fixed before any code is written, the coder calls run in parallel, one per slide, which makes the coding stage about 6–7× faster.</p>
-<p>We trained the adapter with LoRA rather than full fine-tuning: it teaches a format and a skill on top of a capable base without disturbing what the base already knows, and it made each experiment cheap. One lesson: coder examples are about 5× longer than designer examples, so a naive mix undertrained the designer until we oversampled its examples 5×.</p>
-<p>There's no public corpus of plans, design decisions and slide code, so we generated one with a large open teacher. Each deck starts from a recipe that sets its genre, length, layouts and any user directives, so we control what the data covers. Plans range from tidy outlines to raw content dumps, so the model learns to cut and condense. We generated around 1000 decks covering roughly 10,000 slides.</p>
-<p>Every example also carries the reasoning behind it, written as a counterfactual: the trace weighs an alternative and says why it was rejected, so the model learns the rule behind a choice, not just the choice. The designer reasons about content and form. For example:</p>
-<p>"Revenue for four quarters, with one clear upward trend. I considered a table, but the point of this slide is the trend, not the exact figures, so a bar chart makes it visible at a glance."</p>
-<p>"The title is 62 characters. At 44pt it would wrap to three lines and run into the chart below, so I set it at 36pt, which fits on two lines and leaves room above the chart."</p>
-<p>The teacher alone doesn't make the data good; the loop around it does. Every synthesized deck is rendered and checked for overlaps and overflow by the same checker the harness uses at inference. Broken slides are repaired, and their reasoning is rewritten as the same kind of counterfactual, covering what the original layout got wrong and why the fix works. Each mistake the checker catches becomes a better training example.</p>
-<p>The hardest problem was faithfulness. The worst failure is a slide with facts that weren't in the input, and we found that a prompt rule can't prevent it. If a brief asks for a six-by-five table but carries only three bullets, the coder has to invent the rest.</p>
-<p>What fixed it was reference decks, not the rules: fixing a reference reliably changed the teacher's output, while adding a rule rarely did. The teacher sees a few reference decks in its prompt and copies them far more than it follows instructions.</p>
-<p>Users often want finer-grained control over specific design choices: a chart instead of a table, a particular color, a darker cover. Palette lets them ask for these with directives, short instructions written directly in the plan and wrapped in [[ ]]:</p>
-<p>The designer builds each directive into the brief, and the coder follows it when drawing the slide. Without the directive, the model would reasonably show these milestones as a table; with it, the model draws a timeline instead.</p>
-<p>The model follows directives because it was trained to. The data recipes include directives from 12 categories, a few of which are shown below, each phrased several different ways, so the model learns the intent rather than a fixed phrase.</p>
-<p>Figure 1. An illustration of the same plan without (left) and with (right) the [[make this a timeline]] directive.</p>
-<p>Even a well-trained model sometimes produces a broken slide: a title in the same color as the background, or two boxes stacked on top of each other. So Palette doesn't return the model's output directly; every deck goes through a harness first.</p>
-<p>Figure 2. The designer drafts the brief, the coder writes each slide's code in parallel, and the harness checks and repairs every slide before the deck is returned.</p>
-<p>First, simple rules fix known mistakes, such as a malformed color code that would otherwise turn every slide black. Then each slide is rendered and measured: a geometry checker flags text that overlaps, gets clipped or runs off the slide. Flagged slides go to a separate editor model, which rewrites that slide's code.</p>
-<p>The key rule is that a rewrite is kept only if the checker confirms the slide improved; otherwise the original stays. That makes the harness safe to run on every deck. It can fix a slide, but it can't make one worse.</p>
-<p>Figure 3. An illustration of a repair. As generated (left), each card's title is stacked on top of its description; the harness detects the overlaps and reflows the cards into a 2×2 grid (right).</p>
-<p>To measure its effect, we generated each PresentBench deck once and scored it with and without the harness. Across 131 decks, the harness adds 3.5 points on average.</p>
-<p>We evaluate on PresentBench, which scores generated decks on five criteria: fundamentals, visual design, completeness, correctness and fidelity. PresentBench provides a source document rather than a plan, so for these runs a separate frontier model drafted each plan from its document, and Palette built the deck from that plan. We report three domains; baseline numbers are from the PresentBench paper.</p>
-<p>Figure 4. PresentBench scores by domain. Palette (blue) against NotebookLM, Manus 1.6 and five other systems (gray). Palette ranks first on Economics and Education, third on Talk, and second on the three-domain mean.</p>
-<p>Palette does best where structured content and numeric accuracy decide the score, ranking first on Economics and Education. On Talk, where decks are narrative and speech-driven, two closed systems score higher and Palette places third. Across the three domains it places second, 1.1 points behind NotebookLM (59.7 vs 60.8) and ahead of the rest of the field, as a single 20B open-weight model.</p>
-<p>PresentBench measures whether a deck is good, but not whether it follows a specific design language. We're not aware of a benchmark that does, and it's a gap we hope to help close.</p>
-<p>The harness already computes cheap, verifiable signals: does the slide render, does anything overlap or overflow, does every fact trace back to the brief. Today we use them to repair output after generation. Next, we want to use the same checks as rewards for reinforcement learning, so the model stops making these mistakes in the first place. Because the coder works one slide at a time, each slide is a short, independently checkable rollout, a natural fit for GRPO-style training.</p>
-<p>We also want to close the gap on figure-heavy decks by extracting figures from source documents (e.g. with Docling) and placing them with the harness. And we're exploring a lighter way to bring your own templates: re-skinning output from one or two of your existing .pptx files, without retraining.</p>
-<p>Building Palette taught us a few effective methods that extend naturally to other tasks whose output has a structure you can check in code, from charts and diagrams to UI layouts:</p>
+                <p>Here we go again. Another font that promises to stop AI from reading your writing, and once again, the only reader it actually stops is the one using a screen reader. One of the first in this wave, Ghost Font, was an anti-AI font made with AI, and AI people laughed it off the internet. This one is harder to laugh off, because it comes from a university: RMIT, in Melbourne. People will trust it, use it, and never find out what it does to blind readers. So here's what it does.</p>
+<p>Sans AI is a font plus a Chrome extension from RMIT's School of Media and Communication. You highlight your text, obscure it, and publish it with the Sans AI web font. A PDF converter does the same for screenplays and manuscripts. Under the hood, every character is swapped for a random code that only that document's copy of the font can draw correctly. On screen it looks normal. Underneath, the text is gone.</p>
+<p>“Underneath” is exactly where my screen reader lives.</p>
+<p>I took the sample PDF published with PC Gamer's coverage of the font (the file): one page, nine short paragraphs of plain English. Then I tried to read it.</p>
+<p>Then I gave the same PDF to Claude, an AI model, and asked it to read it. Plain text extraction gave it nothing, same as VoiceOver. So it looked at the rendered page as an image instead, and read every word of all nine paragraphs, in seconds.</p>
+<p>So here's the scoreboard. A sighted reader gets the article. The AI gets the article, word for word. I get “content is empty”, silence, or a different AI-written summary each time I ask.</p>
+<p>A font built to keep AI away from text ended up making AI the only way a blind reader can get anywhere near that text. Even then, I only get a paraphrase.</p>
+<p>The Web Content Accessibility Guidelines define text as a “sequence of characters that can be programmatically determined, where the sequence is expressing something in human language”. Programmatically determined means software, including assistive technology, can pull it out and present it in another form: speech, braille, magnification, translation.</p>
+<p>Sans AI breaks that on purpose. That's the entire mechanism. So under WCAG's own definitions, a document run through Sans AI no longer contains text. It contains pictures of letters with no text alternative. That fails:</p>
+<p>RMIT's accessibility page says the university is committed to WCAG 2.2 Level AA for its web content and digital systems. It talks about being “Inclusive by design. Everyone. Everywhere. All the time.”</p>
+<p>RMIT's Digital Accessibility Procedure goes further. It covers content RMIT may be legally responsible for under the Disability Discrimination Act 1992, explicitly including PDFs. It says PDFs should be tagged, with a logical structure, following WCAG's PDF techniques. It ties all of this to RMIT's anti-discrimination obligations under the DDA and the Disability Standards for Education 2005. And it says the Accessibility Working Group must consult people with disabilities.</p>
+<p>Meanwhile, the Sans AI page says the tool is free for RMIT staff and students. So the university is handing its own staff a tool whose output breaks the university's own accessibility procedure.</p>
+<p>The page does have a compatibility warning. It says scrambling the text might affect copying, searching, and automatic translation. Screen readers aren't mentioned once. In the same section, RMIT admits that systems reading text from images can still read the words, and that the tool only targets mass passive scraping, not screenshots. So they know the image route works. They just didn't notice it's the only route left for blind people.</p>
+<p>I can already hear it, so let's deal with it now.</p>
+<p>Sans AI is part of a whole wave of “anti-AI” fonts released this year. They use different tricks, and they all end up in the same place.</p>
+<p>ShieldFont deserves credit: it's the only one that even tried, and the only one that's honest about failing. But a warning in a README is just advice. People will grab these fonts because using them feels like fighting back. Most of them won't think about who they're locking out, because they've never been locked out themselves. And when the most careful project in the whole wave still concludes “not compliant”, that says something about the idea itself, not just the execution. Andrew Yaros made the same case in August: anti-AI fonts are useless and harmful.</p>
+<p>I don't think the people behind Sans AI set out to lock blind readers out. I think they never checked. That's the problem. An institution that writes “Everyone. Everywhere. All the time.” on its website doesn't get to forget an entire group of readers when it ships something shiny.</p>
+<p>So I've sent RMIT a formal complaint, as an open letter. By email, because RMIT's online complaints form turned out to be unusable with VoiceOver too. Of course it did. In short, I'm asking them to:</p>
+<p>If you're thinking of using Sans AI on your own writing: please don't. It won't stop anyone who actually wants your words. A screenshot does it. It will stop me.</p>
+<p>#Accessibility #a11y #Blind #ScreenReader #SansAI #RMIT #ShieldFont #Typography #VoiceOver #WCAG</p>
+<p>MonniauxD@social.sciences.re 2026-12-04 22:33:01 +0000 UTC</p>
+<p>@xogium It is amazing that pêople believe AI cannot do OCR.</p>
+<p>fluidlogic@oldbytes.space 2026-12-04 22:33:15 +0000 UTC</p>
+<p>@xogium the font breaks the university's own web accessibility requirements.</p>
+<p>properlypurple@tech.lgbt 2026-12-05 06:12:30 +0000 UTC</p>
+<p>@xogium Trying to find technical solutions to a socioeconomic problem never works. The LLM companies need to be regulated on a government level, and not with half-baked 'solutions' that break accessibility.</p>
+<p>vnikolov@ieji.de 2026-12-05 18:57:54 +0000 UTC</p>
+<p>Yes, indeed.A textbook case for the proverb: instead of painting the eyebrows, taking the eyes out...🙁</p>
+<p>danyork@mastodon.social 2026-12-07 12:32:13 +0000 UTC</p>
+<p>@xogium THANK YOU for writing this post! My initial reaction on seeing the "Sans AI" post was that this would be terrible for people using screenreaders - and so I was very glad to read your post with your experience. Thank you also for listing out the other similar efforts. I was aware of "Ghost Font", but not of the others.</p>
+<p>I completely understand the anger people have for AI companies, but THIS is not the path to pursue for that anger.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/ibm-research/palette-deck-building" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://xogium.me/sans-ai-reads-fine-to-ai" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

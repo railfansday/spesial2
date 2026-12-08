@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Backup Atlas</title>
+    <title>0.998 similarity, broken output: Quantising a lane model for the RDK X5</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9587.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,24 +15,102 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Backup Atlas</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-07</p>
+        <h1>0.998 similarity, broken output: Quantising a lane model for the RDK X5</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
         
         <div class="article-body">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fs1fllgtnr32b4wubh31c.png" alt="0.998 similarity, broken output: Quantising a lane model for the RDK X5" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fs1fllgtnr32b4wubh31c.png" alt="0.998 similarity, broken output: Quantising a lane model for the RDK X5" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p><p>
-            Menu-bar companion for Apple's Time Machine
-          </p>
-          <p>
-            <a href="https://www.producthunt.com/products/backup-atlas?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
-            |
-            <a href="https://www.producthunt.com/r/p/1337092?app_id=339">Link</a>
-          </p></p>
+                <p>Quick guess before you read on. A model compiler tells you the converted network's output is 0.998 similar to the original. How
+much of the real output survived?</p>
+<p>Show the answer
+
+In my case, 0.23 on the measure that mattered: the lane lines fell apart.</p>
+<p>I wanted lane segmentation on the D-Robotics RDK X5, running next to YOLO11m, for a car that
+drives in a simulator while the board does all the processing (hardware in the loop). The first model converted without a single error
+and drew nothing usable. Here is what I measured, what failed and what finally worked.</p>
+<p>TwinLiteNet is a small (about 440k parameters) MIT-licensed network for lane lines and
+drivable area, trained on the BDD100K driving dataset. In float on my laptop it marked the lines on straight simulator roads with no
+retraining at all.</p>
+<p>I converted it at 320x176 with hb_mapper 1.24.3 for the X5 (architecture bayes-e). Every operator landed on the BPU, the chip's AI
+accelerator. The compiler reported a cosine similarity of 0.998 for the lane output. Ship it?</p>
+<p>Cosine similarity compares raw output numbers. A car needs pixels: which ones are lane line? My explanation for the gap is that almost
+every pixel is background, so the numbers can agree overall while the few pixels you care about are wrong.</p>
+<p>So I ran 30 camera frames through both models and compared the line masks with IoU: line pixels both models agree on, divided by line
+pixels either one marked. 1.0 is identical, 0 is no overlap.</p>
+<p>The core of the check (a few lines of Python)
+
+
+a = float_out[1] > float_out[0]   # pixels the float model calls "line"
+b = int8_out[1] > int8_out[0]     # pixels the quantised model calls "line"
+iou = (a & b).sum() / (a | b).sum()
+
+
+
+Enter fullscreen mode
+
+
+Exit fullscreen mode
+
+
+
+
+
+Feed both models the same frame, prepared the way the robot will prepare it. On the X5 that means NV12 for the quantised model.</p>
+<p>Feed both models the same frame, prepared the way the robot will prepare it. On the X5 that means NV12 for the quantised model.</p>
+<p>The board's output matched the compiler's own quantised model (score correlation 0.996), so the board and my code were not the cause. The
+accuracy was already lost on my laptop, before anything was deployed.</p>
+<p>The last row is the best, and it is useless on a moving car: 217 ms per frame, and still only 0.69.</p>
+<p>The compiler saves its intermediate models. Scoring each one the same way is the most useful thing I did:</p>
+<p>The drop is at the quantisation step. Comparing operator by operator, the dilated convolutions with spacing 4, 8 and 16 differed strongly
+from their calibrated versions, and the error collapsed in the two attention blocks.</p>
+<p>I have not reduced this to a minimal reproduction, so treat it as where to look, not a proven cause. It is about this model on this
+toolchain version, not a fault in TwinLiteNet.</p>
+<p>Instead of fighting the converter, I wrote a network from only the things it handles well: 3x3 convolutions, batch norm, ReLU and nearest
+upsampling. No dilation, no attention. It has 374,994 parameters, takes a 320x176 picture and outputs a 160x88 line mask.</p>
+<p>The network (PyTorch)
+
+block(in, out, stride) is a 3x3 convolution with batch norm and ReLU.
+
+class LaneLines(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.e1 = nn.Sequential(block(3, 16, 2), block(16, 16))                    # 88 x 160
+        self.e2 = nn.Sequential(block(16, 32, 2), block(32, 32))                   # 44 x 80
+        self.e3 = nn.Sequential(block(32, 64, 2), block(64, 64))                   # 22 x 40
+        self.e4 = nn.Sequential(block(64, 96, 2), block(96, 96), block(96, 96))    # 11 x 20
+        self.d3, self.d2, self.d1 = block(96, 64), block(64, 32), block(32, 16)
+        self.head = nn.Sequential(block(16, 16), nn.Conv2d(16, 2, 1))
+
+    def forward(self, x):
+        a = self.e1(x)
+        b = self.e2(a)
+        c = self.e3(b)
+        d = self.e4(c)
+        c = c + F.interpolate(self.d3(d), scale_factor=2.0, mode='nearest')
+        b = b + F.interpolate(self.d2(c), scale_factor=2.0, mode='nearest')
+        a = a + F.interpolate(self.d1(b), scale_factor=2.0, mode='nearest')
+        return self.head(a)
+
+
+
+Enter fullscreen mode
+
+
+Exit fullscreen mode</p>
+<p>I did not label a single image. TwinLiteNet in float is the teacher: its output on 3,169 simulator frames is the training target, and
+one whole route was kept out of training for testing.</p>
+<p>The cameras and road are simulated, and my network is trained and tested only on simulator roads. I make no claim about real roads.</p>
+<p>Your turn: have you had a model pass conversion and then fail on the device? What check caught it? I would like to compare notes in
+the comments.</p>
+<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
+<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
+<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
+<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.producthunt.com/products/backup-atlas" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/omgajjar1976/0998-similarity-broken-output-quantising-a-lane-model-for-the-rdk-x5-5h52" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

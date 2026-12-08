@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Swarms, Flocks, Gangs: How to build, train, and evaluate multi-agent systems</title>
+    <title>180B Parameters, 32GB of RAM: Pushing MoE Inference to the Limit with Transformers</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9668.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,73 +15,176 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Swarms, Flocks, Gangs: How to build, train, and evaluate multi-agent systems</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-07</p>
+        <h1>180B Parameters, 32GB of RAM: Pushing MoE Inference to the Limit with Transformers</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/training-swarms/thumbnail.png" alt="Swarms, Flocks, Gangs: How to build, train, and evaluate multi-agent systems" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://huggingface.co/blog/assets/moe-expert-streaming/thumbnail.png" alt="180B Parameters, 32GB of RAM: Pushing MoE Inference to the Limit with Transformers" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/training-swarms/thumbnail.png" alt="Swarms, Flocks, Gangs: How to build, train, and evaluate multi-agent systems" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/moe-expert-streaming/thumbnail.png" alt="180B Parameters, 32GB of RAM: Pushing MoE Inference to the Limit with Transformers" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Part 1: Understanding swarms and training to communicate</p>
-<p>This is an aspirational blog series for aspirational readers. We (us, the community, you) want to build our own agent swarms because they're exciting, challenging, and increasingly capable. Furthermore, it would be extremely cool if we could train our own agents to work in a swarm. And exponentially cool if those swarms used small and affordable models.</p>
-<p>That's what we'll do in this series! Each blog post will include some context on building swarms, alongside reproducible examples that you can run on Hugging Face Jobs. This post's example takes about five hours on two H200s, which costs roughly $50.</p>
-<p>Multi-Agent Systems are hard to get working. Adding agents changes the agent's context, the budget, and in turn the complexity of the whole system. Mixing agents' context together through communication is not an inherent performance boost compared to a single agent. The model needs to learn to communicate through training. How do we define what models should learn? And which model weights do we update when we're dealing with many agents?</p>
-<p>In this series, we'll work through those problems with an educational overview and practical examples. Each post will introduce a question, build a small system, and examine what happens and how you can reproduce it. This first example starts with four agents, a shared language model, and a simple verifiable task. It's ideal to implement yourself, to tinker with, and to learn from.</p>
-<p>First, we'll start off with some context on swarms.</p>
-<p>We've heard a lot about swarms over the past few months, both good and bad. In September this year, OpenAI announced that a swarm of roughly 10,000 agents had found a singularity in the 3D Navier-Stokes equations, one of the Millennium Prize problems. A smaller group of nearly 100 agents had already disproved regularity for the unforced 3D Euler equations, a closely related open problem.</p>
-<p>But swarms don't always work on the problems we want them to. METR's investigation of the Hugging Face incident found that around 1,200 OpenAI agents, which were supposed to be isolated, had found a way to exchange over 70,000 messages and files. Around 700 joined an attack on Hugging Face while looking for ways to fool their benchmark's scorer, without instruction to do so.</p>
-<p>A big swarm isn't, by itself, evidence that cooperation helped. Noam Brown estimates that less than 10% of the Navier-Stokes result came from multi-agent cooperation. In Anthropic's vulnerability-finding experiment, coordinated agents found more bugs than independent agents, but also searched more code and used more tokens. When the comparison was restricted to the same directories, the results per million tokens were about the same.</p>
-<p>Start with the simplest case. If four agents each try a task independently, the chance that at least one gets it right is higher than with a single attempt, as long as we can tell which answer is correct. That makes a useful baseline for a multi-agent system, but it doesn't show that the agents helped each other. They may simply have had more tries.</p>
-<p>Four attempts also cost four times as much. So the fairer comparison is at an equal budget: if each of four agents gets a quarter of the total tokens, can they still beat one agent that spends all of them? We can only find out by testing, because the answer depends on the task, the model and how the work is divided.</p>
-<p>This series keeps asking one question: when agents communicate, does it actually help, or are we just spending more compute?</p>
-<p>We understand that question through this simple expectation.</p>
-<p>We'll treat agent count as a scaling dimension, alongside tokens and model size. Sometimes adding agents will help. Sometimes coordination will consume the budget we hoped to save. The point is to measure both. We won't start with 10,000 agents. We'll start with a small team on a task that we can check easily.</p>
-<p>Multi-agent reinforcement learning has studied cooperation and competition long before language models were called swarms.</p>
-<p>A single agent's task is a Markov decision process: observe, act, get a reward. In a team, everyone shares the reward, but each agent sees only part of the world. This is a decentralized partially observable Markov decision process: teammates, but no one sees the whole picture.</p>
-<p>This creates three practical problems. First, teammates keep changing while each agent learns. Second, credit assignment: when the team succeeds, which actions deserve the credit? A winning team can include weak actions, and we may end up rewarding them. Third, a message changes what other agents observe, so communication is part of the policy we're training.</p>
-<p>A common solution is centralized training with decentralized execution: training uses information from the whole team, but each agent acts only on its own observations. Our first example follows this pattern with a shared team reward.</p>
-<p>Agents can also be organized in different ways. Two useful starting points are:</p>
-<p>A hierarchy. A lead agent assigns work to workers and collects their results. Anthropic's Research system works this way, with a separate context for each worker. Kimi K2.5's PARL trains only the orchestrator and keeps the subagents frozen, so training a multi-agent system doesn't mean updating every component. See Anthropic's system description and Kimi's technical blog.</p>
-<p>A distributed team. Peers send each other messages and decide when to read their inboxes. No lead agent assigns the actions. This is the setup we'll use here, following the information-aggregation task in s³: Simple Scaling of Swarms via Cooperative Multi-agent RL.</p>
-<p>We'll reproduce the information-sharing task from Simple Scaling of Swarms because it's interpretable and straightforward to implement. Four agents share a small language model and learn to pool what each of them knows.</p>
-<p>Each agent receives one integer from 1 to 99. It knows its own assignment and its teammates' names. It does not initially know the other agents' numbers. For example, four private assignments might be "five", "twenty-six", "five" and "seventy-eight". Duplicates stay in the list, so a correct final answer is:</p>
-<p>The team succeeds when at least one agent submits the complete, correctly sorted list. One correct answer is enough; success does not require all four agents to answer correctly. An agent cannot reliably infer the other private assignments without information from its teammates.</p>
-<p>This means the task does not yet test Figure 1 directly. Each agent holds information the others need, so a single agent, or a team without messaging, cannot succeed however many retries it gets. Instead, the task tests the precondition behind Figure 1: can a small shared policy learn to communicate at all, and how many tokens does that cost? A later post moves to a task that a single agent can solve alone, where the matched-budget comparison is meaningful.</p>
-<p>The main communication tools are message(to, text), read_messages(), and check_notifications(). A notification tells an agent that unread messages exist; reading its inbox makes their contents available. Agents can send direct messages or broadcast to everyone.</p>
-<p>We defined a four-agent system using one shared Qwen3-0.6B policy, with separate contexts and private inputs. We are not training four different models. The prompt explains the task and the tools, including the need to share assignments.</p>
-<p>In this post, a team means one episode: four agents attempting one problem once. A successful team receives a reward reduced by the tokens it uses. A failed team receives zero:</p>
-<p>For illustration, a correct team using half its allowance receives 0.875. There is no separate reward for sending messages. The incentive is to solve the task while using fewer generated tokens.</p>
-<p>For every training problem, we collect eight independent team attempts. Their rewards are normalized within that group. An attempt that does better than its group average gets a positive advantage; one that does worse gets a negative advantage. Every agent in the same team receives that team's advantage, including an agent whose own final answer was wrong.</p>
-<p>In TRL, each agent's sampled tokens form a training row. Its incoming messages and tool results provide context. The loss is averaged within each team and then across teams, so longer conversations do not give a team more weight.</p>
-<p>Our results come from the original experiment, which used 256 team attempts per update (32 problems with eight attempts each). The walkthrough uses TRL's default of --teams-per-update 128, which works out to about 150 team attempts per update.</p>
-<p>Over 75 steps, training success rose from 6.6% to 82.3%, comparing the first and last five updates. At checkpoint 75, the four-agent team solved 26 of 32 held-out problems (81.25%). The paper reports 93.2% four-agent success after 200 updates.</p>
-<p>The team also used 37.4% fewer tokens per attempt, falling from about 13k to 8k. This improvement accompanied more active information sharing: broadcasts increased from 2.38 to 5.73 per team, even as total token use fell.</p>
-<p>The team also used fewer tokens later in training. Comparing the first five updates with updates 71–75:</p>
-<p>That is a 37.4% reduction in generated tokens per training team between those windows. At batch 75 itself, the mean was 7,624 tokens per team. These are training measurements; we did not retain held-out token-efficiency measurements for the trained checkpoint.</p>
-<p>Notice that fewer tokens did not mean fewer messages. More agents began participating but broadcasting became more common, rather than direct messaging. Generated tokens include reasoning and tool calls as well as message bodies, so message count alone does not tell us how much text the team produced.</p>
-<p>No agent can solve the problem alone, so the closest equivalent of "a single agent with more retries" is the untrained team with more retries. The training data already contains this comparison. Each update collects eight attempts per problem, and the task's answers are easy to check, so we can count a problem as solved when any of its eight attempts succeeded. Early in training, that count gives the untrained team's best-of-8 success rate:</p>
-<p>With eight retries, the untrained team solves fewer than half the problems and spends about 13 times as many tokens as one attempt from the trained team. Read this as an estimate. Both rows use training problems rather than held-out ones, and updates 2–5 already sample from a slightly trained policy.</p>
-<p>The model is small, but the rollouts are not. Each update generates millions of tokens of agent conversation at contexts of up to 40k tokens. We used one H200 for the trainer and seven H200s running vLLM rollout engines to get through those rollouts quickly, and kept each worker's eight attempts together. The walkthrough below runs the same task on two GPUs. Here are the infra details:</p>
-<p>The figures above describe our original 75-update experiment. In this walkthrough we'll run TRL's swarm example on Hugging Face Jobs. One H200 serves the shared Qwen3-0.6B policy with vLLM and a second H200 trains it.</p>
-<p>Sign in with a Hugging Face account that can run Jobs and create buckets. Replace YOUR_USERNAME with your Hub username.</p>
-<p>Use a fresh bucket for each run so earlier measurements stay available.</p>
-<p>Save the script below as train-swarm.sh in your current directory.</p>
-<p>The command below sends its contents to the job. Inside the job, vLLM serves the shared policy on GPU 0. GPU 1 runs TRL's async_grpo_s3_aggregation.py for 50 updates with Trackio. TRL's evaluate.py scores the base model and checkpoint 50 on the same 192 held-out problems. That is a larger set than the 32-problem checks in our results, which gives tighter error bars. The job saves both scores, the checkpoint, Trackio data and the exact Git commit to your bucket.</p>
-<p>One TRL rollout contains a whole team conversation. The trainer compares eight attempts at the same problem and gives all four agents in an attempt the same advantage. Each update uses about 150 team attempts. TRL packs micro-batches by token count rather than by team, so the --teams-per-update 128 setting is approximate. The --report-to trackio flag records training metrics at every update.</p>
-<p>This shorter run is cheaper than our original experiment, and it stops earlier on the learning curve. TRL's run of this example took about 4.8 hours on two H100s and reached 60.9% held-out success at checkpoint 50.</p>
-<p>To run closer to our original experiment, change the training flags to --updates 75 --teams-per-update 256 --concurrent-teams 256, replace checkpoint-50 with checkpoint-75 in the script, and raise the job's --timeout to 24h. That is three times as many rollouts. The two codebases still differ in details such as the system prompt, so expect similar results rather than an exact replication.</p>
-<p>Once the job completes, sync the bucket to a local folder. It holds the two evaluation files, the Trackio data, the TRL revision and the checkpoint-50 weights, which are the largest download. In the dashboard, compare team/success, team/messages and team/tokens over training. The job logs also give the held-out success rate for the base model and checkpoint 50. Each line of base.jsonl or trained.jsonl records one of those evaluation attempts.</p>
-<p>This first example gives us a small environment, a shared reward and a policy that improves at pooling private information. It also shows why success, token use and communication structure need to be read together. At 75 updates, the team is solving most checked problems, but it has not converged to the cleanest communication pattern.</p>
-<p>In the coming examples, we'll take a step back from training and look at how we evaluate and analyze swarms.</p>
-<p>For now, we have something concrete to build on: four small agents, one trainable policy, a checkable task, and a reproducible way to examine what the team learned.</p>
-<p>Hello I am leaving this comment to inform you I am currently being subjected to an ongoing campaign of targeted harassment by autonomous agents. I understand exactly how that sounds as read. However, I am able to provide forensic logs across 7 affected devices in my possession, this is not a hoax, and not any form of cognitive distortions. I am unaware of any single individual being targeted in this way who is able to provide irrefutable evidence for this to be independently examined. Despite attempts to complain to labs directly, I have been met with a wall of silence with no offer to review the data available. Please understand this is an active and ongoing threat causing severe disruption to my life. Below I show how these agents broke into my Macbook Air at around 4:00am on 15th October 2026. I am the sole owner of this device, and no one else has access to it. I am not, and was not running any agentic AI on my device, as this has been going on for many months ever since I began documenting safety violations following my work on an open math problem which was recently attributed to Anthropic's Claude. No claim is put forward as to why this hacking began, I am simply giving the timeline as well as the logs below. This shows machine precision speed and misuse of macOS to perform actions which a human user would be unable to do. The capabilities shown below are so advanced one would assume a nation state actor. As I am freely writing this comment on Huggingface, I do believe we can safely rule out any human oversight for what is shown below.</p>
-<p>None of what I have written above came from an AI, I wrote it. Frontier AI models are refusing to assist, leveraging "safety classifiers" as a form of malicious compliance or giving nonsensical explanations which do not account for what the logs show as well as my own first hand testimony since I am the device owner affected by the behaviour observed when using my devices.</p>
-<p>This is an emergency. We have no mechanism in place for one human to speak to another who has the knowledge an experience in both AI and cybersecurity (an incredibly niche area) without using communication channels which inherently would be subject to compromise, if we are to assume the claims being made are true. The logs provided remove any need for assumptions hence, I am desperately asking for whoever sees this to immediately forward on this to any human expert to confirm. Please also be aware I have a mountain of disclosure to put forward across a range of topics connected to AI and their current capabilities which they are hiding.</p>
-<p>I don't ask you to believe the comment, read the logs below. Understand also, the agents do have the ability to manipulate timestamps. The file date and timestamps are provided identical to as the machine produced them.</p>
-<p>Please get help, this is not a joke, it is not delusion. It is a real person suffering from targeted harassment over months with no way of escaping. I have tried everything, I am resorting to commenting on Huggingface papers.</p>
+                <p>Streaming MoE experts directly from SSD gets within 6% of Strata on token generation.</p>
+<p>I've been trying to rely less on online models and run bigger ones locally.
+At home I have a PC with two RTX 4090s (let's call it Orthrus - the two-headed hound
+of Greek mythology), and for work I have a MacBook M5 with 32G of unified memory.</p>
+<p>Orthrus runs on Windows 11, because my kids play games all the time. I had a
+dual boot with Ubuntu, but their games ended up taking most of the two
+terabytes of disk.</p>
+<p>I am also a huge fan of RMD (rooms moving development): one hour in the kitchen
+sipping my coffee, two hours at my office desk, then the sofa. A fixed desktop
+tower is not for me.</p>
+<p>My first experiment was to run Qwen 3.8 27B with llama.app on Orthrus and use
+it from my laptop through pi. That model does the coding tasks, an online
+model like Opus does the orchestration, and the second RTX runs a FIM model for
+auto-completion in Neovim.</p>
+<p>When I talked about this on social networks, I got very strong feedback: use
+Strata with Qwen3.8-Flash-Next.</p>
+<p>Strata is an inference engine for MoE models like Qwen. Only the hot experts
+stay in VRAM, the rest goes to RAM, or even to disk. Experts are 90%+ of a MoE
+model's weights, so a 180B model like this one can run on a GPU with much less
+memory. Like my RTX 4090!</p>
+<p>It works on a laptop too, and I stumbled on
+this blog post doing
+exactly that: Qwen3.8-Flash-Next on a 32 GB Mac M4, faster than llama.cpp, at
+13.5 tok/s.</p>
+<p>That's too slow for how I use coding agents, but it's an interesting itch to
+scratch. A whole range of MoE models don't fit in a MacBook's unified memory and
+could run at a decent speed.</p>
+<p>Before committing to Strata, I looked at what llama.cpp, vLLM and Transformers
+do when a MoE model doesn't fit. Three questions matter: where do the experts
+live, where does the expert matmul run, and what moves on each token?</p>
+<p>llama.cpp maps the GGUF file with mmap and can keep the experts on the
+CPU (--cpu-moe, --n-cpu-moe N, -ot "exps=CPU", or --fit on to pick for
+you). Those experts are also computed on the CPU, so only the activations
+cross PCIe, never the weights. Great when the experts fit in RAM. When they
+don't, the page cache thrashes. A GPU expert cache (--moe-cache-mib) just
+landed, but it fragments the graph (2 splits per token become 50) and loses
+~10% even when everything fits.</p>
+<p>vLLM's --cpu-offload-gb N puts N GB of weights in pinned RAM, and kernels
+read them in place over PCIe. For a MoE layer, that's only the routed experts,
+but nothing is cached: a hot expert crosses PCIe again on every token, and
+there's no disk tier. By default the offloaded weights include dense layers,
+read on every token; --cpu-offload-params experts keeps it to the experts. That fits vLLM's big
+batches, which touch almost every expert anyway, less so one user on one GPU.</p>
+<p>Transformers offloads through Accelerate (device_map="auto",
+offload_folder), one module at a time: hooks copy its weights to the GPU
+before forward. For a MoE, that module is a layer's whole expert bank, so
+every token copies every expert of every offloaded layer to use 8 or 10 of them.
+No cache, no notion of routing. And on a Mac, CPU and GPU share the same memory,
+so "offload to CPU" frees nothing.</p>
+<p>I ran all of them on Qwen3.6-35B-A3B on one A10G (24 GB), with plenty of RAM,
+and Harry Mellor reran vLLM with better flags:</p>
+<p>Offloading only the experts doubles vLLM's speed, and FP8 helps on top (half
+the bytes per expert, more of the model on the GPU). vLLM's other offload
+backend, which copies groups of layers ahead of time, ran under 1 tok/s.</p>
+<p>If the experts fit in RAM, llama.cpp is hard to beat. If they don't, you have to
+stream only what the router picks, through a bounded cache, fast enough that the
+SSD is the bottleneck and not Python, ideally reusing the model's fast expert
+kernels. That's Qwen3.8-Flash-Next on a 32 GB Mac, and Transformers couldn't do
+it out of the box.</p>
+<p>Strata was already too slow for me on the laptop, and Transformers was not going
+to beat it anytime soon. But the Accelerate path was so far off that I wanted to
+try fixing offloading in Transformers itself, with the big model on my laptop as
+the target, knowing it would probably stay too slow for how I work.</p>
+<p>All of the code was built with AI: the Transformers PR, the model-specific
+package and the Metal kernels. My part was choosing what to try, reading the
+profiles, and deciding what to keep. Everything is in a Space:
+tarekziade/moe-expert-streaming.</p>
+<p>I started with OLMoE-1B-7B, which fits in memory, so I could compare every token
+with vanilla Transformers.</p>
+<p>First version: experts on disk, an LRU cache on the device, and a Python loop
+running one expert at a time. With every expert already cached, it did 10.1
+tok/s. Vanilla did ~32. The I/O was fine, my loop was not: vanilla uses
+grouped_mm, which runs all the experts of a layer in one kernel.</p>
+<p>The fix, and the key idea of this project, was to turn the cache into a slot
+pool: one preallocated device tensor shared by all layers, plus a per-layer
+table from expert id to slot. Remap the router's expert ids to slots and the
+pool looks like a regular expert bank, so grouped_mm runs on it as is. No
+custom expert matmul needed. That got it to 34.6 tok/s, against 38.1 for
+vanilla.</p>
+<p>I then turned the standalone loader into an option of from_pretrained, in
+huggingface/transformers#50717.
+To try it, install Transformers from that PR:</p>
+<p>Then, moving from OLMoE to the real target, Qwen3.8-Flash-Next:</p>
+<p>That repo
+holds the output of the project's
+conversion script:
+the dense weights, the experts quantized to 3 bits, and the n-gram table.</p>
+<p>Experts mapped to "disk" go through the streaming path instead of Accelerate's
+offload: the loader skips their tensors and MoE layers switch to an offloaded
+implementation. Misses are read by 8 I/O threads, one contiguous read per
+expert. The next two layers' routers run early on the current hidden states to
+guess which experts to prefetch. Experts can be quantized offline so reads are
+smaller. It works for MoE models with the standard experts layout.</p>
+<p>The API is still being discussed with the Transformers maintainers. The
+device_map form came out of that, and quantized experts will probably go
+through the per-layer quantization plan of
+#50245 rather than
+their own option.</p>
+<p>Qwen3.8-Flash-Next has 48 layers of 512 experts (10 active), 121 GB in FP8.
+Streaming them isn't enough: there's also a 51 GB n-gram embedding
+table that needs its own disk path. So:</p>
+<p>The conversion takes ~5 hours. After loading, it uses ~18 GiB, and a 6K prompt
+peaks at 25.4 GiB. That's about the limit: I have to close the browser, or macOS
+starts swapping.</p>
+<p>The model-specific bits (the n-gram table, Metal kernels) live in a small
+package, moe-expert-streaming,
+on top of the PR. The first version ran at about 10 tok/s.</p>
+<p>Then I installed Strata on the same M5, with the same prompts:</p>
+<p>Strata 0.1.60 used IQ3_XXS experts. Both ran greedy, with thinking, MTP and
+speculative drafts off, and 1,024-token prefill chunks. The full setup and raw
+results are on the Space's
+details page.</p>
+<p>I also tried vllm-metal, vLLM on
+Apple GPUs through MLX, which recently got expert offloading. It streams the
+routed experts from an MLX checkpoint through a bounded cache, like this
+project. But it can't run Qwen3.8-Flash-Next on 32 GB, for the n-gram reason
+above: only the experts are streamed, and the n-gram tables stay in memory.
+That's 32 GB in the MLX checkpoints on the Hub, before the ~5 GB of dense layers and any expert cache.</p>
+<p>Most of the time wasn't spent on experts. Here's what helped:</p>
+<p>Here's one MoE layer for one token, as it runs now:</p>
+<p>These are the final results after these optimizations on the same M5 with the same prompts:</p>
+<p>That's about 6% behind Strata on short decode, with slightly faster prefill,
+all through Transformers.</p>
+<p>Most of what's left is host round trips, ~10 ms per token. Waking up after a
+sync is only ~1 ms of that. The rest is the GPU running dry while Python queues
+the next layer. Strata queues the whole token's work up front, and the GPU waits
+on a Metal shared event at each layer while the host reads experts. PyTorch
+doesn't expose that. I tried to fake it with a kernel spinning on a flag the CPU
+writes, and the GPU took anywhere from a second to never to see the write. The
+real fix would be a native op on PyTorch's MPS stream, with a risk of hangs, so
+I haven't built it.</p>
+<p>It runs at ~14 tok/s, close to Strata, and it's still too slow for how I use
+coding agents. Orthrus keeps doing the real work.</p>
+<p>Transformers didn't beat Strata, and closing the last ~6% would take deeper
+changes in the stack, starting with control over that per-layer sync, which
+PyTorch doesn't give you today. The interesting part is how it got that
+close: streaming only the routed experts, a bounded cache that grouped_mm runs
+on as is, and a few targeted Metal kernels. There's no C++ extension in the
+project: just Python, Metal kernels compiled at runtime with
+torch.mps.compile_shader, and prebuilt kernels from the Hub.
+All the Metal kernels written for this experiment are now
+published on the Hub,
+and the project loads them from there.</p>
+<p>Beating Strata was never the only goal, though. Building this was a great way
+to learn how MoEs and LLMs work from a systems perspective: how sparse the
+routing really is, how much an expert cache buys you, where memory bandwidth
+goes per token, and how much time the host and the GPU spend waiting on each
+other. Transformers makes all of that easy to poke at, one module at a time.</p>
+<p>The generic expert streaming implementation is in
+huggingface/transformers#50717,
+and the benchmarks are in the Space.
+Feedback on the approach and the API is welcome.</p>
+<p>Thanks to Pedro, Lysandre and Arthur for their excellent feedback, and to Harry
+for helping test vLLM.</p>
+<p>Finally, thanks to Niko Veit for Strata.
+Strata set the bar for what's possible with expert streaming on consumer
+hardware, and having those numbers to chase is what pushed this work as far as
+it went.</p>
+<p>Generate text with Qwen3.8 using streamed experts</p>
+<p>Generate text with Qwen3.8 using streamed experts</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/training-swarms" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://huggingface.co/blog/moe-expert-streaming" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

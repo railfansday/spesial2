@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>20 CTFd plugins for a national CTF: the patterns that held and the ones that broke</title>
+    <title>Avery 5160 vs 5163: Bigger Stickers, Different Packing Math</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9583.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,40 +15,29 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>20 CTFd plugins for a national CTF: the patterns that held and the ones that broke</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-07</p>
+        <h1>Avery 5160 vs 5163: Bigger Stickers, Different Packing Math</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fctf.tg%2Fimages%2Farticles%2Fnctf26-02.png%3Fv%3D2" alt="20 CTFd plugins for a national CTF: the patterns that held and the ones that broke" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fl5z49u8fgm9uttakblek.png" alt="Avery 5160 vs 5163: Bigger Stickers, Different Packing Math" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fctf.tg%2Fimages%2Farticles%2Fnctf26-02.png%3Fv%3D2" alt="20 CTFd plugins for a national CTF: the patterns that held and the ones that broke" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fl5z49u8fgm9uttakblek.png" alt="Avery 5160 vs 5163: Bigger Stickers, Different Packing Math" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Out of the box, CTFd gives you flags that are the same for every team, one opening time for the whole event, a maximum team size and public notifications. A national CTF needed more than that: a different flag for every team, challenges opened in waves, teams of at least four, private messages to a single player, and a way for challenge authors to test their own work without being made admins.</p>
-<p>So we wrote plugins. By the end there were twenty of them, about 9,900 lines of Python and 180 tests. This article goes through what they do, the few patterns they all share, and the places where those patterns broke under real load.</p>
-<p>NCTF26 was the 4th National CTF of Togo, run by CERT.tg. I was the technical lead. There was an online qualifier (06/11 19:00 to 07/11 23:59 UTC, more than 350 registered players) and a 24-hour on-site final in Lomé for 10 teams (47 players), with 609 challenges played across both phases. The platform was a CTFd fork on AWS, which we shut down on 21/11/2026. What remains is at ctf.tg.</p>
-<p>Each plugin fills a gap that core CTFd leaves open. They fall into four groups.</p>
-<p>The plugins depend on each other more than I planned:</p>
-<p>Solid arrows are hard imports: if you remove the left-hand plugin, the right-hand one fails to load. Dotted arrows are soft imports wrapped in try/except, or imports made only when a feature is used. There were five hard dependencies in total, and that is one of the lessons further down.</p>
-<p>Gunicorn starts several workers (we had 4 at launch and 8 from day two), and each worker loads every plugin. A periodic task such as "open the challenges that are due" or "reap expired containers" must run in only one of them. Seven plugins run a loop like that, and six of them ended up with the same shape:</p>
-<p>The rules behind it, each learned during the event:</p>
-<p>The seventh, team_fill, was written before we fixed this and never got the retry. It still tries the lock once and gives up. It did its single scheduled run at registration close, but it would not survive a reload. It's first on the list to fix.</p>
-<p>When a rule has to apply to CTFd's own routes, the plugin doesn't override the route classes. It registers a before_request (or after_request) hook in load(app):</p>
-<p>The plugins that use this pattern: token_lockdown (refuses token creation for non-admins), team_min_size (refuses flag submission and instance spawning for incomplete teams), defi_gate (refuses requests and filters the challenge list), device_tag (both hooks) and ops (after_request, to count responses).</p>
-<p>The rule that goes with it: a control that protects a resource fails closed. If defi_gate couldn't read its state, it refused access. defend turns off flag submission on Defense challenges, because the team is root on its box and could read the injected flag. When the database doesn't answer, it keeps the last list of Defense challenges it read rather than re-enabling submission. Rereading the code after the event turned up one exception: if the database is down before any list has ever been read, that check fails open. It has not been fixed yet.</p>
-<p>A blocking lock under gevent. On day two of the qualifier, from about 10:00 to 12:50 UTC, we got slow responses and then 502s in a loop, while the app container sat at 0 % CPU. The instancer took a file lock with a blocking flock around its proxy configuration. Under gevent, a second greenlet waiting on that lock freezes the whole worker, and the greenlet holding the lock can't run to release it. Adding workers made things worse, because each worker brings its own database pool and we went past MariaDB's default connection limit. The fix was a non-blocking lock with a deadline:</p>
-<p>The post-mortem earlier in this series tells how a live stack dump found it. The pattern to keep here: a CPU at 0 % with slow requests means something is blocked, not that the machine is too small.</p>
-<p>Rate limits keyed by IP. CTFd's @ratelimit counts per IP address. In the final, every team left the room through the same public address, so 47 players shared a single quota of 6 spawns per minute. We patched it live so that the counter key includes the logged-in player, and afterwards counted 102 distinct counters. support had avoided the problem from the start by counting requests per account in the database. If I write a rate-limited plugin route again, it counts per account.</p>
-<p>Hot fixes that never reached the repo. Three fixes were made inside the running container during the final: the per-player rate limit, showing ports again in VPN mode, and a "hide solved" button. All three were lost when we deleted the infrastructure. Before that, the front had already drifted from the repository, so the normal deploy script (fetch, hard reset to the remote branch, rebuild) would have wiped those changes. We switched to "surgical" deploys: copy only the plugin's files, tag a rollback image, rebuild. That worked, but it made the drift permanent.</p>
-<p>Lifecycle edge cases. Defense boxes kept running after the Defense challenges were turned off, and they still counted against teams' instance caps until we stopped them by hand. The per-team VPN gateway was torn down whenever a team had no VPN instance running, so tunnels dropped between two challenges. Running plan again in release overwrote times that had been pinned by hand, so while we prepared the final, a script had to re-apply them after every replan. None of these showed up in tests, because tests don't run for 24 hours.</p>
-<p>Plugins shipped too late. defend, rotating_flag and shared_labs were delivered four to five days before the final and needed live fixes. There wasn't enough time to run them under realistic conditions first.</p>
-<p>This is part of "NCTF26: running a national CTF". Other articles cover the AWS bill, per-team instances with frp and WireGuard, and the qualifier incident when the platform froze. If you're planning a CTF on CTFd and have run into similar problems, I'd like to compare notes in the comments. The results, writeups and the list of challenge authors are at ctf.tg, and ideas for the next edition are welcome at ctf.tg/idees.</p>
-<p>Next in the series: When players are too fast: ephemeral port exhaustion took down 31 shared CTF labs</p>
+                <p>Avery 5163 is not just a 5160 for people who like larger labels. It has a different grid, different margins and a different job.</p>
+<p>The 5160 packs thirty 2.625 × 1 in labels onto US Letter: three columns by ten rows. The 5163 packs ten 4 × 2 in labels: two columns by five rows. One is for product units. The other is usually for cartons and larger shipping boxes.</p>
+<p>On a 5160, the horizontal gap is 0.125 in. On a 5163, the center gutter is 0.1875 in. That means you cannot reuse the same col * (labelW + gap) formula with a hardcoded gutter and expect the boxes to land correctly.</p>
+<p>The geometry in our PDF engine is stock-specific:</p>
+<p>The Avery 5163 template uses those dimensions for its blank PDF, Word file and alignment test, so the files cannot disagree about the center gap.</p>
+<p>A shipping-case barcode may benefit from larger magnification for longer-range scanning, but that does not mean stretching a UPC until it touches the label edges. Quiet zones still have to survive. A 4 × 2 in sticker gives you more layout room; it does not repeal GS1 geometry.</p>
+<p>For a 14-digit GTIN-14 case code, a GS1 DataMatrix can carry the identifier with application identifiers such as lot and expiry. A UPC-A form is the wrong place for that number, and truncating it would identify another item.</p>
+<p>Use 5160 when you are labeling individual units. Use 5163 when the label belongs on a larger box or outer carton. If the destination is a 2 × 1 in thermal roll, neither Word template is the right tool; the thermal roll generator makes one label per page instead.</p>
+<p>Templates are physical agreements. The product number on the box is just the easiest way to find out which agreement you bought.</p>
 <p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
 <p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
 <p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
 <p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/hi3ris/20-ctfd-plugins-for-a-national-ctf-the-patterns-that-held-and-the-ones-that-broke-3nk1" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/fancy39_9841cbc02f99f729c/avery-5160-vs-5163-bigger-stickers-different-packing-math-23n5" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

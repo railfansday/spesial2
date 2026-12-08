@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AsoX</title>
+    <title>Your Monitor&#x27;s Refresh Rate Shouldn&#x27;t Change a Drone&#x27;s Physics. In This Simulator, It Did.</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9627.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,24 +15,57 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>AsoX</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-07</p>
+        <h1>Your Monitor&#x27;s Refresh Rate Shouldn&#x27;t Change a Drone&#x27;s Physics. In This Simulator, It Did.</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
         
         <div class="article-body">
+            <img src="https://hackernoon.imgix.net/images/XHtVrOtLTIephlN0dFpdPOIih6G3-0q83a13.png" alt="Your Monitor&#x27;s Refresh Rate Shouldn&#x27;t Change a Drone&#x27;s Physics. In This Simulator, It Did." style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://hackernoon.imgix.net/images/XHtVrOtLTIephlN0dFpdPOIih6G3-0q83a13.png" alt="Your Monitor's Refresh Rate Shouldn't Change a Drone's Physics. In This Simulator, It Did." style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p><p>
-            ASO with Apple Ads data for indie iOS & Android developers
-          </p>
-          <p>
-            <a href="https://www.producthunt.com/products/asox?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
-            |
-            <a href="https://www.producthunt.com/r/p/1343184?app_id=339">Link</a>
-          </p></p>
+                <p>Software Engineer - backend & AI/ML. First-Class BSc Computing. I write about backend, AI/LLM engineering and what I ship.</p>
+<p>Software Engineer - backend & AI/ML. First-Class BSc Computing. I write about backend, AI/LLM engineering and what I ship.</p>
+<p>Software Engineer - backend & AI/ML. First-Class BSc Computing. I write about backend, AI/LLM engineering and what I ship.</p>
+<p>A useEffect that wiped the delay line, a timestep tied to the display, and the fixed-step loop that made the results identical at 60, 144 and 240 Hz.</p>
+<p>When I started learning how FPV quads are tuned, I learned the way a lot of people do: on Joshua Bardwell's PID Controller Simulator. You drag a stick, a little system tries to follow it, and you watch what P, I, D, delay and noise do to the response. It is a genuinely good teaching tool, and it made the core lesson click for me: delay plus high P gain is how you get runaway oscillation.</p>
+<p>Then I tried to rebuild it, to understand it properly. That project became LoopLab - a browser simulator of the Betaflight rate loop, with a beginner "Classic" mode inspired by the original. Rebuilding something is the fastest way to find out how it actually works, and in this case it turned up two bugs in the original. Both are classic. If you have ever written a game loop or a React component with an animation in it, you have probably written one of them yourself. I have.</p>
+<p>Two notes before the details, because they matter. First, the original page says its gains are conceptual and don't map to real drones, so everything below is about consistency, not realism. Second, I'll be explicit about what I measured on the live page and what I measured in an emulation of its behaviour, because those are not the same claim.</p>
+<p>The physics loop runs inside a React useEffect. That effect lists the target position among its dependencies. And the loop updates the target position on every frame while the stick moves and for a couple of seconds after, while the smoothed target converges.</p>
+<p>So on every one of those frames, React tears the effect down and creates it again. Everything the effect owned is rebuilt from scratch: the frame timer is reset, and so is the buffer that implements the delay.</p>
+<p>Here is the shape of the pattern. This is a simplified illustration of the bug class, not the original source:</p>
+<p>I counted effect re-creations on the live page, in headless Chromium, with a real mouse drag:</p>
+<p>The exact counts depend on the browser's frame rate and how far the handle moved, but the pattern is unambiguous: while you move the stick, and for a moment after, the loop is rebuilt every frame. The non-zero counts after release are the smoothed target still converging.</p>
+<p>The consequence is that right after a stick move - exactly when the delay matters - the configured delay is barely applied. And delay is the whole lesson. A simulator that quietly drops the delay at the moment you're watching for its effect will make "delay plus high P" look far tamer than it is.</p>
+<p>To size that, I emulated the original's behaviour in a LegacyClassicSim and compared it with a version where the delay is a true 30 ms delay. Same settings: P = 20, D = 0, 30 ms delay, a step at t = 0.5 s, 60 Hz frames. Oscillation amplitude around t = 6 s:</p>
+<p>Buffer wiped (original behaviour, emulated)</p>
+<p>That is roughly 2.7×. To be precise about what this number is: it is the ratio between two emulated runs, my model of the original's behaviour against the fixed model. It is not a measurement of the original simulator's output. The live measurement is the re-creation count above; the 2.7× is my estimate of what it costs.</p>
+<p>The fix is the standard one: keep the target position in a ref, mount the loop once, and have it read refs, so a state update can never tear the loop down.</p>
+<p>The second bug doesn't need a stick movement at all.</p>
+<p>The integration step is the display frame time. On a 60 Hz monitor the simulation advances in ~16.7 ms steps; on a 240 Hz monitor, in ~4.2 ms steps. That alone changes numerical behaviour, but it gets worse: the D term is computed from the noisy position and divides by dt. A smaller dt means a bigger D contribution from the same noise. The feedforward and setpoint smoothing are also per-frame exponential averages, so their time constants change with refresh rate too.</p>
+<p>I ran default settings, sticks centred, for 10 seconds, at three refresh rates, and recorded the simulator's "motor heat" figure:</p>
+<p>Same settings. Same stick position. Three times the motor heat on a 240 Hz monitor than on a 60 Hz one.</p>
+<p>Two caveats, stated plainly. This was measured in emulation, not on the live page: headless browsers don't give you a controllable refresh rate, so I couldn't drive the original at 144 Hz from a script. And the heat values are in my emulation's units, not the original's. What the table shows is the direction and the rough size of the effect, and that it is driven entirely by the display.</p>
+<p>Both bugs come from the same root: the simulation's notion of time is borrowed from the renderer. The fix is to give the simulation its own clock.</p>
+<p>LoopLab runs every simulation on a fixed step: 1 ms in Classic mode, and one gyro sample in Betaflight mode - 125 µs at the default 8 kHz. Frames arrive whenever the browser delivers them; the clock converts the real time that elapsed into a whole number of fixed steps and carries the remainder forward:</p>
+<p>The runner then calls the simulation's step() exactly n times. One deliberate detail: a single frame can contribute at most 100 ms. If you switch tabs and come back a minute later, the simulator catches up 100 ms and drops the rest, instead of trying to integrate a minute of physics in one frame.</p>
+<p>Smoothing filters get their coefficients from a time constant instead of being "per frame":</p>
+<p>Same tau, same behaviour, at any frame rate.</p>
+<p>And then the part I'd recommend to anyone building a simulation in a browser: a test that makes refresh-rate dependence a failing build. LoopLab's render-invariance test runs the same inputs at 60, 144 and 240 Hz and requires identical output. Not "close". Bitwise identical:</p>
+<p>The same file also asserts the opposite for the legacy model: that its heat at 240 Hz is more than three times its heat at 60 Hz. So the bug and the fix are both pinned down by tests. If someone "simplifies" the clock back to frame time, the build fails twice.</p>
+<p>The engine is pure TypeScript with no DOM or React in it, so the same code runs in a Web Worker in the app and in Node in the test suite.</p>
+<p>That invariance, enforced by the test, is why the fixed-step column in the table above reads 24.0, 24.0, 24.0.</p>
+<p>None of these change the conclusions, but they're worth knowing if you use the original:</p>
+<p>The Classic mode is where this started, but most of LoopLab is a model of the actual Betaflight rate loop on a single roll axis: stick input through the RC link, rate conversion, RC smoothing, the PID controller with I-term relax, D on measurement and feedforward, a mixer, motors with lag, idle and saturation, a rigid body, gyro and motor-harmonic noise, and the gyro and RPM filters feeding back into the PID. The algorithms are ported from Betaflight source, each port citing where it came from.</p>
+<p>It has step-response analysis, a PIDtoolbox-style spectrum, presets for a 1S whoop, a 5" freestyle quad and a 7" long-range build, and six masterclass lessons in the help drawer, one of which is the filter delay-versus-noise tradeoff, which is the same lesson as Bug 1 from the other side.</p>
+<p>It runs in the browser: bogdusik.github.io/looplab. Open it on two monitors with different refresh rates if you have them. It should behave identically. That was the point.</p>
+<p>If your simulation's timestep comes from requestAnimationFrame, your physics depends on your users' hardware. If your physics state lives inside a useEffect with a dependency that changes every frame, your physics state is being rebuilt every frame.</p>
+<p>Both are easy to write. I've written both. Neither shows up when you test on one machine, because one machine has one refresh rate, which is exactly why the fix isn't "be careful", it's a test that runs the loop at 60, 144 and 240 Hz and fails the build if the answers differ.</p>
+<p>I learned what delay does to a control loop from this simulator. Rebuilding it taught me what a render loop does to a simulation. I'm grateful for both lessons.</p>
+<p>LoopLab is open source under GPL-3.0: github.com/Bogdusik/looplab. It is inspired by Joshua Bardwell's PID Controller Simulator but reuses none of its code, references Betaflight's source for its algorithms, and follows Brian White's PIDtoolbox conventions for its spectrum. It is not affiliated with or endorsed by any of them. The findings were shared with the original's author before this post was published.</p>
+<p>Two Secret Scanners Found 5 of 7 Exposed Credentials Each, but Missed Different Secrets</p>
+<p>Software Engineer - backend & AI/ML. First-Class BSc Computing. I write about backend, AI/LLM engineering and what I ship.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.producthunt.com/products/asox" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://hackernoon.com/your-monitors-refresh-rate-shouldnt-change-a-drones-physics-in-this-simulator-it-did?source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
