@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>The CertiRocq Verified Compiler</title>
+    <title>Making Knowledge Distillation Cheap Enough to Run at Scale</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9868.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,185 +15,35 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>The CertiRocq Verified Compiler</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
+        <h1>Making Knowledge Distillation Cheap Enough to Run at Scale</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-09</p>
         
         <div class="article-body">
-            <img src="https://zoep.github.io/assets/img/certirocq-pipeline-card-v2.png" alt="The CertiRocq Verified Compiler" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://cdn-uploads.huggingface.co/production/uploads/668e37fd9c9aa124a3c867e8/nB5NK4bdfr7AY1IAO14Gh.png" alt="Making Knowledge Distillation Cheap Enough to Run at Scale" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://zoep.github.io/assets/img/certirocq-pipeline-card-v2.png" alt="The CertiRocq Verified Compiler" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://cdn-uploads.huggingface.co/production/uploads/668e37fd9c9aa124a3c867e8/nB5NK4bdfr7AY1IAO14Gh.png" alt="Making Knowledge Distillation Cheap Enough to Run at Scale" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>CertiRocq is a compiler for
-programs written in the Rocq proof
-assistant.</p>
-<p>It compiles Rocq programs to C, and it comes with a machine-checked
-proof that the C code computes the same results as the original
-program. As of December 2026, this proof covers every pass of the
-compiler, from the Rocq program to the C code. A second proof connects
-CertiRocq’s theorem with CompCert’s, providing
-a verified pipeline from Rocq all the way to assembly language.</p>
-<p>The project started in 2014. I started working on it in 2015, when I
-started my PhD at Princeton. Since then, the team has changed many
-times, and so has the pipeline.</p>
-<p>For many years, my collaborators and I produced manual proofs for different
-parts of CertiRocq [1, 2,
-3, 4,
-5]. The first end-to-end proof of its
-correctness was completed this week, with the help of LLM agents.</p>
-<p>This post explains why Rocq needs a verified compiler, what the
-compiler’s correctness theorem says, how the compiler works, how fast
-the code it generates is, and how AI helped complete the proof.</p>
-<p>Rocq lets you write a program and prove that it is correct. For
-example, you can write a sorting function and prove that it always
-returns a sorted permutation of its input. The Rocq kernel checks
-every step of the proof, so you do not need to trust whoever wrote it,
-whether a human or an AI agent.</p>
-<p>But the proof is about the Rocq program, not about the code that runs on your
-computer. The usual way to run a Rocq program is through extraction. Rocq
-translates the program to OCaml (or Haskell, or Scheme), and a compiler for that
-language turns it into machine code. Neither step is verified. The extraction,
-the compiler of the target language, and its runtime all become part of the
-trusted computing base, i.e., the code you have to trust without a proof.</p>
-<p>Rocq’s extraction alone is about 9,200 lines of OCaml, and the OCaml compiler is
-much larger. A bug in any of them can produce an executable that does not do
-what the proof says. For example, extraction turns a definition of an infinite
-stream into OCaml code that loops forever, although Rocq computes the first
-element of the stream
-(rocq#18827, reported in
-2024 and still open). The OCaml compiler compiles a match on an integer so
-that it takes the wrong branch
-(ocaml#15443, reported on
-December 1, 2026).1</p>
-<p>A verified compiler closes this gap. It comes with a machine-checked
-proof that the code it generates behaves like the source program.
-Combined with a proof about the source program, this gives a guarantee
-about the code that actually runs. CompCert
-[7], written in Rocq, does this for C, and
-CakeML, written in HOL4, does it for ML. CertiRocq does
-it for Rocq.</p>
-<p>AI now writes much of the world’s software [8, 9],
-including compilers [10] and runtimes [11]. There
-is an emerging idea that AI should use proof assistants like Rocq, Lean, or
-Isabelle/HOL to verify the software it writes. The proof checker removes the
-need to trust the AI. A verified compiler removes the need to trust the tools
-between the verified program and the executable. What is left to trust is the
-statement of the theorem, the semantics of the target code, and the proof
-checker.</p>
-<p>In plain words, the theorem guarantees that if a well-typed Rocq
-program evaluates to a value, then the C code that CertiRocq generates
-for it returns the same value, unless the garbage collector runs out
-of memory and aborts.</p>
-<p>What does “the same value” mean? For programs that return plain data (i.e.,
-first-order data, such as numbers, booleans, lists, or trees), the answer is
-simple: the C code computes, laid out in memory, exactly the tree of constructors
-that Rocq computes.</p>
-<p>For other results, such as functions, the C code returns a closure, but the
-theorem does not say what the closure computes.</p>
-<p>Here is the statement of the theorem, from theories/Codegen/pipeline_correctness_C.v:</p>
-<p>The conclusion says that if p evaluates to v, then the C function body of
-the compiled program pc returns a value w that represents v in memory
-(defined by the layout relation), unless the garbage collector aborts the
-program.</p>
-<p>A second theorem, in
-theories/Compiler/compile_io_correct.v,
-composes CertiRocq’s proof with CompCert’s. For a function f : A -> B on
-first-order data, CertiRocq generates a whole C program that reads a value a
-of type A from its standard input and prints the value of f a. If the input
-is the printed form of a well-typed value a, the assembly code that CompCert
-generates from this program prints exactly the value of f a and exits with
-code 0, or runs out of memory.</p>
-<p>CertiRocq compiles a program in several passes, each from one intermediate language to the next. Each pass has its own correctness proof, and the end-to-end theorem composes them.</p>
-<p>The C code can then be compiled with CompCert, GCC, Clang, or really any C
-compiler. CertiRocq also has a WebAssembly backend, which this post does not
-cover.</p>
-<p>How fast is the code that CertiRocq generates? I show some preliminary
-measurements, comparing CertiRocq with Rocq’s extraction to OCaml on three
-programs:</p>
-<p>With the new passes, CertiRocq, when its output is compiled with clang -O2, is
-faster than OCaml with flambda on VeriStar (0.82 times the time of flambda). It
-is slower on CertiRocq compiling itself (1.13 times) and on graph coloring (1.28
-times). The eight new λANF passes take 16% to 49% off CertiRocq’s
-times. Compiling the generated C code with CompCert instead of clang makes the
-times with the new passes 8% to 50% slower. Differences of a few percent are
-within the noise of the measurements.</p>
-<p>For most of its history, CertiRocq was proved by hand, and my collaborators and
-I spent a significant amount of time on these proofs. In 2026, I used AI coding
-agents for three parts of the pipeline: the ANF conversion, new λANF
-optimizations, and the C code generator.</p>
-<p>ANF conversion. In February 2026, Claude Code, running Opus 4.6, wrote a
-6,000-line proof of the ANF conversion in about four days. I asked it to reuse
-the technique of our earlier proof of the CPS conversion [4]. I
-guided it, but I did not write any proof code. It still required four days and
-close guidance. I described this experience in my previous post and in an
-experience report published at ICFP 2026 [17].</p>
-<p>New optimizations. In the experience report, I wrote, hesitantly, that
-adding verified optimizations on demand might become possible. I did not expect
-it to happen this fast. Last week, I asked Claude Code, running Fable 5.2, how
-to make the generated code allocate less memory by adding new λANF
-optimizations, and asked it to keep only the passes that improve some benchmark.</p>
-<p>In one day, it wrote eight passes. Then, I asked Claude Code, running Opus 5.5,
-to prove them correct using the existing composition proof framework of the
-λANF pipeline. It proved five of them correct in about four hours and
-7,700 lines. For each of the other three, it found a small program whose
-behavior the pass changes. These three passes were wrong as
-written.4 This is a great example of how formal verification can
-help safeguard AI-generated code. All three are now fixed and proved, and the
-proofs of the eight passes total about 16,700 lines.</p>
-<p>Overall, only nine months after my first experiment with LLMs writing proofs,
-the process seems much faster and more autonomous.</p>
-<p>C code generator. Until November 2026, CertiRocq used an older C code
-generator. Its correctness proof, about 10,800 lines, was never completed: when
-we deleted it, it still had 5 admitted lemmas and 20 unproved cases in other
-proofs. In November, I asked Claude Code, running Fable 5.2, for a new code
-generator with the same memory layout and garbage collector interface as the old
-one, but faster and cleaner. It wrote one in under three hours, while I reviewed
-design decisions. It also found a performance bug in the previous code generator
-that was preventing proper tail recursion elimination.</p>
-<p>For the proof, I chose a logical relation between λANF and Clight
-values, and, with Claude’s help, wrote a short prompt for a second agent that
-stated the goal and the main design decisions. That agent, also running Fable
-5.2, proved the generator correct in less than three and a half hours. Over the
-next days, I steered the agent to extend the proof to divergence and separate
-compilation, and composed it with the rest of the pipeline, again reviewing
-design decisions. I also asked it to change the statement, which, as stated, was
-vacuous. The proof had assumed that every call to the garbage collector returns
-with enough free memory. This is too strong, and no collector can promise it.
-CertiRocq’s collector aborts the program when it runs out of memory. Now the
-theorem says that the generated code returns the right value, unless the
-collector runs out of memory and aborts the program. The new generator is about
-900 lines of Rocq, and its proof is about 8,700 lines, with no admitted lemmas.
-It completed the end-to-end theorem, which was merged on December 1.</p>
-<p>Specifications. A compiler proof has two parts: deciding what each pass must
-guarantee, and proving that it does. Each guarantee must combine with those of
-the other passes into one end-to-end theorem, and its assumptions must not
-exclude programs of interest or be too strong to satisfy. The proof frameworks
-that we built over the years settle this. They fix what it means for a pass to
-be correct, and they prove that correct passes compose transitively (for
-subsequent passes of the compiler) and horizontally (for programs compiled
-separately). Each new optimization came with its specification ready, and the
-agent only had to prove it. For the C code generator, the agent wrote the
-specification, but its shape was informed by the previous ones, and some design
-choices were mine (e.g., to use a logical relation between function values
-instead of a syntactic one). Still, after the proof was done, the specification
-turned out to be too weak in practice and needed another iteration.</p>
-<p>Writing proofs is no longer the hard part. What remains is deciding what to
-prove.</p>
-<p>CertiRocq is open source, under the MIT license. The code, installation instructions, and examples are on GitHub.</p>
-<p>The MetaRocq project provides a verified extraction to OCaml [6], but Rocq 9.3 still ships with the unverified one. ↩</p>
-<p>The passes without a proof are the current conversion to continuation-passing style, which CertiRocq can use instead of the ANF conversion, MetaRocq’s typed erasure, which relies on unproved assumptions about the eta-expansion it performs, and the remapping of inductive types by CertiRocq Extract Inductives. ↩</p>
-<p>A registered primitive is a Rocq constant that CertiRocq replaces with a C function, given with the command CertiRocq Register. CertiRocq’s plugin registers the operations on Rocq’s primitive integers, floats, and strings, such as PrimInt63.add, and on big integers from the GMP library. The theorem does not cover these C functions yet. ↩</p>
-<p>A pass that builds a constant once, instead of at every
-function call, moved constants whose computation can fail, so a program could
-fail where it did not before. After the fix, it leaves such constants alone. A
-pass that delays a recursive call until its result is needed could make a
-program that runs forever return. It now delays only calls that cannot run
-forever. The pass that avoids building a closure between the two arguments of a
-call was redesigned to rewrite every program, so that programs compiled
-separately still link correctly. Correcting and proving such transformations
-still needed my supervision and design decisions, but at a much higher level
-than the ANF conversion proof required. ↩</p>
+                <p>Knowledge distillation, training a smaller student model to match the performance of a larger teacher, is a well-known technique in Machine Learning. With the recent wave of open-source Large Language Models, such as gpt-oss, Qwen, GLM, or Kimi, it has become a mainstream research topic again. Deploying these very large models is expensive: the recent Kimi-K3 model has 2.8 trillion parameters and needs roughly 3TB of VRAM just to load. Compressing them into smaller models and recovering the original capabilities through knowledge distillation has therefore become standard practice, with companies like Nvidia (Nemotron 3 Puzzle 75B) or Multiverse Computing (Hypernova 60B) recently releasing high-quality compressed models.</p>
+<p>The distillation step is what decides most of the final quality, but it's also usually the most expensive part of the pipeline. Keeping both the teacher and student loaded, and producing a probability distribution over the entire vocabulary for every token, requires enormous amounts of VRAM, typically feasible only with hundreds of GPUs and careful tensor-parallelism strategies. Our latest paper, Efficient Knowledge Distillation for LLMs: Offline Top-K Logits and a Fused Chunked KL Loss, tackles this with two systems changes: caching the teacher's top-K logits once so the teacher never has to sit in memory alongside the student, and a new, memory-efficient KL-divergence loss that avoids ever materializing the full vocabulary-size × sequence-length matrix, cutting VRAM use far below what the default implementations in libraries like PyTorch or NVIDIA Megatron-Bridge achieve. Together, these two changes cut training cost enough to make long-context healing possible on a single GPU, and cheap enough to make large-scale experimentation practical.</p>
+<p>The standard setup, online distillation using the Kullback-Leibler divergence loss (KL loss), keeps both the teacher and the student loaded at the same time. At every training step, the teacher runs a full forward pass to produce its output distribution, and the student is trained to match it. This is the most expressive setup, since the full teacher distribution is available, but it is also the most memory- and compute-intensive: two full-vocabulary tensors have to be held per token position, and the teacher has to be recomputed on every single step even though its behavior does not change across a training run.</p>
+<p>As a practical example, gpt-oss-120b has a vocabulary of 201,088 tokens. At a sequence length of 32K and batch size 4, the teacher-probability tensor alone has shape 4 × 201,088 × 32,768; in bfloat16, that's already about 50GB of VRAM for a single tensor. Add gradients, activations, model weights, and optimizer states, and a single training iteration of distillation can peak at roughly 250GB of VRAM, more than even an H200 or B200 GPU can provide. In this post, we show that reformulating the KL loss to process the data in chunks reduces this cost to almost nothing.</p>
+<p>Dense KL spikes to roughly 250GB, above a single H200's 141GB capacity. The fused chunked loss never forms that spike and peaks at about 128GB. Source: paper Figure 1.</p>
+<p>Offline distillation. Instead of recomputing the teacher at every step, we compute its output once, cache the top-100 most likely tokens per position, and train the student against that cache. The teacher never has to sit in memory during training and does not need to be run again once the cache exists, so the same cache can be reused across many ablations.</p>
+<p>A fused, chunked KL loss. To see why the loss itself is expensive, picture what it actually builds: for every token position in a sequence and every word in the vocabulary, the loss needs a number describing how much the student's prediction disagrees with the teacher's. Laid out as a grid, that's one row per vocabulary entry and one column per sequence position, for a vocabulary of 100K+ words and a long sequence, that grid is enormous, and the default way of computing a KL loss builds the whole thing before it can produce a single number.</p>
+<p>We compare three ways of computing this same loss, all mathematically equivalent:</p>
+<p>The GIF below shows the difference between the dense and fused-chunked approaches: one builds the whole comparison grid and holds onto all of it, the other builds and discards one slice at a time, so memory never grows beyond a single chunk.</p>
+<p>We have open-sourced the chunked-loss implementation: github.com/CompactifAI/Full-Chunked-KL-Loss</p>
+<p>The table below puts all four setups head to head: online distillation, and the three offline loss implementations just described. Comparing them on a single H200 GPU with Llama 3.1 8B Instruct as teacher and a 3.2B Llama model as student at an 8K token context, all four reach near-identical training loss, even though the offline runs train against only the cached top-100 logits per token.</p>
+<p>The loss curves overlap almost exactly across all four methods, confirming offline distillation with top-100 cached logits is lossless relative to online distillation. Source: paper Figure 2. At this sequence length, the fused chunked loss is not yet the fastest option, its extra backward-pass projection costs a bit of speed, but its real advantage only shows up as context length grows, which the next section demonstrates.</p>
+<p>To see the scaling pattern more starkly, we ran an isolated benchmark on a toy output-projection network (no transformer body, just the loss kernel). At 32K tokens, peak memory falls from 85.2 GiB with the dense loss to 5.45 GiB with the fully chunked version, a 15.6× reduction, and the dense loss fails outright from 64K tokens onward. At 256K tokens, the fully chunked loss uses 11.6 GiB against 134.2 GiB for the next-best chunked variant, and is about 3.3× faster per iteration at that length.</p>
+<p>Distilling a GPT-OSS 20B model at a 32,768-token context, the memory freed by the fused loss let the setup shrink from four GPU nodes down to one. Step time fell from 57.0 to 12.23 seconds, about 5× faster, and throughput per GPU rose from 74.2 to 345.7 TFLOP/s.</p>
+<p>The efficient offline setup is what made a large-scale distillation campaign affordable in the first place. The resulting compact student, distilled from Llama 3.1 8B Instruct down to about 3.2B parameters, retains most of the teacher's accuracy on BoolQ and HellaSwag, stays within about nine points of it on MMLU, at less than half the parameter count.</p>
+<p>The student retains most of the teacher's short-context accuracy at less than half the size. Source: paper Figure 6.</p>
+<p>This work is part of Multiverse Computing's ongoing research into making distillation and healing practical to run at scale, not just as a one-off recipe, but as something teams can iterate on cheaply. The paper also covers additional ablations, such as how the choice of loss function and sequence packing affect recovery quality.</p>
+<p>Want the full technical details, including the closed-form gradient behind the fused chunked loss and the complete training configuration? Read the full paper, or get in touch with our team to talk about applying this to your own distillation pipelines.</p>
+<p>We have also open-sourced the chunked-loss implementation: github.com/CompactifAI/Full-Chunked-KL-Loss</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://zoep.github.io/blog/2026/12/04/certirocq-verified-compiler/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://huggingface.co/blog/MultiverseComputingCAI/efficient-knowledge-distillation" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

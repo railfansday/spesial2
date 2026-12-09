@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Introducing OlmoEarth embeddings: Custom embedding exports from OlmoEarth Studio for downstream analysis</title>
+    <title>What AI math is like: a look into the sub-n-log-n multiplication algorithm</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9850.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,46 +15,392 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Introducing OlmoEarth embeddings: Custom embedding exports from OlmoEarth Studio for downstream analysis</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
+        <h1>What AI math is like: a look into the sub-n-log-n multiplication algorithm</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-09</p>
         
         <div class="article-body">
-            <img src="https://cdn-uploads.huggingface.co/production/uploads/638e39b249de7ae552d977b5/u9KR_QjSYF7mJIbRE3Ni8.jpeg" alt="Introducing OlmoEarth embeddings: Custom embedding exports from OlmoEarth Studio for downstream analysis" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://cdn-uploads.huggingface.co/production/uploads/638e39b249de7ae552d977b5/u9KR_QjSYF7mJIbRE3Ni8.jpeg" alt="Introducing OlmoEarth embeddings: Custom embedding exports from OlmoEarth Studio for downstream analysis" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>📄 Tech Report: https://allenai.org/papers/olmoearth | 📊 Documentation: https://docs.olmoearth.allenai.org/embeddings | 💻 Learn more about OlmoEarth: https://allenai.org/olmoearth</p>
-<p>OlmoEarth Studio, our platform for building Earth observation models, now lets you compute and export embedding vectors—compact numerical representations of Earth-observation data produced by our open source OlmoEarth foundation models. The source code and model weights are publicly available alongside the research paper, so the community can inspect exactly how these embeddings are generated.</p>
-<p>Embeddings are a fast, cost-effective entry point for leveraging OlmoEarth: they support a wide range of downstream tasks, from similarity search to segmentation to unsupervised exploration. Locations with similar surface characteristics end up with similar vectors; locations that differ land far apart. OlmoEarth embeddings have shown strong performance in our own benchmarking and in independent evaluations. The exported Cloud-Optimized GeoTIFFs (COGs) are lightweight and easy to share. Choose your area of interest, time range, encoder variant, resolution, and imagery sources via the Studio UI or API, and get back a COG you can use however you like. If your application requires higher performance, Studio also supports supervised fine-tuning (SFT).</p>
-<p>Custom-computed embeddings are now available for users of OlmoEarth Studio. Reach out if you're interested in gaining access. Instructions for using the publicly available OlmoEarth models to compute your own embeddings are available here.</p>
-<p>Global structure in OlmoEarth embeddings from seasonal Sentinel-2 imagery across 1.1M samples. Colors indicate 15 k-means clusters in a PCA-reduced embedding space.</p>
-<p>Computing embeddings follows the same workflow as any other prediction in Studio. First configure a model and run it, and then download the results. Several parameters tailor the output:</p>
-<p>Different visualization options applied to the same embedding raster.</p>
-<p>Studio delivers a COG with one band per embedding dimension. Vectors are stored as signed 8-bit integers (int8). Values range from -127 to +127, with -128 reserved for nodata. To recover floating-point vectors, see dequantize_embeddings in olmoearth_pretrain.</p>
-<p>Because everything is computed on demand rather than pulled from a pre-computed global archive, your embeddings reflect exactly the conditions you care about. You can generate monthly embeddings to capture seasonal dynamics, not just annual snapshots.</p>
-<p>The examples below all use OlmoEarth-v1-Tiny (192-dim) embeddings at 40-meter resolution with Sentinel-2 L2A composites (annual for most examples; monthly for change detection). Tiny is a lightweight encoder but still highly performant; for your own applications, you can swap it for a larger variant at the cost of higher compute and storage.</p>
-<p>Pick a query pixel, extract its embedding, and compute cosine similarity against every other pixel. The result is a heatmap showing where the landscape looks most and least like your query pixel.</p>
-<p>This query sits near the Merced urban center in California. Urban fabric and road corridors light up coherently while agricultural parcels stay dark. The model distinguishes built-up surfaces from cropland without any labels.</p>
-<p>Switching the query to a small agricultural window, we define the query vector as the mean of the embedding vectors over that window, then pull Sentinel-2 imagery at the highest- and lowest-similarity locations to see what the model treats as similar and dissimilar.</p>
-<p>The most similar patches (0.89 and above) are all agricultural parcels with irrigated fields. The least similar (around zero) are an airport with surrounding bare ground, a reservoir with dry terrain, and arid rangeland. No training data, no labels, just a dot product in embedding space.</p>
-<p>Similarity search tells you "where is it like this?" but sometimes you need discrete labels across a region. Because the representations are already rich, a simple linear classifier can produce a wall-to-wall land-cover map from very few labeled pixels.</p>
-<p>To test this, we labeled just 60 pixels (20 per class) over Ca Mau, Vietnam, a coastal mangrove region. Using ESA WorldCover 2021 as the label source for three classes (mangrove, water, other), we randomly sampled 20 pixels per class, trained a logistic regression with per-feature standardization, and predicted every pixel in the region.</p>
-<p>From 60 labeled pixels, the classifier produces a coherent map with weighted F1 = 0.84. Mangrove stands, tidal channels, and open water are delineated across the entire region. The classifier saturates quickly: increasing from 30 to 300 labels barely changes accuracy, because the embeddings are doing most of the heavy lifting.</p>
-<p>The core of the analysis is a few lines of Python:</p>
-<p>This is a linear probe, a standard evaluation for foundation models. The fact that a logistic regression over 192 dimensions recovers land-cover boundaries from so few labels means the Tiny encoder has organized these ecological distinctions during pretraining. Larger variants (Base, 768-dim) encode even richer representations.</p>
-<p>If you have ground-truth polygons, field survey points, or a coarse existing map, you can train a similar classifier and produce a wall-to-wall map for your own region of interest.</p>
-<p>Because Studio can generate embeddings at any temporal resolution (monthly through annual), you can compare two time periods directly to identify where surface conditions have changed. Below, we computed monthly Sentinel-2 embeddings for the same region in September 2023 and September 2024 and measured per-pixel cosine distance. The Park Fire (July-September 2024) burn scar in Butte County, California lights up immediately.</p>
-<p>No labels or training required—just two embedding COGs and a few lines of Python.</p>
-<p>Sometimes you have no query location or reference labels. You just want to understand what structure exists in the embeddings. Principal Component Analysis (PCA) is a clean way to do this: reduce to three dimensions, map to R/G/B, and display as a false-color image. Similar embeddings get similar colors automatically.</p>
-<p>Flevoland, in the Netherlands, is a reclaimed polder landscape with a regular grid of agricultural parcels. The PCA false-color image reproduces those boundaries with high fidelity. Different crop types, water bodies, and urban areas each get distinct hues. The embedding has internalized landscape structure without ever being told what a parcel or crop is.</p>
-<p>This kind of unsupervised view is a quick way to see what structure the model has picked up across your area of interest.</p>
-<p>Similarity search, few-shot segmentation, change detection, and PCA exploration are simple operations on standard raster data that run in seconds. The power comes from the embeddings: learned representations that compress earth observation data into vectors capturing rich information about each location from many sensors and millions of training examples.</p>
-<p>Custom embedding exports are available now. Create a project, configure an embeddings model, and compute your embeddings. The exported GeoTIFF works with any geospatial tool: QGIS, GDAL, rasterio, or your own scripts. For end-to-end code reproducing the examples in this post, see the embeddings tutorial, which includes working code for similarity search, few-shot segmentation, change detection, and PCA visualization. To get hands-on without any local setup, try the Colab notebook.</p>
-<p>The examples in this post all use frozen embeddings with no task-specific training. Embeddings are a great entry point for leveraging OlmoEarth: they enable fast, cost-effective generation of results, work well in resource-constrained environments, and are easy to share. For applications that require higher performance, OlmoEarth Studio also supports SFT, training a task-specific model head on your own labels, which typically outperforms linear probes on frozen features.</p>
-<p>While we are always working to improve our pretraining approaches, it's important to check the quality of the embeddings for your use case using some of the techniques described above. Performance also depends on the quality of the input imagery—persistent cloud cover, atmospheric artifacts, or missing observations in the composite period can affect the resulting vectors.</p>
-<p>Sentinel-2 L2A imagery from the European Space Agency, accessed via Microsoft Planetary Computer. ESA WorldCover 2021 v200 for mangrove reference. The global clustering visualization uses OlmoEarth-v1-Base (768-dim) with seasonal Sentinel-2 composites at patch size 8, instance-level embeddings over 1.1M pretraining samples.</p>
+                <p>Recently, AI has made a significant number of algorithmic
+discoveries: sub-n-log-n
+integer multiplication, matrix
+multiplication in O(n9/4), disproving
+the exponential time hypothesis, a quantum
+quasi-polynomial attack on lattices, and there are reports of more
+cryptographic attacks soon to come. As of the time of this writing, the
+most-feared is a rumored O(n1/3) attack on elliptic curves,
+which would move some existing real-world cryptography deployments into
+the realm of (albeit very very expensive) practical attackability.
+However, most - but not all - of the results appear "galactic" -
+impressive asymptotic runtimes, but with constant factors so large that
+they do not matter at any practical sizes.</p>
+<p>This article will describe in detail one of the above results
+- specifically, how sub-n-log-n multiplication works. The goal
+of this is not to gain any direct value from a particular multiplication
+algorithm that is galactic and in any case already
+not optimal. Rather, it's to shine a light on some deeper questions
+that the above results have caused many of us to start pondering:</p>
+<p>To understand sub-n-log-n multiplication, we need to first understand
+the "classic", quite elegant, \(O(n *
+log(n)^{1+\epsilon})\) algorithm for multiplying two
+integers. Here is how it works:</p>
+<p>The core ingredient is the Fast Fourier
+Transform (FFT) (note: sometimes you will see people saying
+"number-theoretic transform" (NTT) instead). The algorithm:</p>
+<p>The algorithm is \(O(n *
+log(n)^{1+\epsilon})\) because:</p>
+<p>In our improved algorithm, we will keep the above fundamental
+structure, except we will implement the FFT (and inverse FFT, which as
+you can see above is basically the same thing with a tiny tweak) in a
+different and asymptotically more efficient way.</p>
+<p>Here, instead of working over a power-of-two width, we will work over
+a width that is a product of distinct primes. As it turns out, if you
+reorder \(p_1 *
+p_2 * ... * p_k\) values into a k-dimensional
+hyper-rectangle, where index \(x\) in the full list gets put into
+position \((x\
+mod\ p_1, x\ mod\ p_2\ ...\ x\ mod\ p_k)\), then you do a
+size \(p_i\) FFT
+along each axis, and then you shift back, you get a valid FFT of the
+whole thing. Here's what this looks like for 3 Ã 5:</p>
+<p>For this kind of decomposition, you can only use each prime once.
+Hence, as the width goes up, the primes you use will get bigger and
+bigger - scaling roughly with \(log(w)\). Fortunately, we have
+efficient - less concretely efficient but still asymptotically
+\(O(n *
+log(n)^{1+\epsilon})\) - ways to do these FFTs. One of
+these is Rader's
+algorithm. Here's what a size-3 Rader looks like internally:</p>
+<p>The core ingredient in each of the Raders is the "\(\sqrt{NOT}\) gate", the 2Ã2 matrix
+that we multiply the pair of values by in each "butterfly" step. This
+matrix is called \(\sqrt{NOT}\) because if you apply it
+twice it sends \((a,
+b)\) to \((b,
+a)\). Larger Raders are similarly a mix of \(\sqrt{NOT}\) matrices and per-item
+multiplications at specific points.</p>
+<p>Now, here is the core trick. Instead of doing the FFTs along each
+dimension (ie. each prime) one after the other, we do all of them in
+parallel. We structure it so that the butterflies are done at the
+same time wherever possible. Whenever there are butterflies
+happening along k dimensions simultaneously, we replace them with a
+k-dimensional Walsh transform.</p>
+<p>The paper also uses a different advanced FFT algorithm that similarly
+can be broken down into parts that get tensored with each other: Bluestein's
+algorithm.</p>
+<p>Now, what is a k-dimensional Walsh transform? The simplest definition
+to understand is: it's the function that you get by arranging \(2^k\)
+numbers into a \(k\)-dimensional hypercube and then
+applying the \(\sqrt{NOT}\) matrix along one
+dimension at a time. But the point here is that we will have an
+algorithm that can do k-dimensional Walsh transforms - at least if \(k\) is
+large and there's a heck of a whole lot of transforms that can be run in
+a batch - just a little bit faster.</p>
+<p>(Technically, this is slightly different from what's formally
+called a Walsh transform, but the two are equivalent and can be
+transformed into each other with a simple per-element multiplication
+layer)</p>
+<p>Now, let's focus on the remaining problem. You have a heck of a lot
+of Walshes, and you want to compute them slightly faster. First, let's
+remember what a Walsh is. You have \(2^k\) values in a \(k\)-dimensional hybercube, and you
+apply the \(\sqrt{NOT}\) matrix along one axis
+(ie. dimension) at a time.</p>
+<p>At each point, we track each hypercube's "type" (the AI paper uses
+"frame"). The type refers to the "step" along a Walsh that a
+partially-Walshed hypercube is at. You can add or subtract together
+hypercubes of the same type, but not of different types. For now, we are
+representing types via a bitfield, the 1s are the axes that have already
+been transformed along.</p>
+<p>Now, let's do something that is not yet useful, but is interesting.
+Let's say we have two Walshes. One thing that is valid to do is: instead
+of treating the starting state as \(000...0\) and the ending state as
+\(111...1\),
+you can make the starting state whatever you want, as long as the ending
+state is the exact opposite. Here, we'll make the starting state \(100...0\) and
+the ending state \(011...1\):</p>
+<p>Now, let's add some more moving parts. We will introduce a "shear"
+phase that does a series of additions and subtractions, to put X into
+the position of the Y and vice versa:</p>
+<p>Here, you can already see the goal that we are getting towards. The
+left value starts at \(100...0\) and ends at \(111...1\),
+and the right value starts at \(000...0\) and ends at \(011...1\). So
+in principle, we're only moving \(2k-2\) steps. But there's a problem:
+to get the right value to be in a compatible "type" to the left value,
+we need to flip its first bit to \(1\) at some point, and then we need
+to flip it back to \(0\). So we're still doing \(2k\) steps.
+That is what the remaining construction will be fixing.</p>
+<p>(We're also doing extra linear work with the shears, but remember:
+Walshes are super-linear and linear work is linear, so reasoning purely
+asymptotically, linear work does not matter)</p>
+<p>Here is the full construction. For now, we will track only one of the
+three shears:</p>
+<p>First of all, "types" are no longer just a bitfield of
+axes. As it turns out, you can do a Walsh not just by going one
+axis at a time, but also by going one direction at a time, eg.
+a diagonal that moves along the first, third and fourth axis
+simultaneously is a direction.</p>
+<p>The main rule is that the directions must be odd-weight and
+even-intersection. That is, instead of \(\sqrt{NOT}\)-ing each pair of values
+\(x\) and
+\(y\) which
+differ along only one coordinate in the hypercube, you can choose a
+direction \(d_i\), and \(\sqrt{NOT}\) each pair \((x, x \oplus
+d_i)\) (that's xor). The \(d_i\) must have an odd number of
+ones, and any \(d_i
+\land d_j\) (that's and) must have an even number of ones.
+(The mathematical term for this pair of criteria is "orthonormal over
+\(F_2\)").</p>
+<p>Directions of weight 3 mod 4 must also use \(\sqrt{NOT}^{-1}\) instead of \(\sqrt{NOT}\).</p>
+<p>Introducing non-axis-parallel directions is crucial because over
+\(d\)
+dimensions, there are only \(d\) axis-parallel directions, but
+once you allow weight-3 directions, there are \(\approx
+\frac{dÂ³}{6}\) of them. This lets us have \(\approx
+\frac{dÂ³}{6}\) \((X, Y)\) pairs, and our approach for
+saving a step on each of those wires (so, \(O(dÂ³)\) savings) involves
+introducing \(d\) "center" wires that will have to
+incur \(O(dÂ²)\)
+"extra" steps.</p>
+<p>Second, instead of shearing between each \(X\)
+and \(Y\) directly, we are using
+go-between wires.</p>
+<p>Third, we are using some clever geometry to make sure that
+most of the go-between wires assigned to a particular \(X\)
+never need to interact with that \(X\). This
+is crucial, because each \((X, Y)\) pair as assigned gets a
+direction \(D\),
+and:</p>
+<p>The solution is to create two types of go-betweens, called
+side wires and center wires. Roughly,
+center wires are a small number of wires that carry a lot, but not all,
+of the information about \(X\), and side wires apply the
+corrections.</p>
+<p>For each \((X,
+Y)\) pair, there is one side wire for every other
+direction that is orthogonal to that pair (ie. intersects along 0 or 2
+axes). There are only \(d+1\) center wires: one for each
+dimension (ie. axis), plus one global center wire.</p>
+<p>The problem we are solving: how to add \(X\) to \(Y\)?</p>
+<p>In the first \(d\) center wires, the k'th wire gets
+the \(X\) value
+from each direction that contains axis \(k\). The last wire gets all \(X\) values.
+Thus, in total, for example, if we take the \(d=5\) case, \(c_1\) gets
+the X values from directions \(123, 124, 125, 134, 135,
+145\) (here, "123" is the direction that goes along the
+first, second and third dimension), and the final \(c_*\) wire
+gets all ten directions.</p>
+<p>Then, if you want to recover just the value for direction \(123\), you
+do:</p>
+<p>Sides with zero intersecting axes get a
+plus, sides with two intersecting axes get a minus. In this example
+(five dimensions), zero intersection is not possible so all sides get
+subtracted, with six or more dimensions it becomes possible so some
+sides will get added.</p>
+<p>Now, to do this adding and subtracting
+inside of a gadget where we can "borrow" wires that are themselves
+values we are computing over, we do a standard reversible-computing
+trick: if some go-between wire s has a pre-existing value you don't
+know, and you want to use it to add x to wire y, then you first subtract
+s from y, then add x to s, then add s to y, then subtract x from
+s:</p>
+<p>The diagram further above is basically this, except with the role of
+\(s\) split
+between \(S\) wires
+and \(C\)
+wires.</p>
+<p>We have added \(X\) into \(Y\) through a combination of center wires and side
+wires. Each side wire never shares a type with \(X\). It only shares a type with a
+different \(X'\),
+that is perpendicular to the \(X\) we
+are focusing on. Hence, if \(X\) has direction \(D\), the side wire's path is: 0 â D â ALL-BUT-D â ALL,
+which is a valid "path" for a Walsh. The center wires have to go back
+and forth between type 0 and type ALL, but that's fine because there
+are \(d+1\) center wires for \(\approx
+\frac{dÂ³}{6}\) \((X, Y)\) pairs.</p>
+<p>Thus, in total, we have "wasted" \(2d(d+1)\) extra steps moving the
+center wires back and forth between types, and gained two steps among
+each \(\approx
+\frac{dÂ³}{6}\) \((X, Y)\) pairs. And so, it seems
+like we win: we've done \(N\) Walshes with \(O(N)\)
+linear work plus slightly-less-than-\(N\) nonlinear work.</p>
+<p>To wrap this up, there are two further steps we have to take.</p>
+<p>First, the above was one shear. To do a genuine swap \((X, Y)\) to
+\((-Y, X)\),
+we need to do three shears.</p>
+<p>Here is how we do this. Instead of giving each \((X, Y)\)
+pair a direction \(D\), we arrange the dimensions into
+a cube, and give each pair a triplet (D1,
+D2, D3). Then, to do the three shears, we
+"tensor" the operation. We arrange all the directions that a pair needs
+to move through in a cube. We start \(X\) with type (D1 x
+D2 x D3), and \(Y\) and \(S\) (each side wire) both at
+zero:</p>
+<p>In the first shear, the direction of movement is (something x D2
+x D3). Thus, at the end of the first shear, here are
+the new types:</p>
+<p>For the second shear, we will need new side wires, because we need
+side wires that start from type 0. The direction of movement is (ALL x
+something x D3), so each "step" expands out into \(d\) steps
+(in this example, 6). At the end of the second shear, here are the new
+types:</p>
+<p>So \(X\) and
+\(S\) all get
+type (ALL x ALL x
+D3) and Y gets type (ALL-BUT-(D1 x
+D2), D3). In this example, that means that
+either 35 or 36 of 216 steps are now done.</p>
+<p>For the third shear, we again need new side wires, and the direction
+of movement is (ALL
+x ALL x something), so each "step" expands out to \(dÂ²\) (in
+this example, 36) underlying steps. At the end of the third shear, we
+get to:</p>
+<p>So \(X\) and
+\(S\) get
+type (ALL, ALL,
+ALL) and \(Y\) gets type (ALL-BUT-(D1 x
+D2 x D3)). And we're done.</p>
+<p>Second, the base building block of this whole mechanism was so far a
+\(\sqrt{NOT}\) matrix operating over
+two dimensions. To get asymptotic gains, we still need to recurse it. To
+do that, we replace "dimension" with "bucket of dimensions", and "\(\sqrt{NOT}\)" with "Walsh".</p>
+<p>Now, let's look at the asymptotics. We came in doing Walshes on a
+cube containing \(O(d^9)\) \((X, Y)\)
+pairs, and pair had lots of side wires, bringing the total to \(O(d^{12})\)
+wires. This would "normally" take \(O(d^{15})\) steps (remember, the
+total path now has \(dÂ³\) steps because of the tensoring
+we just described). But here, we shaved off a single step from each
+\((X, Y)\)
+pair, so we got it done in \(O(d^{15}) -
+O(d^9)\) steps, plus linear work. Once you fix a constant
+for \(d\), this
+means you can reduce a Walsh batch of size \(k\) to \(l \lt  m\) Walsh batches of size
+\(\frac{k}{m}\) plus linear work. Once
+you recurse this, you can do \(N\) walshes in time \(O(N *
+log(N)^{log_m(l)})\). In practice, that's roughly \(O(N *
+log(N)^{1 - 2^{-182}})\).</p>
+<p>This is where this post ceases to be a math explainer, and becomes a
+very opinionated take.</p>
+<p>First of all, the above algorithm is made up of building
+blocks that have existed for decades. The idea that if you can
+break up a super-linear thing into fewer superlinear things than you're
+"supposed to" have, plus lots of linear work, then you can get
+asymptotic speedups, is the fundamental trick behind Karatsuba and
+Strassen.</p>
+<p>Second, the above algorithm is complicated.
+First, we turned multiplication into an FFT. Then, we built an FFT out
+of Walshes, by tensoring multiple sub-FFTs together to run them in
+parallel. Then, we did the pile of Walshes by running them in parallel,
+putting them into (X, Y) pairs that we pretend have different "types",
+and using go-between wires to swap their values during the Walsh. And to
+avoid going backward along the Walsh transform chain, we represented
+each value as a combination of side wires and a small number of shared
+sums. Then, because there are three shears in a swap, we tensored that
+whole algorithm in a cube. And then we recursed by replacing the inner
+\(\sqrt{NOT}\) with a Walsh.</p>
+<p>Think of algorithm design as being a game where there are a
+few hundred types of Lego bricks, and if you arrange them together in
+the right way, you get a useful algorithm. Human math is doing that with
+the constraint that we humans are only able to keep 5-9
+objects in our heads at once. AI math is the same,
+using the same basic Lego bricks, but keeping 6089 objects in its head
+at once instead - and being able to make much more complicated
+constructions to show for it.</p>
+<p>Third, the greater number of moving parts is exactly where
+the "galacticness" comes from. Each step in the tower added its
+own overhead. We had to use a more-obscure less-concretely-efficient FFT
+because it's more amenable to tensoring. We had to cube inside a
+cube, and then add even more side wires on top of that. We
+had to do an ungodly amount of additions, just to avoid a single
+sub-Walsh along the X and Y. The complexity of the algorithm is both
+what put it slightly outside our reach to invent before the bots came,
+and what makes it impractical in real life.</p>
+<p>One other place where you can see the same mechanism playing out is
+indistinguishability
+obfuscation protocols, specifically the more conservative school
+building from close-to-standard assumptions. There too, the
+constructions are a tower stacking half of all the cryptographic
+primitives we invented before on top of each other. And there too, the
+sheer height of the tower is simultaneously what makes it so hard to
+understand, and so impractical in terms of concrete
+runtime.</p>
+<p>Fourth, we get diminishing returns from greater
+complexity. For hundreds of years, we have had the \(O(n^2)\)
+"schoolbook" multiplication algorithm. For about sixty years, we have
+had the \(O(n*log(n)^{1+\epsilon})\) FFT-based
+multiplication algorithm. And now, the
+latest result knocks it down to \(O(n*log(n)^{0.5+\epsilon})\), with
+galactic constants. Complexity goes up exponentially, the gains decrease
+approaching an asymptote. We saw a similar thing with matrix
+multiplication: first we got naive \(O(n^3)\) multiplication, then we got
+\(O(n^{\approx 2.8})\) Strassen
+multiplication, then we got progressively more complicated algorithms
+dropping the exponent down to \(O(n^{\approx
+2.37})\), and this year finally we got an AI-driven leap
+to \(O(n^{2.25})\) - but in reality, only
+Strassen ended up useful, and the later improvements ended up too
+galactic to matter.</p>
+<p>Basically, the jump from "smart high school student" to "2000-era
+human frontier" seems plausibly more meaningful than the jump from
+"2000-era human frontier" to "superintelligent god math".</p>
+<p>Fifth, annoyingly for theoreticians, the asymptotic
+complexity of many problems quite possibly won't be a clean function
+like "n * log(n)". It may well look more like an inverse Busy
+Beaver: an incomputable infimum over an infinite set of
+algorithms, with new algorithms that have progressively
+less-meaningfully better asymptotics and progressively worse
+constant-factor overhead that can be discovered at greater and greater
+levels of complexity.</p>
+<p>This is a pattern that has already been playing out. There are quite
+few "elegant" algorithms that have been invented after 2000. Generally,
+the "elegant" algorithms that computer scientists know and love have
+already been around for half a century. So far, AI has been "merely"
+continuing and accelerating this trend. I expect this to continue.</p>
+<p>Now, let's apply these intuitions to the cryptography
+breakthrough everyone is talking about at the time of this writing: the
+potential O(n1/3) elliptic curve break. There, it is
+very plausible that the break will be "meaningful" and non-galactic. The
+basic reason is that the asymptotics are exponential and not polynomial,
+and so it's much easier for better asymptotics to overcome worse
+constant factors.</p>
+<p>The precedent to look at is what already happened to factoring.</p>
+<p>The naive \(O(n^{1/2})\) factoring algorithm is
+trial division: given an \(N\) that equals some unknown \(p*q\), try
+\(p=2\), then
+\(p=3\), then
+\(p=5\), keep
+going until \(p \ge
+\sqrt{N}\). In the 1970s, we discovered \(O(n^{1/3})\) algorithms that beat
+this. The first algorithm to beat it by a wide margin is the quadratic
+sieve. Here is the quadratic sieve:</p>
+<p>After the quadratic sieve, we came up with something even better, the
+general
+number field sieve (GNFS). The complexity increase from QS to GNFS
+is large, but the gain is smaller than the gain from trial
+division to QS.</p>
+<p>There is a very plausible story to tell, where similar algorithms
+exist for elliptic curves, perhaps with less favorable (for the
+attacker) asymptotics, where the complexity of coming up with each
+algorithm is a few steps higher. It probably won't look like QS with
+tower of tweaks to adapt it to elliptic curves - it may be a different
+set of lego bricks.</p>
+<p>Here, these new algorithms do have large constant factors.
+But the constant factors are small relative to the asymptotics. That
+said, the further rightward we go, the less meaningful each gain in
+asymptotics becomes, and on the flip side, the constant factors will
+probably get exponentially worse.</p>
+<p>This is where I get to my hopeful (for cryptography)
+prediction:</p>
+<p>This is how I see the future of algorithmic progress. I believe we
+will mostly be discovering bigger combinations of familiar lego bricks.
+The reactions will be rarely "wow, I was an idiot for not thinking of
+that" and most often "ok yeah I could have invented that if you gave me
+drugs to boost my IQ and my motivation to read all prior art from every
+subfield and let me think about the problem for another 8720 years". And
+the results will feel like an acceleration, but still ultimately
+continuous, with the direction that math has been going so far.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/allenai/olmoearth-embeddings" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://vitalik.eth.limo/general/2026/12/07/what_ai_math_is_like_a_look_into_the_sub-n-log-n_multiplication_algorithm.html" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

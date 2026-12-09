@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Transformers Model Integration Contracts</title>
+    <title>AWS Announces New Continuum Capabilities to Boost AI Security</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9690.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,142 +15,51 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Transformers Model Integration Contracts</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-08</p>
+        <h1>AWS Announces New Continuum Capabilities to Boost AI Security</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-09</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/transformers-mic/mic-logo.png" alt="Transformers Model Integration Contracts" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://eu-images.contentstack.com/v3/assets/blt6d90778a997de1cd/blt0ad606d551f8c860/6894e4130a8f4f54e601d5dc/aws_CynthiaLee_Alamy.jpg?disable=upscale&amp;width=1200&amp;height=630&amp;fit=crop" alt="AWS Announces New Continuum Capabilities to Boost AI Security" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/transformers-mic/mic-logo.png" alt="Transformers Model Integration Contracts" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://eu-images.contentstack.com/v3/assets/blt6d90778a997de1cd/blt0ad606d551f8c860/6894e4130a8f4f54e601d5dc/aws_CynthiaLee_Alamy.jpg?disable=upscale&width=1200&height=630&fit=crop" alt="AWS Announces New Continuum Capabilities to Boost AI Security" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>On July 30, 2026, Transformers enabled PyTorch's scaled dot-product attention
-(SDPA) for T5. As a side effect, UMT5's decoder could attend to future tokens.
-During training, it could peek at the answer it was supposed to predict.
-Nothing crashed, and the bug stayed in main for almost two months.</p>
-<p>When we later replayed those commits, a small UMT5 model running on CPU flagged
-it on every one of them. This post is about that model and the tests built
-around it.</p>
-<p>Transformers supports over 750
-model types, and its test suite is big: 88,000+ CPU tests on main, plus
-200,000+ GPU tests in a daily run. Model tests are only part of it: we also
-test pipelines, training, distributed execution, quantization and attention
-kernels.</p>
-<p>The integration tests load real checkpoints and exercise the model's API on
-real hardware. Running all of that on every PR would mean keeping a lot of GPUs
-busy all day long, which isn't practical. By the time a scheduled run finds a
-regression, it may already be in main.</p>
-<p>Our approach is to shrink the model instead. We build a fixture: a small
-model made from the real checkpoint's configuration, with fewer and narrower
-layers but every kind of layer it has, and its tokenizer and processor files
-unchanged. It is published once, then reused. We run "fast integration tests"
-against it on a cheap CPU runner. In our
-CPU study,
-the experimental UMT5 fixture used 66 MB of weights; the source checkpoint
-is 1,227 MB.</p>
-<p>This also covers very large models: some don't fit on our standard GPU
-runners, but their fixtures run on CPU.</p>
-<p>Model integrators already build tiny test models (Transformers' tiny-random-*
-checkpoints). We wanted a common recipe, and
-checks that go beyond loading the model and running a forward pass. The UMT5
-bug would have passed a forward pass just fine.</p>
-<p>Fixtures won't replace full integration tests, but on PRs they give us a
-chance to catch bugs before they reach main.</p>
-<p>transformers-mic is a proposed
-standard for packaging these tests. A Model Integration Contract (MIC) has
-three parts:</p>
-<p>The contract holds if running the usage path on the fixture still produces the
-baselines.</p>
-<p>A contract covers an architecture and a usage path, not a single checkpoint:
-compatible checkpoints can share a fixture, while each keeps its own expected
-results. We publish them in huggingface-mic.</p>
-<p>For example, the SmolLM contract generates from prompts such as "The capital
-of France is" and compares its token IDs with a recorded answer. After loading
-the model and tokenizer, the generation code is, simplified to one prompt:</p>
-<p>It also compares training loss, checks that gradients are finite and verifies
-that an optimizer step changes the weights. See the full
-usage.md.</p>
-<p>A fleet dataset
-on the Hub pins each MIC to a frozen revision, along with the package versions
-used to record its baselines. Each CI run records the fleet revision it
-used, so we can reproduce it later.</p>
-<p>On a PR, we pick MICs based on the files the patch changes.</p>
-<p>We replayed frozen MICs over five months of Transformers commits. The small
-UMT5 fixture flagged the regression from its introduction on July 30, 2026
-until its fix on September 28.
-Label log-probabilities differed from the reviewed baseline by 1.22 and training
-loss by about 0.20.</p>
-<p>One detail mattered: the contract used SDPA, the default attention path.
-Running only the eager attention variant missed the bug. A fixture only
-helps if it goes through the same code as the real checkpoint.</p>
-<p>We then reverted the fix on a proof branch in Transformers' CI. The check
-failed with the same differences, and the selected T5 contract's runner step
-took 13.4 seconds on CPU, excluding setup.</p>
-<p>The replay results
-and the CI demo
-have the measurements and reproduction details.</p>
-<p>The first recipe was simple: make the dimensions smaller and keep fewer
-layers. That wasn't enough for mixed architectures. Keeping two layers is no
-use if both use sliding attention and the full-attention layers disappear.</p>
-<p>We also keep the original weights file format. Otherwise we would skip the
-conversion code that runs when a user loads the real checkpoint.
-The full recipe
-has more detail.</p>
-<p>The Llama 4 Scout shrink report
-shows what this looks like on a big model. 108.6 billion parameters become 44.7
-million. The vision stack goes from 34 layers to 2 and the language stack from
-48 to 4, keeping the checked layer kinds and MoE routing style.</p>
-<p>Our CLI, tmic, creates the contract and builds the fixture. For a new
-model, an LLM drafts the usage code and manifest, and CPU and GPU runs measure
-the candidate baselines. The LLM drafts; it doesn't approve. Changed
-expectations require human review.</p>
-<p>To try it on your machine, use your source checkpoint in place of org/model:</p>
-<p>It drafts the contract, builds the fixture and records its baselines on your
-machine, asking you to review each step, and stops before uploading anything.
-For a new model, the draft comes from an LLM through Inference Providers, billed
-to your own account (--bill-to ''). The
-CLI docs
-cover the individual steps.</p>
-<p>We used agents to build MICs across model families. When they hit an edge
-case, we fixed the recipe itself rather than the one fixture, with help from
-model experts. The published models and remaining gaps are in the
-coverage space.</p>
-<p>With random weights, our Whisper fixture barely responded to changes in
-the audio. It ran, but that made it a poor test of the audio path.</p>
-<p>So we trained it on a few tones paired with words such as "red" and "green".
-We weren't teaching it speech recognition, just making audio changes visible
-in its outputs. In our weight-initialization study,
-the random Whisper fixtures caught 18 of 24 injected faults. The overfit
-fixtures caught all 24.</p>
-<p>That gives us two ways to build the weights:</p>
-<p>The Whisper result doesn't settle which is better. Those were synthetic
-faults, and we haven't found a real regression caught only by the overfit
-version. Both versions missed an assisted-decoding bug that the real Whisper
-checkpoint exposed.</p>
-<p>So we keep random weights when they pass the checks, and overfit when we need
-better sensitivity or readable answers. Training takes seconds, but it is one
-more step that can fail to converge, and one more thing to maintain. The comparison
-has the results for both.</p>
-<p>As of November 1, 2026, the MIC job in Transformers CI
-reports failures without blocking PRs. Whether it should block depends on
-things we haven't measured yet:</p>
-<p>We also don't know how many bugs, like the Whisper assisted-decoding one, only
-show up with real weights, or whether overfitting catches real bugs that random weights miss.</p>
-<p>Coverage is still partial, across model families and the APIs people use.
-When a regression slips through, we can add the missing usage path and replay
-it on the broken and fixed versions. We'll keep existing tests until their
-coverage is accounted for.</p>
-<p>Finally, we'd like to link original Hub model pages to their MICs, so a
-developer or an agent using a checkpoint could start from an example tested on
-that checkpoint, its environment and its expected outputs.</p>
-<p>Want to help? Pick an uncovered model from the
-coverage space, try
-the tmic workflow,
-and contribute a usage path or review a generated contract.</p>
-<p>MIC contract coverage of Transformers model types</p>
-<p>t5/umt5 in a blog post in 2026, never thought I’d see the day 😍</p>
-<p>MIC contract coverage of Transformers model types</p>
+                <p>News, news analysis, and commentary on the latest trends in cybersecurity technology.</p>
+<p>At AWS Re:Invent, Amazon Web Services unveiled security features previously available only to organizations in Glasswing or Daybreak, making them accessible to enterprises.</p>
+<p>Amazon Web Services announced new AI defense features as enhancements to Continuum, its autonomous security service powered by AI agents, the company said at its Re:Invent show in Las Vegas this week. The new features detect threats, rogue agents, and vulnerabilities across cloud and AI software systems, so that organizations can uncover vulnerabilities before attackers find them and to keep agents in check.</p>
+<p>"With new frontier models rapidly finding previously unknown vulnerabilities, the pace of discovering and responding to security threats is fundamentally different," AWS CEO Matt Garman said in his opening keynote.</p>
+<p>Garman noted that access to the most powerful security models, such as Anthropic's Claude Mythos and OpenAI's GPT-6 Cyber, is restricted to only those organizations part of limited-access programs such as Glasswing or Daybreak. "Continuum is built to use the most advanced models under the hood to get the job done," he said.</p>
+<p>Related:Proofpoint's Varonis Bet Hinges on Taming AI Agents</p>
+<p>Most of the public internet traffic is now agent-driven, and security tools and practices used 12 months ago are no longer sufficient, Garman said. There were 18,000 new vulnerabilities logged across the entire technology industry in 2020, he said, noting that currently, "we see about that same number reported every single month."</p>
+<p>Continuum for Threats, which is in preview, detects and responds to generic and AI-powered attacks by monitoring an enterprise's AWS infrastructure in real time. The tool uses AI-driven context from alerts, system information, data, and logs to detect possible attacks. In the event of a threat, it can quarantine credentials, isolate cloud instances, end sessions, and trigger actions by alerting humans.</p>
+<p>AWS is reining in agents with Continuum for Agents, which can determine if agents are misconfigured and provide possible resolutions. It automatically identifies agents across AWS, Microsoft Azure and Google Cloud. It traces each agent's origins, how it was built, its data sources, and determines its model, framework, tools, and classification. It also checks whether an agent has drifted outside its scope so enterprises can tighten its access. On AWS, agents are automatically added to a registry, where governance controls can be applied.</p>
+<p>Continuum for Agents "determines what each agent is designed to do and it creates a security finding if it thinks that agent's permissions might be broader than they should be," Garman said.</p>
+<p>The third addition, Continuum for Software Supply Chain, uses AI to detect and block malicious open-source packages and agent skills. It can scan packages via a proxy in front of a public package repository or as a plugin for integrated development environments. The feature is based on the same technology Amazon uses to submit more than 195,000 malicious package reports to the Open Source Security Foundation.</p>
+<p>"It can check packages before they ever reach your developers or your code or your agents," Garman said.</p>
+<p>Related:Cloudflare Announces Public Certificate Authority for the Post-Quantum Web</p>
+<p>Continuum products should be viewed as high-speed AI scanners that look for vulnerabilities across enterprise assets, says Jack Gold, principal analyst at J. Gold Associates. However, AWS is not a primary security vendor, and organizations should work with multiple vendors to secure AI infrastructure, he warns.</p>
+<p>"It's not a substitute for other security tools — just a way for AWS to check out various products running in the environment," Gold says.</p>
+<p>Outside of Continuum, AWS introduced other features to keep agent behavior in check, such as AWS Greenlight and IAM for Agents. Greenlight uses a company's existing information — business data, processes, procedures, security policies and past agentic activity — to recommend additional guardrails for agents. The fundamental Greenlight technology is based on precise techniques rather than AI guessing, which reduces the likelihood of errors.</p>
+<p>Related:How to Build a SASE Framework for Modern Cybersecurity</p>
+<p>IAM (Identity and Access Management) for Agents assigns agents unique identities and roles. The identity is built around existing rules and policies, and each agent's actions can be tracked.</p>
+<p>AWS's goal is to help customers maximize the utility of their agents while staying in control, Garman said.</p>
+<p>"Each layer plays an important role so that organizations can give agents ... autonomy as evidence builds," Garman said.</p>
+<p>Agam Shah has covered enterprise IT for more than a decade. Outside of machine learning, hardware, and chips, he's also interested in martial arts and Russia.</p>
+<p>Microsoft Closes 2026 With 1,300+ Patch Tuesday Fixes</p>
+<p>Insecure, Vibe-Coded MCP Servers Are Jeopardizing the AI Ecosystem</p>
+<p>Massive GitHub Infostealer Campaign Faked Legitimacy for Months</p>
+<p>Ready, Set, Remediate! Lessons From the Outlook Outage & Beyond</p>
+<p>Microsoft Closes 2026 With 1,300+ Patch Tuesday Fixes</p>
+<p>Insecure, Vibe-Coded MCP Servers Are Jeopardizing the AI Ecosystem</p>
+<p>Massive GitHub Infostealer Campaign Faked Legitimacy for Months</p>
+<p>Ready, Set, Remediate! Lessons From the Outlook Outage & Beyond</p>
+<p>A Security Skeptic's Guide to Frontier Model Speculation</p>
+<p>ArtexPot Looks to Turn Tables on AI Pen Testing Tool</p>
+<p>Proofpoint's Varonis Bet Hinges on Taming AI Agents</p>
+<p>Matters.AI Lands India's Largest Cybersecurity Pre-Series A Round to Fight AI Data Risks</p>
+<p>AI Is Exposing Problems Security Has Lived With for Years</p>
+<p>Copyright © 2026 TechTarget, Inc. d/b/a Informa TechTarget. This website is owned and operated by Informa TechTarget, part of a global network that informs, influences and connects the world’s technology buyers and sellers. All copyright resides with them. Informa PLC’s registered office is 5 Howick Place, London SW1P 1WG. Registered in England and Wales. TechTarget, Inc.’s registered office is 275 Grove St. Newton, MA 02466.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/transformers-mic" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.darkreading.com/cloud-security/aws-ai-agent-security-features-re-invent" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
