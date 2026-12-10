@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Who compiled the compiler? Verifying the OCaml bootstrap</title>
+    <title>Building Investigative Intelligence at Scale: How MasterIA Uses Nosana to Search 97,000 Messages</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9748.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,220 +15,115 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Who compiled the compiler? Verifying the OCaml bootstrap</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-09</p>
+        <h1>Building Investigative Intelligence at Scale: How MasterIA Uses Nosana to Search 97,000 Messages</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-10</p>
         
         <div class="article-body">
+            <img src="https://hackernoon.imgix.net/images/weo1zO6h8BUAF089z1LnkFdiCeo2-r203b8t.png" alt="Building Investigative Intelligence at Scale: How MasterIA Uses Nosana to Search 97,000 Messages" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://hackernoon.imgix.net/images/weo1zO6h8BUAF089z1LnkFdiCeo2-r203b8t.png" alt="Building Investigative Intelligence at Scale: How MasterIA Uses Nosana to Search 97,000 Messages" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>The OCaml compiler is written in OCaml. To build it, you need an OCaml compiler,
-which presents a chicken-and-egg problem. To sidestep this difficulty, the
-repository contains a binary version of the OCaml compiler, boot/ocamlc, the
-“bootstrap compiler”. This binary compiler is used to build the current compiler
-from its source code. The bootstrap compiler typically lags behind the current
-compiler. The only requirement is that it should understand the subset of the
-language used by the current compiler source code. It does not need to
-understand the full language accepted by the current compiler.</p>
-<p>Once in a while, the bootstrap compiler is replaced by the current compiler. In
-this way, each OCaml compiler in use today descends from a long chain of
-binaries that goes back decades. For OCaml, this process started more than 30
-years ago, on May 4,
-1995.</p>
-<p>This is an elegant solution that allows writing a compiler in the same language
-that it accepts, and is used for many well-known languages: Go, Haskell, Java,
-Pascal, Rust, C, Scheme, Scala, etc. We say that these languages are
-bootstrapped.</p>
-<p>There is only one hitch in the story: this approach requires storing and
-preserving a binary artifact in addition to the source code in order to build
-the current compiler. And the binary artifact by its very nature is an opaque
-object that cannot be readily inspected. As we will see in the next section,
-this means that all bootstrapped languages are potentially vulnerable to a
-certain type of attack.</p>
-<p>In the rest of this note, we will recall how this vulnerability happens, and
-what countermeasures are available to guard against it. After that, we will
-explain how we implemented these countermeasures in the context of the OCaml
-compiler, increasing confidence in the safety of its bootstrap process. The
-result is a continuous check of the bootstrap compilers of the development and
-release branches since 5.1, with its results published at:</p>
-<p>https://lexifi.github.io/ocaml-bootstrap-check/</p>
-<p>In his 1984 Turing Award lecture, Reflections on Trusting
-Trust,
-Ken Thompson described a compiler binary that inserts a backdoor into the
-programs it compiles. It also inserts the same backdoor-inserting trick into
-any compiler it compiles, even though the source code itself is unmodified.
-Since the source code remains unmodified, reading it reveals nothing, but using
-the compromised binary to rebuild the compiler from that same untampered source
-code carries the attack on to the next compiler version.</p>
-<p>To be clear, the question here is whether the compiler binary corresponds to the
-source code or not: if it corresponds to the source code, then any backdoor can
-be spotted (in principle) by reading the code. But if it does not, then there is
-no way to spot the hack as inspecting the compiler binary directly is not
-feasible in practice.</p>
-<p>In 2005, David A. Wheeler proposed a
-countermeasure to the Trusting Trust attack, called diverse double-compiling.
-The basic idea is that if you have source code SSS and a binary compiler BBB and
-you want to prove that BBB corresponds to SSS, then it is enough to write
-another compiler for the language in which SSS is written, say CCC, that does
-not use BBB, and:</p>
-<p>If Bâ²â²B''Bâ²â² is bit-for-bit identical to BBB then you can be reasonably sure that
-BBB has not been tampered with. Note that typically Bâ²B'Bâ² will not
-coincide with BBB, as they have been produced by different compilers. However,
-Bâ²â²B''Bâ²â² and BBB are produced by compilers built from the same source SSS, so if
-BBB is faithful to SSS they can be expected to coincide exactly.</p>
-<p>These two steps give the methodology its “double-compiling” moniker.</p>
-<p>As we have explained, in order to implement the diverse double-compiling
-countermeasure for OCaml, we need to have an independent compiler for OCaml,
-the language in which the compiler is written.</p>
-<p>However, writing a compiler for OCaml from scratch is a non-trivial endeavour, so
-here we use a slightly different approach that allows us to reach the same
-conclusion, and to reuse the actual source code of the compiler, reducing the
-amount of work considerably.</p>
-<p>The idea is to write a source-level interpreter for OCaml, call it TTT. The
-role of the independent compiler CCC will be played by the interpreter TTT
-running the source code SSS. The source code SSS interpreted by TTT will then be
-used to compile the same SSS (following the list of files in OCaml’s own
-Makefile) to a Bâ²B'Bâ², as in the general approach. The compiler Bâ²B'Bâ² will then
-be fed back, in lieu of the bootstrap compiler, into the usual build process
-in a fresh copy of the tree to produce Bâ²â²B''Bâ²â², which will be compared with the
-committed binary blobs.</p>
-<p>We call the two compilations stage 1 (TTT running SSS compiling SSS to Bâ²B'Bâ²)
-and stage 2 (Bâ²B'Bâ² compiling SSS to Bâ²â²B''Bâ²â²). Owing to a number of shortcuts and
-simplifications in the implementation of the interpreter, the stage 1 compiler
-behaves quite differently from BBB (see
-below), and so Bâ²B'Bâ² is very
-much not identical to BBB. This does not pose problems for diverse
-double-compiling, which only compares Bâ²â²B''Bâ²â², the result of stage 2, with BBB.</p>
-<p>One extra difficulty is presented by the OCaml lexer. Indeed, the lexer
-(contained in the file parsing/lexer.mll) needs the ocamllex tool to be
-translated into OCaml code. This tool is written in OCaml and so it can also be
-executed by our interpreter. However, the lexer of the lexer (lex/lexer.mll)
-is written in ocamllex syntax, which presents a (smaller) chicken-and-egg
-issue. To work around this difficulty, we implemented a
-hand-written
-lexer to replace the output of ocamllex on lex/lexer.mll. It is this
-hand-written lexer that is executed by our interpreter in stage 1, breaking the
-cycle.</p>
-<p>The “trusted base” of this approach (i.e., the perimeter of components that one
-must trust to be untampered to deduce the same for the OCaml bootstrap) is then:</p>
-<p>In this section we list some of the salient design decisions that we made in our
-implementation.</p>
-<p>OCaml lets you use a constructor or a record field that is not the one in scope,
-or not in scope at all, if the expected type can be deduced via type checking:</p>
-<p>With OCaml’s representation, t’s A is the integer 0 but u’s A is the
-integer 1, so an interpreter that took the A in scope, u’s, would silently
-take the wrong branch: it needs to know which type each constructor belongs to.
-The compiler sources rely on this so-called “type-directed disambiguation”
-heavily (about 1,500 uses in OCaml 5.5: some 870 constructors and 620 record
-labels).</p>
-<p>Our interpreter sidesteps the question by representing values so that the name
-alone is enough:</p>
-<p>The first versions of the interpreter used OCaml’s own value representation, so
-that stage 1 could produce .cmi and .cmo files identical to upstream’s,
-which was useful for debugging. To resolve constructors and labels without a
-type checker, we built a resolver that linked each use to a type declaration in
-scope, reasoning purely syntactically, without unification: from the number of
-arguments of a constructor, the other constructors of the same match, type
-annotations, the declared types of the enclosing constructor or record field,
-and so on. Where these heuristics did not suffice, a small file of hints (2 to 7
-per version) named the type, and an oracle built on the upstream type checker’s
-.cmt files checked every choice.</p>
-<p>That resolver implemented, in effect, a kind of declaration-directed
-disambiguation: everything it could resolve on its own used an expected type
-that comes from declarations: type definitions, val specifications,
-annotations, and declarations in the syntactic scope around the use site. Hints
-were needed where OCaml gets the expected type by inference/unification, for
-example from the body of an unannotated local function:</p>
-<p>Module Env declares two types with a constructor Exported,
-constructor_usage and label_usage, with different representations. Nothing
-at the use site says which one is meant: the type of usage is only known from
-the body of mark, by inference. This was one of the two hints needed for 5.5.</p>
-<p>Once we switched to representing constructors and record labels by name, we
-could get rid of this machinery. But the experiment suggests that a notion of
-declaration-directed disambiguation may be worth exploring in the future. It
-would be a bit weaker than type-directed disambiguation, but strong enough to
-cover nearly all of the cases found in practice. Above all, it could be
-specified independently of the type checker, giving a well-specified feature:
-today, which constructor or label a name refers to is defined only by the
-implementation of the type checker. It would also allow tools without a type
-checker, such as our interpreter, to implement the same semantics.</p>
-<p>GHC Proposal
-366
-addresses a related question in the Haskell compiler.</p>
-<p>Since only stage 2 must reproduce the committed binaries, the stage 1 compiler
-(the interpreter running the compiler’s sources) may behave differently from the
-upstream compiler, as long as the compiler it builds is correct. Here are some
-differences between the stage 1 compiler and the upstream one:</p>
-<p>As part of this project, we created a static website and a periodic CI job
-running on GitHub verifying the bootstrap compiler on the development and
-release branches, starting with 5.1. Each time the bootstrap compiler on any of
-these branches is updated, the new bootstrap compiler is automatically verified,
-and the results are posted on the website:</p>
-<p>https://lexifi.github.io/ocaml-bootstrap-check/</p>
-<p>A full check, both compilations and the comparison, takes under 2.5 minutes on a
-16-core laptop. Here are the measurements for each branch (configuring the
-sources takes the rest of the time; the peak memory is that of the most
-demanding single process):</p>
-<p>Each commit is the last one that updated boot/ocamlc on its branch at the time
-of writing; all seven were verified. The machine used for these measurements had
-an Intel Core Ultra X7 358H (16 cores) and 32 GB of memory.</p>
-<p>Incidentally, the check turned up one curiosity. In several releases (5.2.1,
-5.3.0, 5.4.0 and 5.4.1), the rebuilt boot/ocamlc differed from the committed
-one in a single string: the version. For example, the boot/ocamlc of 5.4.1
-says it is 5.4.1+dev0-2025-10-09, while VERSION contains 5.4.1: the
-release was bootstrapped in a tree whose generated stdlib/sys.ml was stale.
-With that version string put back, the rebuilt compiler is byte-identical. To
-handle this case, the checker now takes the version from the binary when it
-differs from VERSION.</p>
-<p>We plan to maintain the interpreter and this website going forward to provide an
-easy a posteriori check that the committed bootstrap compilers correspond to
-their sources, which rules out a Trusting Trust attack hidden in them (up to the
-trusted base described above).</p>
-<p>The most relevant prior work for us is the
-Camlboot project of NathanaÃ«lle Courant,
-Julien Lepiller and Gabriel Scherer (their paper, Debootstrapping without
-Archeology, is highly recommended for more
-details on the subject). Like us, the Camlboot project, which targeted OCaml
-4.07, used an interpreter running on the compiler source code. Their interpreter
-was written in a MiniML subset of OCaml, and then compiled to bytecode using an
-independently written MiniML-to-bytecode compiler written in Guile (a Scheme
-dialect). The bytecode was then executed using the standard OCaml ocamlrun
-runtime (which is written in C). This allowed them to benefit from a GC and to
-share the runtime primitives with the official implementation.</p>
-<p>In contrast, our interpreter is a classical source-level interpreter completely
-independent of the OCaml runtime. This means that we had to reimplement the
-runtime primitives used by the compiler (a bit more than a third of all
-primitives), and we simply worked around the need for a GC by never deallocating
-anything. The implementation technique that we used has one visible upside:
-while Camlboot took about 4 hours to verify a bootstrap on 2022 hardware, our
-approach takes under 2.5 minutes to do the same on present-day (2026) hardware.</p>
-<p>Another source of inspiration was Vitor Sessak’s interpreter of OCaml in
-C++
-(announcement),
-which is close to our approach. In particular, it also represents constructors
-and records by name, so that no type resolution is needed, at the price of
-producing incompatible binary artifacts (.cmi and .cmo files).</p>
-<p>This post presents an implementation of the diverse double-compiling
-countermeasure against Trusting Trust attacks for the OCaml compiler. The
-verification of the bootstrap binaries is performed continuously and the results
-are made available on the website:</p>
-<p>https://lexifi.github.io/ocaml-bootstrap-check/</p>
-<p>The approach is based on a source-level interpreter for (a subset of) OCaml,
-written in Rust. This development increases our confidence that the bootstrap
-binaries of the compiler distribution have not been compromised.</p>
-<p>The source-level interpreter also suggested a possible refinement of the
-type-directed disambiguation of the official compiler, a declaration-directed
-disambiguation (see above), which may be
-interesting to explore in the future.</p>
-<p>The code for this development is available at
-https://github.com/LexiFi/ocaml-bootstrap-check, under the same license as the
-OCaml distribution (LGPL with a linking exception).</p>
-<p>Questions? You can reach me at nicolas.ojeda.bar@lexifi.com. Thank you for reading!</p>
-<p>Americas Tower, 1177 Avenue of the Americas,</p>
-<p>38, rue du ColisÃ©e â¢ F-75008 Paris â¢ France</p>
+                <p>Investigative information is often hidden in plain sight. Thousands of messages, shared documents, links, names, locations, and conversations can contain important evidence. The challenge is not simply collecting this information. It is making it searchable, connecting fragmented information, and allowing investigators and researchers to discover relationships that might otherwise remain unnoticed.</p>
+<p>This is the problem that propels MasterIA, an AI-powered investigative intelligence system developed as part of the MasterWhats transparency initiative in Brazil.</p>
+<p>MasterIA was designed to transform large collections of conversational data into an environment where users can search, investigate, identify entities, explore relationships, and retrieve supporting evidence.</p>
+<p>Its searchable corpus currently contains approximately 97,000 messages.</p>
+<p>The project is part of a broader transparency platform that averages about 100,000 users per month. This audience reflects the reach of MasterWhats as a public information resource, rather than the number of people using MasterIA specifically.</p>
+<p>But one of the most significant demonstrations of the project's investigative value did not come from a conventional AI benchmark. It came from an actual discovery: messages suggesting that Daniel Vorcaro, former owner of Banco Master, attempted to influence the handling of a news story critical of Supreme Federal Court Justice Alexandre de Moraes.</p>
+<p>The discovery, which surfaced through MasterWhats and was subsequently reported by Brazilian media, illustrates why searchable investigative datasets matter.</p>
+<p>To support its AI workloads, we have been experimenting with decentralized GPU infrastructure through Nosana, exploring how open-source language models and decentralized computing can support large-scale investigative intelligence. This article covers the problem, the architecture, our initial performance measurements, a real investigative case, and what we have learned along the way.</p>
+<p>Traditional document search is designed to find information based on keywords, phrases, and metadata.</p>
+<p>That approach becomes increasingly limited when dealing with investigative datasets.</p>
+<p>Consider a collection of 97,000 messages involving hundreds of individuals and organizations. A researcher might want to know:</p>
+<p>These are not simply keyword searches. They are investigative questions.</p>
+<p>The objective of MasterIA is to combine information retrieval, structured relationships, and language-model inference to make this information accessible through a unified investigative interface. Instead of manually examining thousands of conversations, users can explore the underlying information through contextual searches and AI-assisted analysis. The important distinction is that the language model does not replace the original evidence. It helps users navigate and interpret information while preserving access to the underlying messages and supporting material.</p>
+<p>One of the most concrete examples of MasterWhats' investigative value involves a conversation dated September 24, 2025.</p>
+<p>The messages revealed an interaction between Daniel Vorcaro and Flávio Carneiro, an interlocutor associated with Brazilian magazine IstoÉ. The conversation concerned an Instagram publication by IstoÉ featuring statements from federal deputy Sóstenes Cavalcante criticizing Alexandre de Moraes. In an interview with the magazine, the congressman had described the justice using strongly critical language.</p>
+<p>Vorcaro forwarded the publication to Carneiro.</p>
+<p>Carneiro agreed and characterized the publication as an "erro do editor".</p>
+<p>The exchange raised an important investigative question: was Vorcaro attempting to influence the treatment of critical coverage about a Supreme Court justice through his media contacts?</p>
+<p>The messages did not establish that the justice requested such intervention or participated in the exchange. However, they provided a concrete indication of an attempt to challenge or influence the handling of journalism critical of him.</p>
+<p>What made this discovery particularly relevant was the timing. The underlying conversation dated back to September 2025, but the investigative lead had not yet been reported in the media when it was surfaced through the MasterWhats dataset.</p>
+<p>On December 3, 2026, Revista Oeste published an article titled "Vorcaro tentou retirar notícia crítica a Alexandre de Moraes do ar", explicitly identifying messages obtained through MasterWhats as the basis for its reporting.</p>
+<p>The publication described the exchange and connected it to broader questions surrounding Vorcaro's relationship with the justice, including a R$131 million contract between Banco Master and the law firm of Viviane Barci de Moraes, the justice's wife.</p>
+<p>This episode demonstrates an important capability of investigative data platforms. A conversation that might otherwise remain buried among tens of thousands of messages can become a lead for further journalistic investigation.</p>
+<p>The value is not simply that AI can summarize a conversation. It is that an organized and searchable dataset can help identify a previously overlooked connection, preserve the original evidence, and make that information accessible to journalists. For us, this is one of the most important use cases behind MasterIA: helping people discover information that is already present in the data but has not yet been connected or investigated.</p>
+<p>Our current AI infrastructure uses open-source models and GPU acceleration.</p>
+<p>The RTX 3090 configuration provides substantial GPU memory and compute capacity for running large language models locally.</p>
+<p>We chose GPT-OSS 20B because it provides a practical balance between model capability and hardware requirements. It allows us to run inference on dedicated GPU infrastructure without depending on proprietary hosted inference APIs for every operation. Ollama provides the model-serving layer, exposing an HTTP API that allows the MasterIA application to communicate with the inference engine.</p>
+<p>Nosana provides the decentralized GPU infrastructure component of this experimentation.</p>
+<p>Our architectural objective is to separate the different stages of investigative intelligence:</p>
+<p>This separation is important because retrieval and inference have different computational requirements.</p>
+<p>Retrieval needs to locate relevant information efficiently. Inference needs GPU resources to process the retrieved context and generate useful responses.</p>
+<p>Combining both into a single performance measurement would make it difficult to understand where optimization is actually needed.</p>
+<p>We conducted an initial benchmark using the GPT-OSS 20B model through Ollama. The benchmark consisted of five sequential inference requests using the same investigative prompt.</p>
+<p>Each request asked the model to identify entities, relationships, and evidence within an investigative scenario.</p>
+<p>The results were collected directly from the Ollama API, including total request latency, input and output tokens, prompt processing duration, and generation duration.</p>
+<p>The model maintained relatively consistent generation performance across the five requests.</p>
+<p>The highest observed generation speed was 150.15 tokens per second, while the lowest was 145.28 tokens per second.</p>
+<p>The average generation speed was 148.34 tokens per second.</p>
+<p>An interesting observation was the reduction in total latency after the first request. The initial request took 2.26 seconds, while subsequent requests averaged approximately 1.49 seconds.</p>
+<p>This is consistent with the model already being loaded and available for subsequent inference requests.</p>
+<p>These measurements represent model inference performance, not the complete end-to-end latency of an investigative search. They also represent sequential requests, not a concurrent throughput benchmark.</p>
+<p>Our initial GPU telemetry exposed one RTX 3090 to the benchmark container. Although the broader hardware configuration targets two RTX 3090 GPUs, we have not yet established a verified multi-GPU scaling result from this test.</p>
+<p>We believe this distinction matters when reporting infrastructure performance. A benchmark should describe exactly what was measured rather than extrapolating performance from hardware specifications.</p>
+<p>The most interesting aspect of MasterIA is not simply running a 20-billion-parameter model.</p>
+<p>It is the underlying investigative corpus and the public platform built around it.</p>
+<p>MasterIA currently works with approximately 97,000 messages from the MasterWhats dataset.</p>
+<p>Meanwhile, the broader MasterWhats platform receives approximately 100,000 users per month on average, giving the transparency initiative an established public audience and making the accessibility of its information infrastructure especially important.</p>
+<p>These are two different measures of scale: the message count describes the investigative corpus, while the monthly audience describes the reach of the platform. They should not be interpreted as the number of MasterIA users or as a measure of simultaneous traffic.</p>
+<p>The messages provide a substantial body of conversational information that can be explored through search and investigative analysis.</p>
+<p>The system also supports exploration of associated information, including shared links, documents, locations, entities, and relationships.</p>
+<p>This creates opportunities for investigations that go beyond retrieving individual messages.</p>
+<p>For example, a user can begin with an individual, identify conversations associated with that person, explore shared material, and investigate connections with other entities.</p>
+<p>The goal is to reduce the distance between a question and its supporting evidence.</p>
+<p>For investigative applications, this is particularly important. An AI-generated answer without traceable supporting information is not sufficient. Researchers need to understand where information came from and verify it against the original source. That is why evidence retrieval and traceability are central to MasterIA's design.</p>
+<p>Our interest in Nosana goes beyond running a language model.</p>
+<p>We see decentralized GPU computing as a potential component of a broader, independent technological infrastructure for transparency and public-interest information in Brazil.</p>
+<p>MasterWhats provides access to the underlying information. MasterIA adds investigative search and AI-assisted analysis. Other tools in the ecosystem, including projects focused on public records, documents, and relationships, can extend these capabilities.</p>
+<p>As these datasets grow, the infrastructure requirements grow with them.</p>
+<p>Processing large collections of documents, extracting entities, classifying information, generating embeddings, running language models, and responding to investigative queries all require computational resources.</p>
+<p>This is where decentralized GPU infrastructure becomes relevant.</p>
+<p>A network such as Nosana offers a way to access distributed GPU resources for AI and high-performance computing workloads. Its infrastructure can be explored for tasks such as model inference, data processing, and other computationally intensive operations.</p>
+<p>The broader architectural idea is to avoid making the entire transparency ecosystem dependent on a single computational environment.</p>
+<p>Different workloads can be deployed and scaled according to their requirements. GPU-intensive inference can use GPU resources, while data storage, evidence preservation, and application services can remain separate components.</p>
+<p>Nosana is not the entire transparency infrastructure. It is a potential compute layer within it.</p>
+<p>But access to distributed computing resources creates additional possibilities for independent research teams and public-interest technology projects that need to process large amounts of information.</p>
+<p>Our ambition is to explore how these components can contribute to a more accessible and resilient infrastructure for transparency in Brazil.</p>
+<p>Building MasterIA has highlighted several lessons about deploying AI for investigative workloads.</p>
+<p>A fast language model does not automatically produce a fast investigative system.</p>
+<p>The complete process includes query interpretation, information retrieval, context construction, model inference, and evidence presentation.</p>
+<p>Optimizing only generation speed can leave other bottlenecks untouched.</p>
+<p>Running GPT-OSS 20B through Ollama gives us control over model deployment and inference.</p>
+<p>We can experiment with prompts, context sizes, model configurations, and GPU allocation without making every experiment dependent on a commercial API.</p>
+<p>This is particularly valuable for projects handling large and continuously growing datasets.</p>
+<p>Investigative intelligence systems must prioritize verifiability.</p>
+<p>The objective is not to generate convincing narratives. It is to help users find relevant information, understand relationships, and inspect the evidence behind their findings.</p>
+<p>The language model should function as an interface to information, not as a replacement for the underlying sources.</p>
+<p>GPU performance alone does not tell us the actual cost of operating an investigative intelligence platform.</p>
+<p>We need to account for GPU rental, storage, data processing, retrieval infrastructure, and inference workloads.</p>
+<p>We have not yet completed a verified monthly cost or cost-per-query calculation for MasterIA. Establishing those measurements is part of our next benchmarking phase.</p>
+<p>For smaller research and engineering teams, access to GPU infrastructure can determine whether an AI project is technically and economically viable.</p>
+<p>Nosana offers an interesting environment for experimenting with decentralized GPU computing.</p>
+<p>Rather than treating GPU infrastructure as an inaccessible resource, we can explore how decentralized compute networks support practical AI applications and public-interest technology.</p>
+<p>Our current results are an initial performance baseline, not the final benchmark of MasterIA.</p>
+<p>Retrieval performance: Measuring how quickly the system retrieves relevant messages and supporting evidence from the 97,000-message corpus.</p>
+<p>Retrieval quality: Establishing a benchmark using manually verified relevant results, with metrics such as Precision@5, Recall@5, and Mean Reciprocal Rank.</p>
+<p>Concurrent workloads: Testing how the infrastructure performs under multiple simultaneous investigative requests.</p>
+<p>Operational economics: Calculating infrastructure expenditure, cost per query, and cost per thousand queries.</p>
+<p>These measurements will help us understand not only how quickly the model generates responses, but also how efficiently the complete system transforms a large investigative dataset into usable intelligence.</p>
+<p>MasterIA started with a relatively straightforward objective: make large collections of conversational information easier to investigate.</p>
+<p>That objective has evolved into a broader engineering challenge involving information retrieval, graph-oriented intelligence, open-source language models, and GPU infrastructure.</p>
+<p>With approximately 97,000 messages in its searchable corpus, an average of approximately 100,000 monthly users across the broader MasterWhats platform, an initial GPT-OSS 20B benchmark averaging 148.34 tokens per second, and a real investigative discovery subsequently reported by Brazilian media, we have established a practical demonstration of the project's potential.</p>
+<p>The episode involving Vorcaro and the attempted influence over critical media coverage illustrates why searchable investigative datasets matter. Information that was already present in thousands of messages became a concrete lead for journalistic investigation.</p>
+<p>Our experimentation with Nosana is part of a larger effort to understand how decentralized GPU infrastructure can support practical AI applications, particularly those involving large datasets and information-intensive workloads.</p>
+<p>We believe this technology can become one of the building blocks of an independent infrastructure for transparency in Brazil: one that helps researchers, journalists, and the public access, search, and investigate information that would otherwise remain fragmented across large collections of data.</p>
+<p>The interesting question is no longer just how fast an AI model can generate text. It is how efficiently we can turn large volumes of fragmented information into something people can actually investigate.</p>
+<p>That is what we are building with MasterIA.</p>
+<p>Building Open Intelligence Infrastructure: GraphRAG, Neo4j, and Decentralized GPUs on Nosana</p>
+<p>Nosana is an open-source GPU cloud for AI and high-performance workloads, offering lower-cost instant compute.</p>
+<p>RecomendeMe is a human-first cultural recommendation platform focused on movies, books, music, and ideas. Built to counter algorithmic fatigue, it e</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.lexifi.com/blog/ocaml/ocaml-bootstrap-check/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://hackernoon.com/building-investigative-intelligence-at-scale-how-masteria-uses-nosana-to-search-97000-messages?source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

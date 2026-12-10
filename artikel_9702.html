@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>A Practitioner&#x27;s Guide to 6 Enterprise AI Architecture Patterns</title>
+    <title>From Sensor to Decision: Building a Reliable Industrial AIoT Data Pipeline</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9702.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,18 +15,113 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>A Practitioner&#x27;s Guide to 6 Enterprise AI Architecture Patterns</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-09</p>
+        <h1>From Sensor to Decision: Building a Reliable Industrial AIoT Data Pipeline</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-10</p>
         
         <div class="article-body">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fjf85j0tezp4azs1bh757.png" alt="From Sensor to Decision: Building a Reliable Industrial AIoT Data Pipeline" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fjf85j0tezp4azs1bh757.png" alt="From Sensor to Decision: Building a Reliable Industrial AIoT Data Pipeline" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p><p>Built for platform teams moving past POCs: how LiteLLM failover, MCP tool catalogs, and OPA Rego rules keep agents portable and auditable.</p>
-<p>The post <a href="https://towardsdatascience.com/a-practitioners-guide-to-6-enterprise-ai-architecture-patterns/">A Practitioner's Guide to 6 Enterprise AI Architecture Patterns</a> appeared first on <a href="https://towardsdatascience.com">Towards Data Science</a>.</p></p>
+                <p>Industrial IoT deployments are often generating massive quantities of operational data.</p>
+<p>Industrial settings are constantly monitored by temperature sensors, vibration sensors, pressure transmitters, RFID readers and other devices.</p>
+<p>However, gathering data doesn't necessarily lead to intelligence.</p>
+<p>The challenge of engineering an intelligent system from these raw data points lies not in gathering the data, but in processing it.</p>
+<p>Let's take a look at how an engineer might create a streamlined industrial AIoT dataflow.</p>
+<p>An industrial AIoT dataflow can be viewed as having these six steps:</p>
+<p>Each stage has a different responsibility.</p>
+<p>If one of these steps is poorly executed, it could impact the entire dataflow.</p>
+<p>Even a very smart machine learning algorithm will not deliver a useful output if given faulty data as input.</p>
+<p>Picture monitoring a machine with temperature and vibration sensors.</p>
+<p>A very bare-bones JSON view of such a data point might be:</p>
+<p>An example of a simplified JSON format might be:</p>
+<p>{
+ "device_id": "MOTOR-102",
+ "timestamp": "2026-12-10T08:30:00Z",
+ "temperature_c": 74.5,
+ "vibration_mm_s": 4.2,
+ "status": "active"
+}</p>
+<p>This information contains several important fields:</p>
+<p>Timestamp: Indicates when the reading was collected.</p>
+<p>Temperature_c: Represents measured temperature.</p>
+<p>Vibration_mm_s: Represents measured vibration.</p>
+<p>A more useful data model will include information about units of measurement, sensor calibration, and other data about the data point itself.</p>
+<p>Without such metadata it will be extremely difficult to correlate data points from different sources.</p>
+<p>From the point of collection, data points need to be delivered to an endpoint for processing or application use.</p>
+<p>MQTT: A light-weight messaging protocol commonly found in IoT settings.</p>
+<p>OPC UA: A standard of communication, famously for industrial interoperability.</p>
+<p>HTTP APIs: For application integration and non-urgent data transfer.</p>
+<p>OPC UA: An industrial protocol for machine to system communication.</p>
+<p>That connect devices and protocols to the network.</p>
+<p>For example, MQTT may be suitable for sending sensor telemetry, while OPC UA could be used for structured industrial information exchange.</p>
+<p>The incoming data points must then be validated.</p>
+<p>{
+ "device_id": "MOTOR-102",
+ "temperature_c": 7400,
+ "vibration_mm_s": -3.5</p>
+<p>The values might be correct JSON, but could also represent an error in measurement, a conversion of units, or a broken sensor.</p>
+<p>def validate_reading(data):
+ required = [
+ "device_id",
+ "temperature_c",
+ "vibration_mm_s"
+ ]</p>
+<p>for field in required:
+ if field not in data:
+ return False</p>
+<p>if not isinstance(data["temperature_c"], (int, float)):
+ return False</p>
+<p>if not isinstance(data["vibration_mm_s"], (int, float)):
+ return False</p>
+<p>if data["temperature_c"] < -50:
+ return False</p>
+<p>if data["vibration_mm_s"] < 0:
+ return False</p>
+<p>This is a simple illustration, and data validation in the real world would rely on data points' conformity to equipment constraints, timing, and other metrics.</p>
+<p>If the data passes validation it may then be processed and stored.</p>
+<p>Different storage technologies serve different purposes.</p>
+<p>Not every application needs all these technologies.</p>
+<p>A simple monitoring application could operate satisfactorily with a simpler setup.</p>
+<p>The key point is to choose infrastructure according to needs in throughput, retention, availability and query.</p>
+<p>Once data quality is assured, analysts can begin to add analytical models.</p>
+<p>It takes in sequences of past sensor data and decides if the incoming readings deviate abnormally from normal operation.</p>
+<p>def check_temperature(value):
+ warning_limit = 75
+ critical_limit = 90</p>
+<p>if value >= critical_limit:
+ return "critical"</p>
+<p>if value >= warning_limit:
+ return "warning"</p>
+<p>Of course, this isn't machine learning, but it does show an important lesson: basic heuristics can sometimes serve as a solid baseline for more sophisticated AI systems.</p>
+<p>For a real application, the thresholds would be derived from equipment parameters, operating conditions and engineering judgment.</p>
+<p>An AI model should never just spit out a number in a vacuum.</p>
+<p>{
+ "device_id": "MOTOR-102",
+ "anomaly_score": 0.91,
+ "condition": "requires_inspection",
+ "recommended_action": "schedule_maintenance",
+ "requires_authorization": true</p>
+<p>The application could then inform an operator or trigger an authorised, pre-defined workflow in the maintenance organisation.</p>
+<p>If, and only if, there are suitable authorisation, safety interlock and confirmation mechanisms in place, could a link be made to some form of automated actuation.</p>
+<p>Neglecting timestamps: Timestamp-unreliable data will produce erroneous results in time series processing.</p>
+<p>Ignoring units: Data points in different temperature units, for example, should not be lumped together.</p>
+<p>Skipping validation: Invalid data points will corrupt model outputs.</p>
+<p>Oversizing the architecture: More infrastructure is not a panacea.</p>
+<p>Neglecting security: End-points and gateways should be properly authenticated, and their communications secured.</p>
+<p>Equating anomaly scores with fault diagnoses: An anomaly in data does not necessarily signify a fault in machinery.</p>
+<p>Industrial AIoT, however, is not simply about connecting more endpoints.</p>
+<p>The attempt to make such a blend of identified, sensed, AI-driven decision, and physical actuated, elements is an issue that organisations developing an industrial platform might well want to investigate.</p>
+<p>Good engineering practice, in a dependable industrial AIoT setup, should be the order of the day.</p>
+<p>Clean data, unified endpoint identification, fault proof communications, right-sized storage, validated models and securely delivered, authorised decisions should be the priorities of the AIoT developer.</p>
+<p>The intelligent model is just one element in the overall design.</p>
+<p>How valuable industrial data is depends upon the weakest link in the whole chain.</p>
+<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
+<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
+<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
+<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://towardsdatascience.com/a-practitioners-guide-to-6-enterprise-ai-architecture-patterns/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/abrariqbal2002/from-sensor-to-decision-building-a-reliable-industrial-aiot-data-pipeline-58ll" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

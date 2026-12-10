@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Benchmarking MoE Training on Ironwood, Part 2: Pursuing peak performance</title>
+    <title>Dynamicland at Eyeo (2018)</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10044.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,63 +15,312 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Benchmarking MoE Training on Ironwood, Part 2: Pursuing peak performance</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-09</p>
+        <h1>Dynamicland at Eyeo (2018)</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-10</p>
         
         <div class="article-body">
-            <img src="https://storage.googleapis.com/gweb-developer-goog-blog-assets/images/part_2_header.2e16d0ba.fill-1200x600.jpg" alt="Benchmarking MoE Training on Ironwood, Part 2: Pursuing peak performance" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://storage.googleapis.com/gweb-developer-goog-blog-assets/images/part_2_header.2e16d0ba.fill-1200x600.jpg" alt="Benchmarking MoE Training on Ironwood, Part 2: Pursuing peak performance" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>To benchmark mixture-of-experts (MoE) training on Ironwood (TPU7x), Google Cloud's seventh-generation TPU, we ran DeepSeek-V3 671B pretraining across 2,048, 4,096, and 8,192 chips achieving 4,997, 4,790, and 3,689 tokens/sec/chip and an effective model FLOPs utilization (EMFU) of 57%, 55%, and 45%, respectively.</p>
-<p>This post builds on Part 1, which showed that Ironwood can scale DeepSeek-V3 training to 8,192 chips connected entirely by ICI, and laid the groundwork with FP8 quantization and custom kernels. However, as we scaled from 2k to 8k chips, each device processed fewer sequences per step, so the TensorCores often sat idle during ICI communication and per-chip throughput dropped.</p>
-<p>In this post, we show how we eliminated those stalls by fully utilizing Ironwood's ICI while pushing memory and compute efficiency even further. First, we introduce batch-split scheduling, which keeps ICI links saturated and hides both token and weight communication under compute even at 8,192 chips. With communication no longer stalling the chip, we turn to memory and compute efficiency. We cut high-bandwidth memory (HBM) usage by sizing ragged MoE activation buffers for the tokens that actually exist, and we eliminate wasted HBM traffic, such as unpacking low-precision tokens and relayout copies, so that HBM bandwidth goes to useful work. Finally, we push our custom kernels further by fusing data movement and quantization directly into the grouped matmul (GMM) and attention kernels to keep the TensorCores running at peak efficiency.</p>
-<p>The post wraps up with our takeaways for anyone pretraining a large MoE model on TPUs. Without further ado, let's dive in!</p>
-<p>Speeding up end-to-end pretraining means pushing strong scaling as far as possible. The global batch is fixed, so adding chips divides the same work more finely (Figure 1). Each chip however still needs to do almost the same amount of communication, even though compute is decreasing. This communication is hardest to hide at 8,192 chips, where each device processes a per-device batch size (PDBS) of just one sequence per step in our benchmark.</p>
-<p>Two kinds of communication have to overlap with that shrinking amount of compute per device:</p>
-<p>The problem is that reducing one kind of communication increases the other. If we increase the EP degree, the experts are spread over more devices, so each device has fewer weights to all-gather, but the tokens then have to travel across a larger group of devices. On Ironwood's 3D torus, that traffic takes multi-hop paths around a ring, so its cost grows with the size of the EP group. This means that at 8,192 chips, there is no EP degree that hides both kinds of communication without batch-split scheduling (Figure 2). If we use low EP, the weight all-gather for the next layer takes longer than the current layer's compute. If we use high EP, the weight all-gather fits, but dispatch and combine can no longer be overlapped under expert computation, which is typically how they are hidden.</p>
-<p>Since we need high EP to make the weight communication fit under each layer's computation, we need a way to hide token communication under more than just expert computation. Batch-split scheduling is how we do this.</p>
-<p>We can simplify an MoE layer to four main stages: attention, token dispatch, expert computation, and token combine. These four stages form one dependency chain, where each stage needs the previous stage's output. The layer weights also need to be all-gathered at some point before being used in the layer. We build the batch-split schedule up from these parts one step at a time.</p>
-<p>Start with a single sequence per device and no pipelining (Figure 3), where each layer all-gathers its weights right before they are needed. The TensorCore sits idle while waiting for either the weights to be all-gathered or the tokens to be communicated (or both!). Thus, neither the TensorCore nor the SparseCores, which handle the token and weight communication over ICI, are well utilized.</p>
-<p>Pipeline the weight all-gathers across layers (Figure 4). Because the weights are known at the beginning of the training step, we can prefetch the next layer's weights on SparseCore 1 while the current layer runs. Weight communication now finishes completely under the layer's computation, removing all weight stalls from the critical path. The TensorCore now only waits for token dispatch and combine.</p>
-<p>Split each device's batch into two microbatches, each half the size (half a sequence at PDBS 1; see "Final sharding scheme" for how attention handles this), and run them one after the other (Figure 5). Every stage is now half as long, but each microbatch still waits for its own tokens, so the layer takes as long as before. What the split gives us is two chains that do not depend on each other.</p>
-<p>Interleave the two microbatches, offset by one stage (Figure 6). While microbatch 0's tokens are being dispatched, the TensorCore runs microbatch 1's attention. While microbatch 1's tokens are dispatched, it runs microbatch 0's experts, and microbatch 0's results are combined while microbatch 1's experts run. Each of those transfers now has a full stage of the other microbatch's compute to hide under. Only microbatch 1's combine is left exposed, because the layer has no compute left to run.</p>
-<p>Shift the next layer's microbatch 0 (MB0) attention to execute at the end of the current layer during microbatch 1 (MB1) combine (Figure 7) to eliminate all TensorCore idle time! Now, every token transfer is hidden, and we get full utilization of both the TensorCore and the SparseCores. The next layer's attention weights are now needed before the rest of its weights, so we all-gather them first.</p>
-<p>Figure 8 summarizes the four steps by putting them on the same time axis. Without batch-split scheduling, the TensorCore and both SparseCores sit idle for part of every layer. In the last step, which is the full batch-split schedule, all three are busy the whole time, and the same layer finishes much sooner. The backward pass uses a similar pattern in reverse, along with reduce-scattering the weight gradients in a pipelined fashion to fully hide weight communication.</p>
-<p>Because token communication can now hide under the whole layer with batch-split scheduling, we can afford a higher EP degree at PDBS 1. The final sharding scheme on Ironwood's 3D torus (X×Y×Z) is therefore (Figure 9):</p>
-<p>At PDBS 1 there is only one sequence to split into two microbatches for batch-split scheduling on each device, so each microbatch is half a sequence. Because batch-split scheduling requires both microbatches to be independent, they must come from different sequences, so each device actually processes two half-sequences rather than one full sequence.</p>
-<p>Because attention needs a whole sequence, we need to shard the attention phase by at least two. We chose to shard attention heads across the two chiplets of each chip, all-gather the compressed attention latents over the D2D link, and split the work by attention head: each chiplet computes 64 of the 128 heads. The D2D link is extremely fast, so this incurs minimal overhead.</p>
-<p>XLA schedules a program for good general-case performance, but it has no notion of two microbatches that must interleave, so we had to enforce this schedule ourselves. To implement the batch-split schedule in JAX and XLA, we had four main problems to solve.</p>
-<p>First, we need to stagger the two microbatches and ensure XLA does not fuse the computation of the two microbatches back together. We split each layer's forward pass into eight phases and place optimization barriers between them. XLA must keep the phases in the order we chose but is free to schedule and fuse within each one (Figure 10).</p>
-<p>You will notice four of the phases (1, 3, 6, and 8) are small and do not overlap between microbatches. We did this simply to make scheduling easier, and it has little performance impact since they are so small.</p>
-<p>Each Ironwood chiplet has one TensorCore and two SparseCores, and each SparseCore runs its collectives one at a time. If token and weight collectives shared a SparseCore, each would queue behind the other. We pin every collective to a single SparseCore in JAX, so token collectives over the EP axes run on SparseCore 0 and FSDP weight collectives run on SparseCore 1.</p>
-<p>We have described above the need to prefetch weights in the previous layer for use in the current layer and how we also pipeline the gradient reduce-scatters in the backward pass. We implemented this using a hand-written pipelined scan over the 58 MoE layers. Each layer not only does its computation, but it also explicitly all-gathers the weights for the next layer and passes them through the scan carry. We use a custom VJP in JAX to do the same in the backward pass along with the gradient reduce-scatter pipelining.</p>
-<p>Our pipelined scan exposed a subtle cost: with one layer per scan step, the scan carry holds the current weights in buffer A while the next layer's weights are gathered into buffer B, and the compiler must copy B into A at every step boundary. Running two layers per scan step lets A and B swap roles (a technique called double buffering), so no copy is needed.</p>
-<p>Phases fix the order of the stages in each layer, but inside each phase XLA still decides where each asynchronous collective starts and where the program waits for it. It often started them later than necessary and waited earlier than necessary, which left communication that should have been hidden partly exposed.</p>
-<p>To solve this, we used a custom XLA post-scheduler transform, which is a custom compiler pass, registered from JAX, that runs right after XLA's scheduler (no changes to XLA needed!). Our pass reorders instructions and nothing else, so it cannot change the numerics. It does two primary things:</p>
-<p>After the pass, the next layer's weight gathers start at the very beginning of each layer and finish at its end, and each token collective covers exactly the compute it was meant to hide under!</p>
-<p>With communication hidden, step time was now determined by what each TensorCore does, and there were three primary remaining bottlenecks. The first was HBM capacity, which decides whether the backward pass can reuse saved activations or has to recompute them. The second was HBM bandwidth, much of which was going to padding, relayout copies, and token unpacking instead of useful work. The third was TensorCore time, which was often spent in data movement around the matmuls.</p>
-<p>HBM capacity matters in pretraining because we need to store not only weights, gradients, and optimizer state, but also the intermediate activations from the forward pass that the backward pass needs for backpropagation. If these activations fit in HBM, we save them and reuse them. If they do not, we have to rematerialize them by re-running part of the forward pass during the backward pass.</p>
-<p>Using EP for dropless MoE models like DeepSeek-V3 requires large ragged activation buffers to store and process the worst-case number of tokens routed to experts that live on each device. For example, at EP=16, each ragged token buffer on each device is sized to 16× the average token load, in case all tokens are routed to the experts that live only on a single device. Saving these large padded buffers across all layers for use in the backward pass simply occupied too much HBM. We used two optimizations to decrease HBM usage while remaining dropless (Figure 13):</p>
-<p>Gathering tokens to prepare them for efficient expert matmuls (and scattering them after) is surprisingly expensive if not done carefully. Normally, tokens are stored as a 2D [B, D] array, so one (8, 128) tile holds slices of eight different tokens. When the token is in BF16 or FP8, a single tile holds even more tokens due to packing. Therefore, moving a single token takes strided memory operations and relayouts, which uses HBM bandwidth poorly.</p>
-<p>Storing tokens as [B, D/128, 128] makes each token a contiguous run of whole tiles, and moving it becomes a single direct memory access (DMA) operation (Figure 14). Almost everything the MoE layer does to tokens moves them individually, so this optimization greatly improves HBM bandwidth utilization. This also removes the need to use the SparseCores for token gathering and scattering. SparseCores can move much smaller packets of data at a time, which makes strided memory operations less costly, but they have less HBM bandwidth than the TensorCore and are already fully occupied with ICI communication. With whole-tile tokens, it is much more efficient for us to run the token gathers and scatters on the TensorCore.</p>
-<p>Two smaller changes removed the rest of the wasted traffic:</p>
-<p>The last bottleneck was TensorCore time. Around each matmul, there were gathers, scatters, and quantization steps, and each one was a round trip through HBM. Fusing them into the kernels keeps the data closer to the TensorCore and reduces TensorCore stalls.</p>
-<p>Fused expert kernels. After moving the token gathers and scatters from SparseCore to TensorCore, we could fuse them into the matmul kernels themselves (Figure 15). The first GMM gathers its input rows straight from the dispatched tokens, then applies SwiGLU, the routing weight, and FP8 quantization before writing into the activation bank. The second performs the top-k scatter-add as it writes its output. The permuted token buffer never exists in HBM: token gather and scatter latency nearly disappears, and the matmuls barely slow down.</p>
-<p>Attention. DeepSeek-V3's multi-head latent attention (MLA) uses different head sizes for queries and keys (192) than for values (128), which forced non-square tiles in splash attention and disabled the causal diagonal skipping that Part 1 describes. We extended diagonal skipping to non-square tiles and made the backward pass accumulate query gradients on-chip and skip masked work. We also replaced the query, key, and value up-projections with fused kernels that normalize, quantize to FP8, and apply rotary embeddings in on-chip memory, writing their outputs directly in the layout that splash attention consumes, so no transposes are needed.</p>
-<p>In this post, we showed how we pushed DeepSeek-V3 pretraining on Ironwood toward peak performance, even at 8,192 chips where each device processes just one sequence per step. We started with batch-split scheduling, which interleaves two microbatches so that the token communication of one microbatch overlaps with the compute of the other, and prefetches each layer's weights in the previous layer so that weight communication is hidden as well. This allowed us to use a higher EP degree of 16 and to keep token and weight traffic on separate ICI links and separate SparseCores. To implement the schedule, we used phase ordering, core assignment, FSDP pipelining, and a custom XLA post-scheduler transform to maximize overlap. With communication hidden, we then optimized the three remaining bottlenecks: HBM capacity, HBM bandwidth, and TensorCore time.</p>
-<p>Altogether, these optimizations allowed our DeepSeek-V3 671B benchmark runs to reach target quality on 2,048, 4,096, and 8,192 Ironwood chips at 4,997, 4,790, and 3,689 tokens/sec/chip and an EMFU of 57%, 55%, and 45%, with every run inside a single ICI domain.</p>
-<p>Here are our main takeaways for anyone pretraining a large MoE model on TPUs:</p>
-<p>The implementation of all of these techniques described in this post for the DeepSeek-V3 benchmark can be found in MaxText.</p>
-<p>This work was a collaboration across many engineering and program teams. This post builds directly on the work described in Part 1, which provided the DeepSeek-V3 training recipe, the FP8 recipe, and the infrastructure that the batch-split schedule plugged into. We would like to thank the following core contributors:</p>
-<p>Kevin Wang, Jesse Lu, Caitlin Stanton, Daniel Mandragona, Ran Ran, Matt Davidow, Nuojin Cheng, Shuning Jin, Suraj Kolla, Zhengxian He, Shuwen Fang, Snehal Verma, Amanda Tomlinson, Burkay Donderici, Mohamed Omar, Vipul Aneja, Cory Kleinheksel, Xiongfei Wei, Ani Udipi, Vaibhav Singh, Jet Jiang, Andi Gavrilescu, Durlabh Malik, Deepak Patil, Carlos Araya</p>
-<p>We also thank the JAX, XLA, Tokamax, and TPU Performance teams who worked closely with us.</p>
-<p>Bringing Health AI to the Edge with MedGemma 2</p>
-<p>Benchmarking MoE Training on Ironwood, Part 1: Scaling to 8K Chips</p>
-<p>Optimizing Splash Attention with JAX and XLA on Ironwood (TPU v7x)</p>
-<p>Did the user ask for this? Securing AI agents against intent hijacking with Semantic governance policies</p>
+                <p>Chapters â Intro, Mission, Place â My third place, Journey, Realtalk, Agency, But what if? â Computers are so young, Begin again, Make the ball, Superfluid</p>
+<p>Isaacâs experience of growing with the Dynamicland community, with an introduction from Paula and Josh. Presented at Eyeo 2018. See also Dynamicland at Harvard.</p>
+<p>Hello, Eyeo. We are so honored and so excited to be speaking here. Thanks for letting us here to tell you all about Dynamicland.</p>
+<p>Dynamicland is the convergence of so many different ideas, different people, different possibilities. They all fit together in a really magic way.</p>
+<p>And sometimes it can be disorienting to hear about it from a distance, because each person's experience with Dynamicland is so unique.</p>
+<p>So I could give my perspective, my angle, Paula could give hers, but tonight we've decided to let Isaac Cohen, Dynamicland's first artist in residence, tell his story.</p>
+<p>Some of you may have seen small peeks at what Dynamicland is from Twitter posts or bootleg copies of our zine. But our hope is that once you've heard Isaac's story, these puzzle pieces will fit together a little better. [1] [2]</p>
+<p>Before we let Isaac loose, it's important for Paula and I to set the stage, and describe Dynamicland's mission in big abstract terms. Get ready, because the terms are going to be big, and they're going to be abstract, and they're going to come fast.</p>
+<p>So, Josh and I are researchers at the Dynamic Medium Group, a nonprofit research lab in Oakland, California. That's us.</p>
+<p>Our group's mission is to incubate a humane, dynamic medium whose full power is accessible to all people.</p>
+<p>This is a long-term research project. We're trying to think 15, 20, 50 years down the line. The project we're presenting today is an experimental step towards this larger mission, not an end in itself.</p>
+<p>So, first of all, this mission statement, what does this mean exactly? Let's try to break it down.</p>
+<p>First, what do we mean when we say incubate a dynamic medium?</p>
+<p>Well, what it means is that we want to find a way to get computing to occupy a role in society similar to the role that writing plays today, as a medium for expression, for communication, and for understanding the world around us.</p>
+<p>This is an idea we've inherited from thinkers like Seymour Papert and Alan Kay. There's so much more that we could say about that, but there's another part of the mission equation that's just as important. [1] [2]</p>
+<p>And that other part is, what does it mean for this medium to be humane and universally accessible?</p>
+<p>Again, there's a lot here, and we're happy to unpack this all with you over drinks later tonight. But we can summarize it into three things.</p>
+<p>It means communal, that it connects people instead of isolating them.</p>
+<p>It means agency, it empowers people instead of controlling them.</p>
+<p>And it means embracing the amazing variety of human abilities, instead of the narrow channels that conventional computation privileges.</p>
+<p>We've seen hints of this humane dynamic medium in the last 50 years of interactive computing. But when we look at what computers have become in the world today, we don't see these values reflected. We see something very different.</p>
+<p>So we ask, instead of a technology that is single player by default, what if computation were collaborative and communal, about humans actually interacting with one another?</p>
+<p>What if the building blocks of computation, instead of being hidden away, were visible by default and allowed for creation, not just consumption?</p>
+<p>What if instead of making us poke at devices with our fingertips all day long, computers embraced all modes of human interaction and being?</p>
+<p>We realized early in our process that to achieve these things, the technology that we were building couldn't be a product. It had to be a place, a place where people could come together and create together.</p>
+<p>Someday this place might be a school, a workplace, a science lab, a library, or even a public square.</p>
+<p>A lovely sunlit space on the second floor of an old Victorian in Oakland, California.</p>
+<p>And Dynamicland is not just a place for our research team. Dynamicland is a prototype community space, created so we could explore these ideas together with a community.</p>
+<p>Why community? Well, you see, Josh and I and the six staff at Dynamicland, we recognize that we carry only a limited set of perspectives and experiences of the world.</p>
+<p>If we are actually to incubate a medium accessible to all people, we need to involve others to design and grow the future of computation together.</p>
+<p>In the last nine months, we've watched this idea of a community become a real thing.</p>
+<p>Dynamicland is a living, growing community with volunteers and friends visiting weekly. Through the support and care and playful joy of the community, Dynamicland has become a uniquely amazing place where wonderful things happen every day.</p>
+<p>Isaac Cohen was one of the first people to join that community and to build it with us. He's an artist in residence, a volunteer, and a true bonafide bud.</p>
+<p>He's been a tremendous co-creator of what Dynamicland has become, and at this point in the Dynamicland story, we can't think of any better person to give you a first glimpse of Dynamicland and to tell you what it means to him.</p>
+<p>But, and you're going to hear this a lot, there's far more to say about Dynamicland than could fit in any 45-minute talk, so please connect with us afterwards.</p>
+<p>We're here at Eyeo because we want to share our work and we want to get to know this amazing community, so please share with us your questions, ideas, ingenious contemplations, all.</p>
+<p>As they mentioned, I'm Isaac. I'm a community member at Dynamicland and I've been hanging out in the space, making weird art, teaching, giving tours, and just having a great time.</p>
+<p>As they also mentioned, Dynamicland is a space that is dedicating to incubating a humane dynamic medium whose full power is accessible to all people.</p>
+<p>However, they forgot to mention how excited/terrified I was when they asked me to give this talk.</p>
+<p>See, it's easy enough to describe the facts of the space, that it's in Oakland, to talk about the projectors in the ceilings, the cameras that track the dots, giving the page each unique ID, running the code that's on that page, making it so everything is illuminated.</p>
+<p>But trying to describe the essence of the space, the strange combinatorial emergence, the way that it bends and breaks your mind, is a different beast entirely.</p>
+<p>And I'm just a volunteer at Dynamicland. They don't pay me, but even if they could, I wouldn't accept it.</p>
+<p>I go there every day, not because it's my 9-to-5, but because it's my community. It's where I play. It's how I engage in hobbies and socialization. It's my third place.</p>
+<p>My physical third place. It's moving, breathing, and alive. It's changing every day.</p>
+<p>Already, since I've left for this trip, I've been seeing video after video of new creations at Dynamicland, like this one, "Rain This Color". [more]</p>
+<p>It rains on any page you point it at, and you can pick a color by pointing an object in that little circle. [more]</p>
+<p>I've only been gone a week, but already there are more new creations than I can keep track of.</p>
+<p>The problem with describing such a morphing, living space is that it's totally impossible. It feels like something that's more suited to being explained by a conversation, a dialogue, rather than the one monologue that you're hearing right now.</p>
+<p>That being said, I hope that this talk piques your interest enough to come and converse with us later. As Paula and Josh said, we are all super-excited to have conversations about what Dynamicland is, what it isn't, and just hang out and chat, especially after this talk, because we can finally relax.</p>
+<p>Because Dynamicland feels too big for me to describe in its entirety, I feel like the only thing I can do is tell you about my perspective of the space. And it's such a small part of the journey of Dynamicland.</p>
+<p>And keep in mind, also, that last one is two years, and they're talking about twenty years in the future, so it's even smaller.</p>
+<p>And I wanted to try to make it linear, easy to follow, digestible, but a dynamic medium is anything but linear.</p>
+<p>It moves, winds, takes detours, morphs, evolves.</p>
+<p>I've tried to exhibit constraint, but the outline I've drawn of the talk above is actually the simplest I can make it. And anyone who knows me knows that this is actually pretty good for me. I mean, this was the last piece that I did.</p>
+<p>I'm not exactly a poster boy for constraint.</p>
+<p>And although I doubt this cacophonous cruise will answer any of the questions that you have about what exactly Dynamicland is, I am hoping that it will give you some new things to think about, not just about Dynamicland, but about our relationship to technology in general.</p>
+<p>I first got to visit Dynamicland for a movie night.</p>
+<p>We watched some documentary about Noam Chomsky, I think that Josh chose the film, packed into a room with not enough seats and an ample amount of beanbags, which is really problematic because I have no idea how to draw humans sitting on beanbags. I tried my best.</p>
+<p>I got sleepy, left halfway through, but we didn't actually do anything with computation. It was just a space to hang out with some pals and try to learn about the world a little bit more.</p>
+<p>I feel like this is a description that I keep coming back to. It almost feels like a mission statement.</p>
+<p>Sure, the real mission statement of Dynamicland is that it's a space for incubating a humane dynamic medium whose full power is accessible to all humans.</p>
+<p>But for me, Dynamicland is just a space to hang out with some pals and try to learn about the world a little bit more. It sounds pretty banal, but most of me feels like that's entirely the point.</p>
+<p>The second time I went to Dynamicland was for their inaugural game jam. About two weeks before, my pal Luke Iannini said that they were finally putting everything together and started to describe to me what Dynamicland was over a pint.</p>
+<p>I don't remember his exact description, but I do remember that I went home and drew all night. The place that he said that I was going to get to visit seemed like such a dramatic leap forward in computation.</p>
+<p>I remember sending him text after text the next two weeks, asking what was possible and what wasn't possible in the space. I was determined by the game jam to have the perfect idea so they could come through and just slay it.</p>
+<p>What's the resolution of the projectors? How much RAM is there? What's the GPU?</p>
+<p>Isaac, Luke said, I think you're asking the wrong kind of questions.</p>
+<p>You'll have a much better idea when you come in and inhabit the space. It's pretty hard to explain with words. Just wait.</p>
+<p>Obviously, I wasn't patient enough for that, so I went home, I thought all night, and I drew this concept up.</p>
+<p>Basically, it's like this room, and you have these things that are attached to the walls, and then there's these balls, and they slide them, and as you slide them, it changes pitch, but it also changes the sun, and it also changes the grass, and it was going to be so sweet.</p>
+<p>I showed Luke, and he giggled a bit and said, Isaac, literally, it's just two more days. Literally just wait.</p>
+<p>I went home, and I drew this, and I drew this, and I drew this.</p>
+<p>I don't really know what that last one was, but it's colorful, so it was good enough for me.</p>
+<p>Finally, the day came, though, when I actually got to go to Dynamicland. I walked in the door, up the stairs, gave Luke a big old hug, and I saw this.</p>
+<p>Where were my 3D graphics? Where was my realistic cloth sim and Titan X GPUs? Why was there a bunch of pieces of paper, and what the heck were all those ugly little dots?</p>
+<p>To be honest, I actually felt a bit disappointed. I was expecting this super crazy future space, but instead it was just a building with some people in it, and some papers lying around, illuminated by faint projectors and programmer colors.</p>
+<p>Yet by the end of the day, I found myself literally crying, because of how amazing the space was, how hopeful its vision was, and how far it had already stretched into the future.</p>
+<p>I got a tour of the beautiful facility, including the library, the machine shop, the kitchen, the super-luscious carpet. [more]</p>
+<p>And finally, Realtalk OS, the language and operating system of Dynamicland that lives on a whiteboard. [more]</p>
+<p>I originally wrote that I was going to apologize here for taking so long to even mention Realtalk, the code in the system that helps make Dynamicland dynamic, but I actually think I could go this entire talk without even mentioning the OS, and describe the space more honestly than any tech talk about the code.</p>
+<p>That being said, the feeling of humanity is even part of the code of the system, and I think that this is not by accident, but is rather a vital part of the design of the space.</p>
+<p>Because of this, we're going to take our first real detour, and I'm going to give you all a tiny peek into what Realtalk is.</p>
+<p>The first thing that people usually see when they start learning about Realtalk is this.</p>
+<p>"My First Realtalk Book". It's a beautiful how-to book made by Paula and Toby, and we're going to watch a short video of it, and then we'll dig in a little bit deeper. [more]</p>
+<p>Okay, so it teaches people about the three basic principles used in Realtalk. And this is just the first page. There's more pages in that book. All of our books are really long at Dynamicland. [more]</p>
+<p>So the three things are claims, whens, and wishes.</p>
+<p>On the left of the page, we see a mouse. The mouse is pretty scared of predators, namely foxes. So whenever it sees one, it lets out a little squeak.</p>
+<p>The code that makes that mouse react, that makes it dynamic, says... it's too hard to read there, so I'm going to rewrite it up.</p>
+<p>When the fox is out: Wish (you) is labeled "Squeak!". Wish (you) is outlined "red". End</p>
+<p>So in this case, the mouse says, oh boy, oh boy, if the fox is out, I wish I was labeled "squeak", and I wish I was outlined red.</p>
+<p>And sure enough, oh, that poor little mouse.</p>
+<p>The fox, however, must be seen by the mouse. So what exactly does the fox say?</p>
+<p>The fox says, claim the fox is out. And if the fox disappears, the mouse is finally at peace again.</p>
+<p>Claims say when something is true about the world, or say that something is true about the world.</p>
+<p>Whens notice and respond to the state of the world.</p>
+<p>And wishes wish for something to be true about the world.</p>
+<p>Now, I honestly didn't actually understand the difference between a claim and a wish for quite some time.</p>
+<p>I'd be trying to teach these lessons and give tutorials, and the question of the difference between the two would always come up, and I'd say, let me find somebody who actually knows what they're talking about.</p>
+<p>Toby's another member of the Dynamicland team, another human being that I'm so happy to call my friend because of this space. He definitely knows what he's doing, and he has this way of explaining things that gets into my brain and tickles it.</p>
+<p>He said, a wish is just a page asking for help.</p>
+<p>It wants the world to be a specific way, but it can't make the world be that way itself.</p>
+<p>Take our mouse, for example. It can't label itself "squeak". It can't outline itself red. It has to ask for help.</p>
+<p>And we aren't too practiced at asking for help. It makes us a bit vulnerable.</p>
+<p>But asking for help builds community, builds connection, helps us remember that we can't do everything alone, that we matter, and that we have responsibility to other people.</p>
+<p>Helping and asking for help is really important, and we don't do it enough.</p>
+<p>Dynamicland, luckily, is full of helpers that can fulfill these wishes. In this case, the computer sees the phrase, claim the fox is out, and says, I'll just add that info to the state of the world for you.</p>
+<p>And the mouse goes, oh, god, oh, god, I wish I was out. I was labeled "squeak". I wish I was outlined red.</p>
+<p>And the projector goes, oh, I see your wishes, and I can help you fulfill your wish.</p>
+<p>But if there is no computer, if there is no projector, we could still help the mouse out. And this is a serious enough point that Josh and Thais have made a video just for this to demonstrate.</p>
+<p>You see, what does the helping doesn't matter. Who does the helping doesn't matter. This space is not about projectors or computers. It's about asking for help.</p>
+<p>And this also means that as research continues, computation could be helpful in different ways than simple projection.</p>
+<p>Take this Dragglebot, which Paula made. [more]</p>
+<p>Oh, my god, it's so cool. But the code for that, all I'm saying is wish you moves towards magnet. [more]</p>
+<p>But if there's no magnet, if there is no Dragglebot, I certainly hope that another human could be my helper and pick up the magnets.</p>
+<p>And there's so many different possibilities of what computational helpers of the future could look like, such as these Danglebots, which are small robots that drive around on the magnetic ceiling, allowing for objects to be moved in 3D space.</p>
+<p>Again, what does the helping doesn't matter. Who does the helping doesn't matter. The space isn't about computers or projectors. It's about asking for help.</p>
+<p>Okay, back to the story. So the first game jam happened over three days. [more]</p>
+<p>When we came into the space, the Dynamicland team had strewn code everywhere to get us inspired. These were pages that taught us how to talk to other pages. Pages that showed us how to label and outline things. Pages that taught us how to detect dots, which you'll see later. [more]</p>
+<p>They showed us videos of how to edit pages. Way back then, you were actually still shackled to your laptop, but by now, to edit something, all you have to do is point a keyboard at it and begin to type. [more]</p>
+<p>I want to take a moment and watch this happen in real time, because it feels special. [more]</p>
+<p>You can't really see any of the code in this video, but it's not important anyway. What's important is that you can walk up to any code, point a keyboard at it, and begin to edit. [more]</p>
+<p>Here, all that's happening is changing the label from "Hello" to "Hello world". But almost all the coding in the space is done exactly like this. [more]</p>
+<p>Anyways, those changes are still digital, but when you decide something is worth bringing into the physical world, you just press print.</p>
+<p>And voila, your code becomes physical. You can bring it to any activated zone, place it down, and as we'll see, your code will run.</p>
+<p>Of course, sometimes when you put it down, there are bugs, which is why it's flashing red there. The future is still going to be a bit buggy. I'm sorry about that.</p>
+<p>But all I had to do was press that print key, and now I have my very own physical piece of paper with my very own physical code.</p>
+<p>And once that code is physical, it's totally unchangeable.</p>
+<p>What I mean by unchangeable is that when code is printed on that page, it will always be code that's printed on that page. The code printed is physically unchangeable.</p>
+<p>You can walk up and edit the code, screw around with that code as much as you want, but you'll always be able to, by default, revert back to the code that is physically printed on the page.</p>
+<p>And, of course, the system also lets you know when the code has been edited.</p>
+<p>It's a bit hard to tell, but there are those red and those green lines that tell you which lines of code have been deleted and added. What lines of digital code are different than what lines of physical code. Like get diff markers IRL.</p>
+<p>And these sorts of safety features mean that anyone can come up to any code and play with it, riff on it, create their own version of it, and the original code still stays on the page and still is safe.</p>
+<p>It's okay to play. It's okay to try something new. It's okay to screw up.</p>
+<p>Mistakes aren't just okay. Mistakes are actually encouraged.</p>
+<p>But if you do make some changes and it isn't a mistake, you actually like how they feel, you press print, you go pick up your new page.</p>
+<p>So the process repeats. You tinker with some code, you make a change that you like, and all of a sudden you have another playful toy that is open for everyone else to alter again and again and again.</p>
+<p>And of course in the span of that game jam weekend, this happened again and again and again. For example, May-Li and pals were inspired by the dot detection code that I mentioned earlier.</p>
+<p>So they made a dot counter which colored dots, gave you a numerical representation, and even made a flower out of the dots. [more]</p>
+<p>Kids always really love this one. I don't understand why. I mean, it's awesome, but they love it so much. [more]</p>
+<p>Meanwhile, Ricardo made some rulers, as well as a mini-map. [1] [2]</p>
+<p>The kids don't love that as much. I'm sorry, Ricardo. But let's zoom in on that mini-map for a second. [1] [2]</p>
+<p>It shows you a live representation of where all the pages are that are on that table. And all of the code to do this is printed on that page. It took less than 20 lines of code to make that thing. [1] [2]</p>
+<p>And also, like, these are not experts of the system. They were all people who were experiencing Realtalk for their first time, and immediately were playing, riffing, creating new experiences, and remixing old ones.</p>
+<p>But this playing and riffing didn't just happen with keyboards and code. It also happened in the physical world.</p>
+<p>Virginia made a Christmas tree that was adorned with dots. [more]</p>
+<p>Here's a line-following robot we taped a piece of paper to so it could play different songs.</p>
+<p>And as the night wore on, we got a little wild and decided to experiment with an RC car. [more]</p>
+<p>Now both the RC car and the robot were born from the same concept, which not only evolved literally just over the course of the game jam weekend, but actually continues evolving in the space.</p>
+<p>It's a pretty interesting evolution to follow, so we're going to take another detour, and we're going to go through the progression of the creation of "music cards". [more]</p>
+<p>The original concept, I believe, was created by David Kanaga and Luke Iannini, though the concept of authorship and ownership get a bit murky at the DL. [more]</p>
+<p>Anyways, the concept was that you would place a card down on a table, and it would look around for the closest cards that represented note, pitch, tempo, and it would start playing arpeggios. Oh, and scale, sorry. [more]</p>
+<p>Basically that's a lot of words. Let's look at the actual thing. [more]</p>
+<p>It meant that you could shuffle a bunch of cards on the table and move through song space, making music just by moving a piece of paper. [more]</p>
+<p>This original concept did not stop there. If it was an app on a phone, it might have stopped there.</p>
+<p>It would be stuck behind a glass screen on a proprietary system, and nobody who was using the app would feel like they could change it.</p>
+<p>Agency, not apps, is one of the things that gets said a lot at the lab.</p>
+<p>It's so important that Josh and Paula said it earlier. You rarely look at your favorite apps and go, oh, I could make that, and never do you think I could modify that app to fit my needs.</p>
+<p>But luckily, this is not app land. This is Dynamicland.</p>
+<p>And so that original concept of music cards was now part of the world and could be edited, altered, remixed. And of course that happened again and again.</p>
+<p>When I made this radial sequencer, which played a note for every page on the table, I made it so you could use music cards to change the scale of the song. [more]</p>
+<p>So that little one with the blue circle, that one, is a different scale. [more]</p>
+<p>And these are the same physical cards. They've all got those same blue circles. [more]</p>
+<p>They work not only on their disconnected island, like in app land, but can be recombined, riffed on, remixed.</p>
+<p>At Dynamicland, you get to ask, but what if?</p>
+<p>And actually follow through on that question.</p>
+<p>My favorite change to music cards came from a piece of Dynamicland lore that I heard just a few weeks ago.</p>
+<p>The story is that somebody came in, tried out the music cards, was pretty into it, but said, what in god's name is an Ionian chord?</p>
+<p>Aeolian? Phrygian? Mystic? Is that even a chord name? They knew how to play the piano. They knew the different notes. But they didn't know the theory.</p>
+<p>Luckily, they were there with their friend who did happen to know those archaic terms. And so they sat and created a new card. When you put this new card on the table, it projected new information onto the scale cards.</p>
+<p>It's a tiny bit hard to see in this video, but those same blue scale cards now have piano keys projected on them. And then on top of those piano keys, a second set of dots is projected to tell you which keys are part of which chords.</p>
+<p>All of a sudden, that person got a deeper understanding of what those chords meant. They got to understand them in a more humane way.</p>
+<p>They were two people who were in a space made to hang out with some pals and try to learn about the world a little bit more.</p>
+<p>Somebody else totally separate from music cards, I think this was Ricardo again, actually, made a dial. [more]</p>
+<p>Oh my god, I love Ricardo's creations, even though kids hate them. [more]</p>
+<p>And so basically, somebody else took and made that card there, and made it so that you could use the dial to select a pitch for the music card. [more]</p>
+<p>So listen to the pitch in this one. [more]</p>
+<p>And of course, this little doodle was also explored physically with the help from one of the biggest fans in Dynamicland. [more]</p>
+<p>Dynamicland becomes this fluid of ideas, tools, and toys, and people, bubbling and percolating until the oversaturated solution suddenly crystallizes into an instance of an idea, forming, reaching up to answer a human's curious what if, and then just as quickly falling back into its roiling rainbow and sometimes messy mass of concepts, language, and humanity.</p>
+<p>I could keep going with music cards, but we're pretty far in, and I haven't even finished the first game jam. So back to the story.</p>
+<p>While other people were riffing and sketching, I was trying to show off. I had been so wowed by the space, but it hadn't fully sunken in.</p>
+<p>So I was sitting in the corner, mostly by myself, coding shaders on my laptop.</p>
+<p>Literally. While other people played and laughed, I tried to make a system for ray tracing that would let you put down different functions for shapes and different functions for colors. [more]</p>
+<p>I was so excited to prove that I knew so much about graphics, so much about computers. I was a real programmer, and I knew it. [more]</p>
+<p>And after I finished, I had a pretty snazzy image, but it felt so static compared to what other folks were doing. [more]</p>
+<p>While everybody was putting eyes on their exquisite corpse creation, [1] [2]</p>
+<p>hanging out on the rug, playing with Paula's Beats of the World, [more]</p>
+<p>or doing whatever the heck was happening in this video, [more]</p>
+<p>I was just sitting there with a picture on a page.</p>
+<p>I thought I was going to make the most impressive piece for the game jam, but instead I made something sterile, not even flopping around. It was like a dead fish. [more]</p>
+<p>The fractal was cool. It was realtime, but it was trapped inside a rectangle, still siphoned off into its own little universe.</p>
+<p>My brain was broken. From years of programming and staring at a screen, I learned that this is what computation was. I thought that this was the best it could ever be. Images stuck in a screen.</p>
+<p>When I hear the word games now, I don't think about running around playing tag.</p>
+<p>I don't think about stuffing marshmallows in my mouth and trying to say...</p>
+<p>I think about Battlefield, Floppy Bird, and Candy Crush. This is not to say that these games can't be amazing, except Candy Crush, but rather to say that computers are so young. [1] [2] [3]</p>
+<p>Computation has only been around for a few decades. Compare that to written language and how much it has evolved over the course of thousands of years.</p>
+<p>Computers are so young, and it is so terribly sad that we've already decided what they're supposed to be used for.</p>
+<p>How isolating they can be. How addicting they can be. How destructive they can be.</p>
+<p>When I'm giving tours at Dynamicland, I usually begin by showing some pictures. I say, it's pretty hard to describe what Dynamicland is, but I can certainly show you what it isn't.</p>
+<p>I show these pictures, which are posted near the entrance.</p>
+<p>And everyone gets it. A dystopian future where we are enslaved by technology isn't hard to imagine.</p>
+<p>And it's really frustrating how deeply ingrained these concepts actually are. Even though I worked so hard, had all these concepts that I drew before the jam, my brain, when it was faced with computation, reverted back to: computers draw images inside screens.</p>
+<p>However, even though my brain was broken, I didn't realize it until during that game jam, I saw a piece of code that Bret made.</p>
+<p>This is Bret. He's another Dynamicland team member. He's another new friend who exists in my life specifically because of Dynamicland.</p>
+<p>And even though we haven't yet, I think that he knows that I'm gonna absolutely demolish him when we play Samurai Gunn. [more]</p>
+<p>The page that Bret made was called "scrub this number". [more]</p>
+<p>It uses two dots, one which selects a number to edit, and another which scrubs the selected number, changing it in the source code. [more]</p>
+<p>Here we're going to have another Dynamicland pal, AndrÃ©s, demonstrate this code. And in this, he's using his painted nails as dots. So let's listen to AndrÃ©s. [more]</p>
+<p>"I put my finger here. And whatever I'm closest to is getting edited, and you can see that here." [more]</p>
+<p>"So I'm gonna change the radius by putting my finger here, and putting my other finger on this page. Now, whenever I scrub, I change that." [more]</p>
+<p>"But I can also change the colors or the stroke width." [more]</p>
+<p>You literally put your finger on top of the number you want to change in the printed source code. It's a piece of code whose power is not in itself, but in its relation, in its connection to other pieces of code. [more]</p>
+<p>What's special about Dynamicland isn't just that you can make a piece of code that is run on a piece of paper. It's also that you can make a piece of code that has a relationship to all the other pieces of code in the space.</p>
+<p>Everything knows about everything. Everything can build off of everything. One of the design principles hung up on the wall says "waves, not pipes".</p>
+<p>Information should flow outwards, should be free to use by any page that wants it. You should be able to easily listen to another page's waves of information, instead of having to architect brittle pipes that connect a single page to another single page.</p>
+<p>I certainly didn't get this during that first weekend. And I was actually pretty sad about that. What I felt was a failure at the game jam.</p>
+<p>I thought I was going to be so impressive, but instead my brittle robot brain had made me think in this way that was distinctly undynamic, uncommunal, inhumane. It wasn't all bad, though.</p>
+<p>I made a bunch of friends, and beneath the failure was a really exciting proposition.</p>
+<p>I got to begin again. For some reason in this one therapy session, I went from "my brain is broken" to "oh my god, my brain is broken!"</p>
+<p>That is to say, I began thinking of Dynamicland as an opportunity to challenge the preconceived notion of what computation means and begin to actively exercise the muscle of thinking outside the box.</p>
+<p>And by thinking outside the box, I mean thinking outside the screen, thinking outside what programming is currently, the constraints of app land, the normativity of efficiency, the understanding of computation as capitalist enterprise that is created solely for the benefit of a rich boys club that cares more about avoiding discomfort than it does the lives of others.</p>
+<p>And it's pretty cool that this thinking outside the box actually is a muscle that you can exercise.</p>
+<p>At one point in time, I wasn't good at this. I grew. I exercised. Dynamicland becomes a type of gym for your mind.</p>
+<p>And just like the Y, the growth that you do there extends far beyond the walls of the space.</p>
+<p>I found myself having more difficult conversations with friends, challenging the aesthetics and the purpose of my own work, examining my own preconceptions and understanding the extent of my privilege.</p>
+<p>I, just like everyone around me, have a long way to go. Dynamicland itself has a long way to go. But it feels like it's a place where the discomfort of growth is a welcome companion.</p>
+<p>In the first few weeks after the game jam, I did a lot of growing, specifically related to the physical and the combinatorial possibilities of the space. I was trying to create in this new way that allowed for the types of emergence that Bret's "scrub this number" did.</p>
+<p>I failed at it, but I was trying, and I was growing. Take jellyfish, for example. [more]</p>
+<p>So jellyfish connects itself to every other page with a rainbow tentacle. [more]</p>
+<p>Even though it was just a simple projection, it allowed itself to be more combinatorial. The generative nature of its creation meant that it was dependent on how many people were at the table. [more]</p>
+<p>It meant that people could play together with the same object. [more]</p>
+<p>It was a step forward, but still, parts of my brain were stuck in app land. See, I really wanted to give the jellyfish a face. [more]</p>
+<p>I imagined it would be nice to make it so that people could rotate the page and make it face in whatever direction they desired. There's a problem, though, because this meant that the tentacles were in table space, and the eyes were going to be in page space. [more]</p>
+<p>I went to work trying to remember all those horrific matrix transformation rules, and I was flipping signs and inverting matrices left and right. [more]</p>
+<p>But then suddenly I realized I could just make the face on the jelly. [more]</p>
+<p>I could physically craft the face instead of trying to make the computer do it. I could draw it in markers or adorn it with googly eyes, and reality would do all the matrix transforms that I needed for free. [more]</p>
+<p>And so much comes for free when you're working in the real world. The ray tracing is amazing. Multiplayer. Everything's multiplayer by default. It's awesome.</p>
+<p>But that was another moment of me thinking like a computer, trying to graft those understandings onto our magnificent reality, instead of stopping and thinking about what reality gave us for free, and what we don't need computers to do for us.</p>
+<p>But like many people who have been trapped in the computer for so long, reality is a pretty scary place. Before Dynamicland, I'd never soldered, laser cut, 3D print. I'm sure I paid way too much to have Shapeways print me a mug I sculpted in ZBrush.</p>
+<p>But to me, creating physical things felt like pure magic, felt like a thing that only wizards could do. Luckily, one of the other design principles at Dynamicland is "no wizards". [more]</p>
+<p>That is to say, nothing should feel like it's only something that a wizard could do. Something that feels mysterious or something that feels unlearnable. Even something as crazy as me soldering, NeoPixels, or laser cutting.</p>
+<p>And sure enough, Paula taught me to laser cut, Toby taught me to solder, Ryan Alexander showed me how NeoPixels worked. I started to feel like I was allowed to create in the physical world and decided that I wanted to prototype a physical kids' book.</p>
+<p>It's called "The Owl's Surprise", and I'd like to read it to you all right now. [more]</p>
+<p>"Once upon a time, there was an owl who lived by a tree." [more]</p>
+<p>It has a long way to go, but it's still one of the things that I'm actually most proud to have made. [more]</p>
+<p>As far as combinatorial possibilities, it's lacking pretty hard, and aside from those branches that protrude off the page, it still is kind of an image trapped in a screen. But I got to make something physical. [more]</p>
+<p>I still had a lot of growing to do, a lot of learning and unlearning to do. But laser cutting was something that was in our world that I did not understand. And at Dynamicland, I got to hang out with a pal and learn about the world a bit more.</p>
+<p>It's great because as you learn, you recognize your agency in creation, and it makes you want to teach.</p>
+<p>I personally love thinking about light, so I made these pieces of code that allow you to play with reflection and refraction. [more]</p>
+<p>Basically you put down this light source, and then you move the different pages around on the table to refract the light and put them in different places. [more]</p>
+<p>And it's really cool to see, and this has been true of everything you've seen up to this point, that the code which runs the project are pieces that are actually used in the project. [more]</p>
+<p>I was pretty happy with it, and so I decided I wanted to make a complete game. This led to Light Game, which was a fully crystallized set of rules, progression, and win-lose mechanics. [more]</p>
+<p>These rules became so specific, so complex, that I actually couldn't find a way to describe them without you all being physically present. [more]</p>
+<p>That being said, my pal Aki and I were having a pretty fun time until Bret had to come over and ruin it by saying something that was actually quite brilliant. [more]</p>
+<p>He started talking about FIFA, the computer game, versus soccer. I think he may have been quoting someone else, but one reference back is already a lot for me to remember. [more]</p>
+<p>In soccer, he said, we don't pick up the ball because we as a group have connected and decided on a set of rules. Picking up a ball is against those rules, but the rules are enforced and considered by humans. They're as flexible or as strict as we want them to be. [more]</p>
+<p>In FIFA, however, you can't pick up the ball because it isn't programmed. There is no flexibility in the game. You buy it, consume it, but you can't change anything about it. [more]</p>
+<p>I didn't really get how that applied, but then he said, what if instead of spending all that time trying to do all the calculations of how many targets were hit, you let the humans figure it out?</p>
+<p>Let the humans make the rules instead of trying to build them all yourself or asking the computer to do it. If they are calculating the rules, they can also be changing and adapting them.</p>
+<p>This obviously wouldn't work in app land, as once you made the ball, nobody could modify it.</p>
+<p>But sure enough, as soon as I removed that rule card that I had spent so much time making, that counted and added values for us, told us who was winning and losing, told us how we were progressing, Light Game became so much more.</p>
+<p>For about five hours straight, Aki and I created rule set after rule set, using the card to move in multiple dimensions instead of one static FIFA.</p>
+<p>We made a version of battleships where you're trying to guess each other's cards,</p>
+<p>this laser tag thing where you place pieces to block an attack using light rays,</p>
+<p>and even collaborative games where we were trying to solve puzzles that we laid out on the table together.</p>
+<p>It became like playing with LEGOs instead of playing FIFA, rethinking and remapping, really getting to use our imaginations, and it was so much fun that we forgot to document it, meaning that you all are stuck with these silly drawings.</p>
+<p>This is, of course, not to say that there isn't a place for FIFA in Dynamicland. The crystallized instances are allowed and encouraged to exist.</p>
+<p>Josh's Gapminder kit, for example, is extremely polished. It's a dynamic graph in the spirit of Hans Rosling, where you can take these different types of data and plot them against each other. [more]</p>
+<p>Paula and Co.'s Beats of the World even has its own box and pieces that it comes with. [more]</p>
+<p>But even Beats of the World and Gapminder still don't exist as singular objects, but are part of a larger system, used to create new objects, recrystallizing into new orientations and forms.</p>
+<p>Beats of the World, for example, has a metronome. And just as somebody wrote on that card that said, "get pitch from dial" to change the tone of the music cards, somebody else wrote a card that said, "use tempo from Beats of the World". [more]</p>
+<p>I know that says, "mpo from Beats of the Wo", but the little blue handwriting actually does say, "Tempo from Beats of the World", I promise. [more]</p>
+<p>And sure enough, the tools made for Beats of the World became part of this larger system.</p>
+<p>So that metronome up there, originally was for Beats of the World. Now, it's also for music cards. [more]</p>
+<p>This sort of riffing, this creation of a ball instead of the rules of soccer, mean that other people can build off of your work.</p>
+<p>Someone can make a bat, someone else totally separately can make a ball, and someone else, also totally separately, can make baseball. They can take the super-saturated fluid of tools, creations, and information, and crystallize them into specific instances.</p>
+<p>It's a percolating place that allows for ideas to freely live and freely die, where code can be a hobby instead of a vocation, something that brings meaning instead of money. It's a place where happy accidents can exist.</p>
+<p>It's this place where you can contribute to that computational, physical, and societal superfluid,</p>
+<p>where every table you sit at has so much information,</p>
+<p>that you can't help but play, that you can't help but ask "what if",</p>
+<p>And this isn't something that you have to plan in advance, it's a property of the system itself.</p>
+<p>That "rain this color" that I showed you all at the very beginning, Bret wrote a follow-up tweet about it, which said, [more]</p>
+<p>"harder to capture in a tweet -- this came out of @itshunkydory (that's Paula) and me casually taking turns messing around with "make it rain" while chatting with Margaret and Cynthia around the lunch table. it's a doodle." [more]</p>
+<p>This doodling, riffing, playing, feels like it's in direct contradiction with the "I only want to make crystallized masterpieces" of most computation. This place is about the smorgasbord of thought and ideas. It's messy, it's strange, but it feels humane and playful.</p>
+<p>It's hard to express this. Somehow our world of code has become so cynical that making a space which explicitly allows you to be a human, to make friends, to feel like we belong, doesn't feel like it should exist within our hyper-capitalist, hyper-efficient clusterfuck of a society.</p>
+<p>But at Dynamicland, I found a place where I feel like I matter.</p>
+<p>Not a place where my work matters, but a place where I, Isaac Cohen, matter.</p>
+<p>Part of me wants to tell you about all the ways in which Dynamicland is the future of computing, about how it will be the new PC, how eventually there will be Dynamicland in every city, how people will have careers in this dynamic medium, how it will revolutionize what we think computation can be, what computers can do.</p>
+<p>And I believe this will happen. But for me, that's not what's important for right now.</p>
+<p>Dynamicland isn't a place for me to pursue a career, the frontier of technology.</p>
+<p>It isn't a place where I'm developing next-gen graphics.</p>
+<p>It's a place where I drop marbles on tables, draw faces on jellyfish, learn to solder, grow, play, and explore.</p>
+<p>And maybe that actually helps make the pals. It connects you to the people that you're exploring with.</p>
+<p>Because in that moment, you both know that you are both witnessing the same dynamic reality. You are watching your imaginations come to life.</p>
+<p>Computation is no longer a focal point, but it becomes a subtle helper, making sure that your wishes are fulfilled.</p>
+<p>It for sure is a place that is incubating a humane dynamic medium whose full power is accessible to all people. But for me,</p>
+<p>Dynamicland is just a space to hang out with some pals and try to learn about the world a little bit more.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://developers.googleblog.com/benchmarking-moe-training-on-ironwood-part-2-pursuing-peak-performance/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dynamicland.org/2018/Dynamicland_at_Eyeo/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

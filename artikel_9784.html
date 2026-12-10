@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Transformers now runs llama.cpp quants</title>
+    <title>Edge AI in wonderland</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9784.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,58 +15,71 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Transformers now runs llama.cpp quants</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-09</p>
+        <h1>Edge AI in wonderland</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-10</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/transformers_llama_cpp_quants/thumbnail.png" alt="Transformers now runs llama.cpp quants" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://cdn-uploads.huggingface.co/production/uploads/65a519cac0e637bd9cfb98e2/Vc6p03K7pfy_Lymy4tDGc.jpeg" alt="Edge AI in wonderland" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/transformers_llama_cpp_quants/thumbnail.png" alt="Transformers now runs llama.cpp quants" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://cdn-uploads.huggingface.co/production/uploads/65a519cac0e637bd9cfb98e2/Vc6p03K7pfy_Lymy4tDGc.jpeg" alt="Edge AI in wonderland" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>We're adding support for running GGUF models efficiently in transformers, so you can use checkpoints sized for your laptop's memory through the familiar transformers APIs. Pick a GGUF from the Hub, load it with from_pretrained, and start generating on your own machine.</p>
-<p>Running AI models on your laptop has become much easier, and llama.cpp has been a big part of that. Its inference engine powers local AI tools such as Ollama, LM Studio, and Jan. Alongside projects like MLX, it has helped make local inference a practical option for everyday use.</p>
-<p>A recent example of what local AI can feel like:</p>
-<p>This is where we are right now. And i’m not gonna lie it feels pretty magical 🧙‍♀️Qwen3.6 27B running inside of Pi coding agent via Llama.cpp on the MacBook ProFor non-trivial tasks on the @huggingface codebases, this feels very, very close to hitting the latest Opus in Claude… pic.twitter.com/lsIxLoUneU</p>
-<p>GGUF, developed by the llama.cpp team, is a widely used format for local inference. The team also shares quantized checkpoints under ggml-org on the Hub. Publishers such as Unsloth, LM Studio Community, and bartowski also provide ready-to-use GGUF checkpoints in a range of quantizations, so users can pick the version that fits their machine. GGUF models have been downloaded millions of times.</p>
-<p>We want to make it easier to run these models locally with transformers, too. Compatibility is only useful if the model is pleasant to run. To bring performance close to llama.cpp, we're reusing its underlying ggml kernels through the kernels library, and reducing overhead in generate. Our initial focus is local inference on Apple Silicon, starting with the Qwen3.5 architecture.</p>
-<p>GGUF packages model weights and metadata, including tokenizer information and an optional chat template, in one file. It supports different quantization levels, letting you trade some precision for a smaller memory footprint. Variants such as Q4_K_M mix tensor precisions, using mostly 4-bit weights while keeping sensitive tensors at higher precision.</p>
-<p>Here's how quantization changes the file size of Unsloth's Qwen3.5-4B:</p>
-<p>We suggest starting with Q4_K_M, then trying Q5_K_M or Q6_K if you have more memory available. More aggressive quantization can help larger models fit, but the quality tradeoff depends on the model and the task. Evaluate it on the work you actually want the model to do. The Hub's GGUF documentation describes the available quantization types.</p>
-<p>To load a GGUF model, pass its Hub model_id and filename as gguf_file to from_pretrained.</p>
-<p>No extra configuration is needed: when the weights stay packed on Metal, transformers automatically loads the compatible ggml/Metal layer kernels and uses ggml-org/ggml-attn as the attention implementation. If that kernel cannot be fetched, the model falls back to "sdpa" with a warning, and you can always force "sdpa" by passing attn_implementation="sdpa" explicitly. See the GGUF documentation for more loading options.</p>
-<p>That is the only GGUF-specific step. Everything after it is the standard transformers API:</p>
-<p>Without a compatible quantization kernel, the loader falls back to dequantizing the model and uses more memory.</p>
-<p>You can also use the same checkpoint with transformers serve, which exposes an OpenAI-compatible API:</p>
-<p>The model argument uses <model_id>:<filename>.gguf: before the colon is the Hub repository (unsloth/Qwen3.5-4B-GGUF), and after it is the file to load (Qwen3.5-4B-Q4_K_M.gguf). This selects a specific quantization from a repository that may contain several.</p>
-<p>For models whose chat template supports thinking, add --reasoning off to skip it or --reasoning on to enable it. The default, --reasoning auto, follows the chat template’s default. See the reasoning options for details.</p>
-<p>You can connect a client such as Jan or Pi by adding a custom OpenAI-compatible provider with these settings:</p>
-<p>transformers runs the model on your Mac, while the client provides the conversation interface. The same endpoint can be used by other clients that support this API.</p>
-<p>Our reference for local inference performance is llama.cpp. The comparison below focuses on three GGUF checkpoints: a small dense model, a larger dense model, and a mixture-of-experts model.</p>
-<p>The llama.cpp column comes from the llama-bench tool (build 5f55650a7, release b10200, Metal backend from ggml 0.18.0), run as llama-bench -m <file> -p 0 -n 128 -r 3, which reports tg128: the token-generation rate over 128 decoded tokens, averaged across three repetitions, with prompt processing excluded. The transformers column is generate producing the same 128 tokens from a 12-token prompt, best of three warmed runs, and it includes prefill.</p>
-<p>Measured on a MacBook Pro M2 Max, 32 GB unified memory, macOS 26.6, PyTorch 2.12.1, kernels 0.17.0,
-plugged in.</p>
-<p>Transformers is close to llama.cpp across all three checkpoints. The chart uses the same measurements described above; it does not imply identical benchmark conditions, since the Transformers measurement includes prefill while llama-bench reports decode-only throughput.</p>
-<p>When GGML and llama.cpp joined Hugging Face, we described their complementary roles: llama.cpp provides a foundation for local inference, while transformers provides a foundation for model definition. GGUF support brings those two closer together.</p>
-<p>llama.cpp remains our recommended engine when your priority is efficient local inference. Its dedicated runtime, memory management, and broad hardware support are built around that goal. This integration gives developers a convenient way to work with the same GGUF checkpoints inside transformers:</p>
-<p>For that last case, use GgufConfig(dequantize=True):</p>
-<p>The bigger opportunity is bringing ggml's performance to models that llama.cpp does not support.</p>
-<p>transformers already provides the PyTorch implementations of these architectures. With ggml kernels and quantization schemes available in PyTorch, we can work toward accelerating their supported operations without first implementing the entire model in llama.cpp. This is especially useful for new architectures, research models, and custom variants that may never receive a dedicated llama.cpp implementation.</p>
-<p>That opportunity extends beyond the GGUF format itself. A kernel operates on tensors; it does not require the whole model to come from a GGUF file. The same building blocks can be integrated into other transformers models and loading workflows. This also opens a path to other modalities: computer vision models, audio models, and multimodal models could reuse compatible attention, normalization, and matrix multiplication kernels without first having a full implementation in llama.cpp. Each architecture still needs integration and validation; the initial GGUF examples here cover text generation.</p>
-<p>We also wanted to show how far we can get while keeping the model and generation loop in Python. With the right kernels and an efficient generation loop, Python and PyTorch can deliver strong local inference performance. The kernels handle the heavy computation, while the generation loop keeps the GPU busy by avoiding unnecessary synchronization.</p>
-<p>Our focus was to make eager execution fast without requiring torch.compile. For interactive use, we wanted a quick start and a steady stream of tokens, without compilation pauses or recompilation when input shapes change. The two main pieces of that work are the kernels and generate itself.</p>
-<p>A kernel is a small program that performs an operation on the GPU. PyTorch supplies general-purpose implementations; a specialized kernel can do less work, combine several operations, or read quantized weights directly in their stored format.</p>
-<p>The kernels library lets us distribute compatible builds of ggml's Metal kernels on the Hub and call them from transformers. That brings ggml's work into the PyTorch model without replacing the model with a separate inference runtime.</p>
-<p>The first four packages build on ggml's kernels; the top-k kernel addresses a separate bottleneck in MoE routing. Together they reduce the GPU work needed for each generated token.</p>
-<p>To show the contribution of the layer kernels, we compare the same packed GGUF checkpoints with and without them. The quantization kernel stays enabled in both configurations: disabling it would also change how weights are represented and would measure a different tradeoff.</p>
-<p>Faster kernels only help if the GPU has work to do. During generation, the CPU schedules GPU operations and controls the loop that produces the next token. Reading a result back from the GPU can force the CPU to wait until queued operations finish. Repeating even a small wait for every token can noticeably reduce throughput.</p>
-<p>Two changes address this in generate, which results in improvements for all transformers models (not just when running GGUF files):</p>
-<p>These changes improve the generation loop around the model, so their usefulness extends beyond GGUF. They complement the kernel work: kernels reduce the cost of an operation, while fewer synchronization points let CPU scheduling and GPU execution overlap.</p>
-<p>These measurements keep all layer kernels enabled; the bars isolate the changes to the generation loop.</p>
-<p>The initial target is a single interactive conversation on Apple Silicon. There are a few boundaries to keep in mind:</p>
-<p>If you have a GGUF model you would like to use in transformers, open an issue with the checkpoint and your use case. That will help us prioritize support for the models people are running locally.</p>
-<p>We would like to thank Arthur Zucker for initiating this work and reviewing all of my PRs, and Cyril Vallez for the generate PRs. We are grateful to Sayak Paul, the llama.cpp team, and Bertrand Chevalier for their help integrating the kernels. We also thank Aritra Roy Gosthipaty and Pedro Cuenca for reviewing this blog post, and Lysandre Debut for overseeing the project.</p>
+                <p>If you know me, you probably already know how passionate I am about edge AI (and, of course, tinyML!). And if you ask me why, the answer is simple: Edge AI means carrying intelligence with me wherever I go.</p>
+<p>Imagine sitting at an airport, on a plane, on a train, or traveling somewhere where connectivity is unreliable, slow, or simply non-existent. Your device doesn’t suddenly become useless. It still carries intelligence with it, ready to help whenever you need it.</p>
+<p>And that, for me, is what makes edge AI so exciting.</p>
+<p>At Arm Create in Shenzhen, I had the pleasure of exploring exactly this topic, showcasing the remarkable progress of edge AI and highlighting how the Arm AI Portal makes pre-optimized AI models more accessible for Arm-based devices.</p>
+<p>And what better way to demonstrate it than by starting my talk in Mandarin with my own voice? Thanks to the Qwen3-TTS 0.6B Base text-to-speech (TTS) model running directly on a vivo X300 Android phone, I could do exactly that. Pretty cool, isn’t it?</p>
+<p>TTS models have come a long way in recent years. They are becoming smaller, faster, and increasingly capable of generating remarkably natural, human-like speech across multiple languages.</p>
+<p>For example, take the Qwen3-TTS 0.6B Base TTS model. This model can generate speech using your own voice in 10 different languages, including English, Chinese, Japanese, and Italian.</p>
+<p>But what if you want an out-of-the-box experience with control over intonation and expressiveness based on context? That's where Qwen3-TTS 0.6B Custom Voice comes in. From tone and rhythm to emotional expression, you can choose the voice and speaking style that best suit your application.</p>
+<p>And Qwen3-TTS is just one example of the incredibly expressive TTS models emerging from the open-source community.</p>
+<p>Another TTS model that recently caught my attention is Phonon-31M from Gradium. This remarkably compact 31-million-parameter model can generate impressively natural-sounding speech.</p>
+<p>Of course, natural-sounding speech is only part of the story. What makes these models particularly exciting is that they can run in real time, entirely on-device, on Arm CPUs, as shown in the following table:</p>
+<p>Qwen3-TTS 0.6B Custom Voice demonstrates just how far on-device speech synthesis has come, generating expressive speech in real time on premium smartphones like the Samsung Galaxy S26, with a latency of around 240 ms using just a single Arm CPU core with Arm Scalable Matrix Extension 2 (SME2) acceleration.</p>
+<p>But if you want to bring TTS to an even wider range of devices, Phonon-31M is a great alternative. With just 31 million parameters, this incredibly compact, single-language model brings natural speech synthesis to even more resource-constrained devices. For example, on a Raspberry Pi 5, it achieves a latency of approximately 128 ms using a single Arm CPU core, generating speech 2.5× faster than real time.</p>
+<p>Think about that for a moment. Here, we are talking about generating expressive, human-like speech on devices that fit in your pocket.</p>
+<p>And this brings me to something I believe AI is getting closer to becoming: a truly pervasive technology.</p>
+<p>A pervasive technology becomes so deeply integrated into our everyday lives that we barely notice it. It does not mean that it is any less important. It means that it becomes such a natural part of what we do that using it feels completely ordinary. In many ways, I believe AI could eventually become like one of my favorite technologies of all time: the pen.</p>
+<p>A pen is an incredibly versatile tool. We use it to take notes, sketch ideas, solve problems, express our creativity, and communicate with others. We simply pick it up and use it, without giving it a second thought or asking ourselves, "Do I have an internet connection?"</p>
+<p>And to me, that is what makes a technology truly pervasive: when it becomes so useful and naturally integrated into our lives that we stop thinking about the technology itself, or the conditions required for it to work.</p>
+<p>Cloud AI is greatly helping bring intelligence to a wide range of applications, making it accessible to people of all ages and backgrounds in their everyday lives.</p>
+<p>However, what happens when we don't have an internet connection? Since many of these AI experiences rely on the cloud, the intelligence may become unavailable when connectivity is lost.</p>
+<p>And this is where edge AI comes in. By running AI models directly on our devices, we can keep benefiting from intelligent capabilities even without an internet connection.</p>
+<p>But what does it mean to build an edge AI application today?</p>
+<p>An edge AI application does not necessarily rely on a single model capable of doing everything. Actually, many of today's most exciting edge AI applications combine multiple specialized models, each bringing its own capabilities to create entirely new experiences.</p>
+<p>And speaking of new experiences, over the past year, I've been exploring the latest AI models emerging from the open-source community and have become increasingly impressed by the possibilities. It really feels like a wonderland of AI capabilities.</p>
+<p>As someone who loves traveling and learning new languages, one possibility particularly caught my attention: could we build an accurate, real-time translation experience with natural and expressive speech without internet connectivity?</p>
+<p>Here, I'm not talking about a basic translation app that simply translates word for word and reads the result aloud in a robotic voice. I'm talking about something far more natural, where you don’t even need to specify which language you're speaking.</p>
+<p>And I'm incredibly excited that this is no longer just a vision. It's a reality. Thanks to the incredible progress of open-source AI and the performance and widespread availability of Arm CPUs, developers can now build these experiences and deploy them across a wide range of devices, bringing natural, real-time translation to almost all electronic devices.</p>
+<p>But don't just take my word for it. Watch the video below and judge for yourself.</p>
+<p>As illustrated in the following animated diagram, our live translation application consists of four main pipeline stages, each powered by a specialized AI model:</p>
+<p>The Voice Activity Detection (VAD) stage, powered by Silero VAD, detects when someone starts and stops speaking. This stage is essential because it ensures the subsequent stages process only relevant speech segments, avoiding unnecessary computation during silence.</p>
+<p>Furthermore, the VAD stage also enables a hands-free experience by automatically detecting speech without requiring users to press a button to start or stop recording.</p>
+<p>Following the VAD stage, the Speech-to-Text (STT) stage, powered by Parakeet TDT 0.6B, converts spoken language into written text and supports 25 European languages. The model also automatically detects the spoken language, eliminating the need for users to select their input language manually.</p>
+<p>With the spoken words now converted into text, the next step is to translate them with the language model, powered by Hy-MT2 1.8B. This language model translates the transcribed text into the target language, preserving its meaning and context rather than simply translating word for word.</p>
+<p>When I first tried the Hy-MT2 1.8B model from the Tencent team, I couldn't believe a model capable of accurately translating to and from 33 languages could fit into just 600 MB of memory. A model like this can truly run everywhere.</p>
+<p>The secret behind this incredibly compact model is the 2-bit quantization. If you are unfamiliar with quantization, the idea is simple. Instead of representing each model weight using 32 bits required for floating-point acceleration, we use fewer bits to reduce the model's size and memory requirements.</p>
+<p>With 2-bit quantization, each weight requires just 2 bits instead of 32 — a 16× reduction in raw weight storage! And the remarkable part? The Tencent team managed to use this extreme quantization technique while preserving much of the model's translation accuracy.</p>
+<p>With the translation complete, all that's left is to turn the text back into speech with the TTS stage, powered by either the Qwen3-TTS or Phonon-31M model.</p>
+<p>This use case builds on the strengths of several established open-source AI frameworks, including LiteRT, ExecuTorch, MNN, llama.cpp, and many others. By bringing together the best of these frameworks and leveraging Arm KleidiAI integrations for seamless CPU acceleration, we can deliver high-performance AI models out of the box on Arm.</p>
+<p>What makes this even more exciting is that we can reuse and combine the same AI capabilities in different ways to create entirely new experiences. For example, we reused most of the models from our live translation application to build an AI-powered e-book reader with built-in language translation.</p>
+<p>Imagine reading a book in a foreign language, listening to it spoken aloud in a natural voice, and selecting any sentence or paragraph to instantly translate into your preferred language.</p>
+<p>No copying and pasting, no switching between applications, and no internet connection required to translate a word, sentence, or paragraph for a seamless reading experience.</p>
+<p>I love this feature so much that I’ve actually started using it to learn a new language.</p>
+<p>Of course, the natural next question is: how can developers get their hands on models like this and try them on their own devices?</p>
+<p>In the Arm AI Portal and Arm Hugging Face space, you will find hundreds of models already optimized for Arm. These models open the door to a wide range of AI applications, from live translation and smart doorbells to on-device assistants and many other exciting experiences.</p>
+<p>For example, imagine building an autonomous robot powered by a Raspberry Pi 5. You could use YOLO26n from Ultralytics to detect objects in its surroundings, combined with Depth Anything v3 or ZipDepth to estimate how far away those objects are.</p>
+<p>But what about building an intelligent meeting assistant? You will certainly need an STT model, but what about understanding who said what and when? That's where models like Nemotron-3 Diarization are fundamental, enabling speaker identification and diarization.
+By combining these models with an LLM such as Gemma 4 E2B, optimized for on-device inference with LiteRT-LM, you can go one step further: automatically generate meeting summaries, extract key decisions and action items, or even ask questions about the discussion.</p>
+<p>But what if, instead of simply understanding what we say, AI could also act on our words?
+For example, imagine building a voice-controlled AI agent that understands your requests and decides in real time which tools to call.  NeuDecide is probably the most compact model designed to make this task extremely efficient on edge devices.</p>
+<p>And the possibilities go well beyond robotics and speech. What about image generation and editing, directly on your device? With FLUX.2 Klein 4B, you can generate images from text prompts, while Mobile SAM lets you segment individual objects within an image. By combining these capabilities, you can build interactive applications where users generate images and then select specific objects to edit, remove, or modify, all on-device.</p>
+<p>From vision to audio, the idea is simple: pick the AI capabilities you need from AI Portal and combine them to create something extraordinary.</p>
+<p>With so many open-source AI models now capable of bringing intelligence everywhere, it reminds me of more than 20 years ago, when carrying 1,000 songs in our pocket felt revolutionary.</p>
+<p>Today, we are getting closer to carrying thousands of AI models in our pocket, ready to understand, assist, translate, create, reason, and interact with us, all on the devices we carry every day.</p>
+<p>But unlike songs, these models are not just individual files. They are building blocks of intelligence that we can combine to create entirely new experiences.</p>
+<p>That's why I believe the real revolution won't be about how many models we can carry, but what we can achieve when those models work together.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/transformers-llama-cpp-quants" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://huggingface.co/blog/Arm/edge-ai-in-wonderland" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
