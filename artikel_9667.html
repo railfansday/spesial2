@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GrowDesk</title>
+    <title>Free Google Apps Script tools that automate your daily Slack digest from Google Sheets</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9667.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,24 +15,49 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>GrowDesk</h1>
+        <h1>Free Google Apps Script tools that automate your daily Slack digest from Google Sheets</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-10</p>
         
         <div class="article-body">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fojvb17ucv0662baoyhg1.png" alt="Free Google Apps Script tools that automate your daily Slack digest from Google Sheets" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fojvb17ucv0662baoyhg1.png" alt="Free Google Apps Script tools that automate your daily Slack digest from Google Sheets" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p><p>
-            See what ChatGPT says about your business, then fix it
-          </p>
-          <p>
-            <a href="https://www.producthunt.com/products/growdesk?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
-            |
-            <a href="https://www.producthunt.com/r/p/1348485?app_id=339">Link</a>
-          </p></p>
+                <p>Posted on Dec 10
+•
+Originally published at Medium</p>
+<p>Every team has one spreadsheet that is secretly the system of record: the pipeline, the order list, the open tickets. It is accurate, it is shared, and nobody opens it unless they have to. So the update ritual happens by hand — filter the date column to "yesterday", copy the interesting rows, paste them into Slack. Six minutes, skipped on busy mornings, which are exactly the mornings it matters.</p>
+<p>Both files below are plain Apps Script: no add-on, no marketplace subscription, no npm, no API keys, free Google account. Function names and defaults are the ones in the actual files.</p>
+<p>Each file has a CONFIG object at the top, a dryRun switch that defaults to true, and a trigger installer. The first run of anything that touches real data should be something you can read instead of something you have to trust.</p>
+<p>postWhenEmpty is false on purpose: a daily "no changes" message trains people to ignore the channel. And maxRows: 40 exists because Slack has limits and so does attention. If your pipeline moves 200 rows a day, a wall of 200 lines is not a digest, it is the spreadsheet again.</p>
+<p>The script does not read cell by cell. It reads the header row once, resolves column indexes once, then pulls the whole range in a single getValues() call and works in memory — one API call instead of thousands, which is the difference between a two-second run and a six-minute timeout.</p>
+<p>Getting from a sheet cell to a comparable date is the fiddly part: cells hold real dates, serial numbers, or text that merely looks like a date, and a digest that silently skips half the rows is worse than no digest. The helper accepts all three, converting a serial number with the 25569-day offset between the Sheets epoch (1899-12-30) and the Unix epoch, and turning 2026/12/09 into a parseable string first. Each line comes out like this:</p>
+<p>Empty cells are dropped rather than rendered as *Owner:*, and a row where every configured column is empty is skipped, so a stray note in row 300 does not become a blank bullet.</p>
+<p>Then the lines are split into Slack sections. A section block tops out at 3,000 characters and the script aims lower — 2,800 characters and 20 lines — because a truncated message is a failed message:</p>
+<p>The message is a header block with the title and today's date, one section block per chunk, and a context line stating the source tab, the lookback window and the line count — the part people thank you for, because it says where the numbers came from without anyone asking.</p>
+<p>dryRun: true builds the exact JSON payload and logs it instead of posting. On day one you read it, notice that Next step is empty because the column is actually called Next Action, fix the config, and run again.</p>
+<p>The second is a lock, because the 08:00 trigger and a curious human pressing Run at 08:00:03 both post otherwise:</p>
+<p>The POST uses muteHttpExceptions: true and then checks the code, so a revoked webhook throws with Slack's own message instead of failing silently for a week:</p>
+<p>A failed run lands in Executions with a red mark and Apps Script emails the script owner. That is alerting for free; you do not need another service to tell you the digest stopped.</p>
+<p>The installer removes any previous trigger for the same function first, so pressing it twice does not give you two digests a day — a common way to double-post by accident. Triggers run in the script's time zone from appsscript.json (this repo ships Asia/Tokyo), not your browser's.</p>
+<p>Here is the thing about a digest: it reads the whole tab into memory every morning. That is fine at 2,000 rows and uncomfortable at 20,000 — and it is the same tab people scroll to find today's work. 02_auto-archive-old-rows.gs moves rows older than N days to an archive tab, then removes them from the source:</p>
+<p>The order of operations is the safety story: copy first, then delete. Nothing leaves the source before it exists in the archive, and an Archived on column records when each row moved. Two details are worth stealing even if you never use this file. Rows are deleted bottom-up in contiguous blocks, one deleteRows call per block instead of one per row:</p>
+<p>Deleting row 7 shifts row 8 up into 7, so deleting top-down corrupts everything below; building blocks and going bottom-up avoids both the corruption and the quota hit of 500 separate calls.</p>
+<p>And the archive refuses to write into a tab whose header count does not match the source:</p>
+<p>Add a column to Orders next year and silently appending shifted columns into a year of history is unrecoverable, so it throws instead. One behaviour to know before you switch it on: formulas are archived as their last calculated value. A =VLOOKUP(...) in last year's row is a live dependency on this year's data that would break anyway once the row is deleted. If you need the formula, keep deleteFromSource: false for a few runs and compare the tabs.</p>
+<p>The trigger is weekly, because housekeeping has no deadline: installArchiveTrigger() installs onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).</p>
+<p>These files were syntax-checked and exercised against mocked Apps Script services. They have not been run against a live Google account in the v1.0 release, so treat your first run as a test on a copy with dryRun: true. That is the reason the switch exists in every file.</p>
+<p>MIT licensed (Copyright (c) 2026 AI Business Automation): use it at work, in client projects, or inside something you sell. No permission needed, no warranty given.</p>
+<p>Not affiliated with Google. Google Sheets, Google Apps Script and Google Calendar are trademarks of Google LLC.</p>
+<p>Fixed-scope automation builds, quoted before any work starts: $700 for a single workflow, $1,200 for a multi-workflow system, $1,500+ for custom operations work. First workflow live from two weeks, NDA on request.</p>
+<p>English landing page: https://aibiz-automation.netlify.app/en/</p>
+<p>ROI simulator (EN): https://aibiz-automation.netlify.app/en/roi-simulator.html</p>
+<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
+<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
+<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
+<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.producthunt.com/products/growdesk" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/aibiz_automation/free-google-apps-script-tools-that-automate-your-daily-slack-digest-from-google-sheets-1fpa" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

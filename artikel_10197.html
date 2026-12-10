@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Your Back Button Is Breaking Accessibility: Restoring Focus When Users Return to a Product Grid</title>
+    <title>SOC 2 for Developers: How to Implement and Prove the Controls Auditors Check</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10197.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,131 +15,50 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Your Back Button Is Breaking Accessibility: Restoring Focus When Users Return to a Product Grid</h1>
+        <h1>SOC 2 for Developers: How to Implement and Prove the Controls Auditors Check</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-10</p>
         
         <div class="article-body">
-            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_restore_a636db9e29.png" alt="Your Back Button Is Breaking Accessibility: Restoring Focus When Users Return to a Product Grid" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_soc2_developers_cover_f34579be0b.png" alt="SOC 2 for Developers: How to Implement and Prove the Controls Auditors Check" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_restore_a636db9e29.png" alt="Your Back Button Is Breaking Accessibility: Restoring Focus When Users Return to a Product Grid" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_soc2_developers_cover_f34579be0b.png" alt="SOC 2 for Developers: How to Implement and Prove the Controls Auditors Check" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
                 <p>Stay up to date with AI tools, model releases, and developer workflows that matter.</p>
-<p>Picture a keyboard user shopping for leggings. They tab through 40 product tiles, press "See more" twice, and open the 63rd item. It isn't quite right, so they press Back.</p>
-<p>A mouse user lands roughly where they left off. The keyboard user's focus is back at the top of the page, on the skip link or the logo. A screen reader user hears the page title and starts over from the header. To get back to tile 63, they have to tab past the navigation, the filters, and 62 products, and only if the "See more" content is still there.</p>
-<p>This happens on most product listing pages (PLPs), and an automated scanner won't flag it. Every element on the page passes. What's missing is the journey. This post explains why it happens and how to fix it with a small, framework-agnostic pattern.</p>
-<p>Browsers handle Back by restoring scroll position, which is a purely visual cue. Keyboard focus and a screen reader's reading position aren't reliably restored. Which one breaks depends on how the page was built:</p>
-<p>• Multi-page apps (classic server-rendered PLPs). A Back that misses the back/forward cache (bfcache) reloads the page from scratch. Scroll may come back, but focus starts at the document. A bfcache hit keeps the DOM, but browsers and screen readers still vary in where focus and the virtual cursor land.</p>
-<p>•  Single-page apps (React, Next.js, Vue). The router re-renders the grid on popstate. The old tile element no longer exists, so the focus that was on it is gone and moves to body.</p>
-<p>•  "See more" and infinite scroll. Tiles loaded by a click exist only in memory. After Back, the page often renders just the first batch, so the tile the user opened isn't in the DOM at all. Scroll restoration fails too, and focus has nowhere to go.</p>
-<p>A sighted mouse user can scan the grid and find their place again. A keyboard or screen reader user can only find it by moving through every element before it.</p>
-<p>The task still works by keyboard, but only by tabbing back through dozens of stops. That's the cost this fix removes.</p>
-<p>Treat this as a usability defect with WCAG backing, not a checkbox. That's how to frame it for product owners too: mouse users already get this behavior, and keyboard and screen reader users don't.</p>
-<p>1.       Remember which product the user opened and how many tiles were loaded, just before they leave the PLP.</p>
-<p>2.       Detect that they arrived back via Back or Forward, not from a fresh link.</p>
-<p>3.       Rebuild the grid to the same depth, including tiles revealed by "See more."</p>
-<p>4.       Focus the link inside the original tile, scroll it into view, and clear the saved state.</p>
-<p>Listen for clicks on the grid. Pressing Enter on a link also fires click, so this one listener covers both keyboard and mouse users. Key the saved state to the PLP's URL so a return to a different category doesn't pick it up.</p>
-<p>const KEY = 'plp-return';
-const grid = document.querySelector('[data-product-grid]');
-
-grid.addEventListener('click', (event) => {
-const link = event.target.closest('a[data-product-id]');
-if (!link) return;
-
-sessionStorage.setItem(KEY, JSON.stringify({
-url: location.pathname + location.search,
-productId: link.dataset.productId,
-loaded: grid.querySelectorAll('a[data-product-id]').length,
-}));
-});</p>
-<p>pageshow fires both on a normal load and on a bfcache restore. event.persisted is true for a bfcache restore. For a full reload, the Navigation Timing entry reports back_forward.</p>
-<p>function isBackForward(event) {
-if (event.persisted) return true;
-const [nav] = performance.getEntriesByType('navigation');
-return nav?.type === 'back_forward';
-}
-
-window.addEventListener('pageshow', async (event) => {
-if (!isBackForward(event)) return;
-
-const saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
-if (!saved || saved.url !== location.pathname + location.search) return;
-sessionStorage.removeItem(KEY);
-
-await ensureLoaded(saved.loaded); // see the next section
-
-const link = grid.querySelector(
-a[data-product-id="${CSS.escape(saved.productId)}"]
-);
-
-if (!link) {
-focusGridHeading(); // product sold out or filtered away
-return;
-}
-
-link.focus({ preventScroll: true });
-link.scrollIntoView({ block: 'center' });
-});</p>
-<p>•         Focus the link, not the card. The link is already in the tab order and has an accessible name, so a screen reader announces the product's name and nothing else. Don't add tabindex="-1" to the card's wrapper div.</p>
-<p>•         Separate the focus from the scroll. preventScroll followed by scrollIntoView({ block: 'center' }) keeps the tile clear of a sticky header. Also add scroll-margin-top to the tiles to meet 2.4.11.</p>
-<p>•         Have a fallback. If the product is gone, give the grid's heading tabindex="-1" and move focus there. Never leave focus on body.</p>
-<p>In an SPA, pageshow doesn't fire on route changes. Flag the return on popstate, then restore focus after the grid has rendered its products.</p>
-<p>let cameBack = false;
-if (typeof window !== 'undefined') {
-window.addEventListener('popstate', () => { cameBack = true; });
-}
-
-export function useReturnFocus(gridRef, products, ensureLoaded) {
-useEffect(() => {
-if (!cameBack || products.length === 0) return;
-const saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
-if (!saved || saved.url !== location.pathname + location.search) return;
-
-cameBack = false;
-sessionStorage.removeItem(KEY);
-
-ensureLoaded(saved.loaded).then(() => {
-requestAnimationFrame(() => {
-const link = gridRef.current?.querySelector(
-a[data-product-id="${CSS.escape(saved.productId)}"]
-);
-if (link) {
-link.focus({ preventScroll: true });
-link.scrollIntoView({ block: 'center' });
-}
-});
-});
-}, [products.length]);
-}</p>
-<p>You may be tempted to keep this state in history.state instead. Next.js and other routers manage history.state themselves, and writing to it can collide with them. A sessionStorage entry keyed by URL is the safer choice.</p>
-<p>The hardest case is a tile that wasn't in the first batch. The most reliable fix is to put the grid's depth in the URL. Each time "See more" loads a batch, update the query string with replaceState:</p>
-<p>async function onSeeMore() {
-const next = await loadNextBatch();
-const url = new URL(location.href);
-url.searchParams.set('shown', grid.querySelectorAll('a[data-product-id]').length);
-history.replaceState(history.state, '', url);
-next.firstLink?.focus(); // move focus to the first new tile
-}</p>
-<p>Now the server, or the SPA's data loader, can render the right number of tiles on Back, and ensureLoaded() has little left to do. As a bonus, a shared or bookmarked link reopens the grid at the same depth.</p>
-<p>If you can't change the URL, ensureLoaded(count) should fetch batches until the grid holds count tiles. Cap it so a slow network can't hang the page. If the cap is hit, use the heading fallback.</p>
-<p>The last line of onSeeMore matters too. After "See more," focus belongs on the first new tile, not on a button that may have moved or disappeared. It's the same problem in the other direction: the user should never lose their place in the grid.</p>
-<p>Automated tools can't see this bug, so test it by hand. Run each scenario with the keyboard alone, then with a screen reader:</p>
-<p>•         Open a tile in the first batch, press Back: focus is on that tile's link and it's visible.</p>
-<p>•         Open a tile revealed by "See more" (twice), press Back: the same tile, at the same depth.</p>
-<p>•         Apply a filter and a sort, open a tile, press Back: filters, sort and focus all survive.</p>
-<p>•         Press Back, then Forward, then Back again: focus is still correct and nothing is restored twice.</p>
-<p>•         Reach the PLP from a fresh link (not Back): focus starts at the top as normal.</p>
-<p>•         Remove the product from the results, press Back: focus lands on the grid heading, not body.</p>
-<p>•        Check the focused tile isn't hidden under a sticky header (2.4.11).</p>
-<p>•         Throttle the network to Slow 4G: restoration still completes, or falls back cleanly.</p>
-<p>Cover the pairings your users actually use: NVDA with Chrome or Firefox, JAWS with Chrome, and VoiceOver with Safari on macOS and iOS. Safari uses bfcache aggressively, so it's where the persisted branch gets exercised most.</p>
-<p>A tab-order overlay such as my free Tab Order Visualizer Chrome extension makes it easy to confirm where focus lands and what the next Tab stop is.</p>
-<p>Mouse users already get this behavior: Back returns them close to where they were. With about 40 lines of code, keyboard and screen reader users get it too. Remember the tile, detect the return, rebuild the grid and focus the link.</p>
-<p>It's also a reminder of what audits miss. A page can pass every automated rule and still make someone tab through 60 products to get back to where they were. Accessibility lives in the journey between pages, not only in each element on them, so test the journey.</p>
-<p>Have you run into this on your own PLPs? I'd like to hear how your team handled it, especially with infinite scroll.</p>
+<p>SOC 2 usually reaches the engineering team as a vague request: "We need a SOC 2 report by Q3." Most of the work behind that sentence is yours. Auditors want proof that every production change was reviewed, that audit logs were on all year, that data is encrypted and that people who left the company lost access the same day.</p>
+<p>The good news is that almost every SOC 2 control maps to a setting you can define in code and check with an API. In this tutorial, we'll implement the controls auditors look at most closely, using Terraform, GitHub settings and a few short scripts, then build a scheduled job that collects evidence automatically. The examples use GitHub and AWS, but the same approach works on GitLab, Azure or Google Cloud.</p>
+<p>There are two report types. A Type I report checks that your controls are designed properly at one point in time. A Type II report checks that they actually operated over an observation window, usually 3 to 12 months. Enterprise customers almost always want Type II, which is why "we fixed it last week" doesn't help if the setting was off for the first half of the window.</p>
+<p>Most of the controls that need engineering evidence fall into a few areas:</p>
+<p>There are two common ways to collect evidence continuously, and they're not mutually exclusive.</p>
+<p>Scripts you own. You write small checks against the GitHub and cloud APIs and run them on a schedule, which is what this tutorial does. It costs nothing but engineering time, and it teaches you exactly what each control means. The downside is maintenance: every new account, repository or tool needs another check, and you still have to manage policies, access reviews and the auditor relationship yourself.</p>
+<p>A compliance platform. Dedicated SOC 2 compliance software runs the same kinds of checks against your systems through read-only integrations, maps them to the Trust Services Criteria and adds policy templates, task tracking and a shared workspace for the auditor. Commercial options include Drata, Scrut, Secureframe and Vanta, and open-source projects such as Comp AI can be self-hosted. You pay a license fee and give the tool read access to your systems, so review exactly which permissions it asks for.</p>
+<p>Many teams start with scripts to learn what's involved, then move to a platform once the number of systems makes the scripts hard to maintain. Either way, the controls themselves are the same, and so is the engineering work in the rest of this guide.</p>
+<p>Change management is the control auditors test most thoroughly. They'll pick a sample of production changes and ask you to show that each one was reviewed by someone other than the author and passed your tests.</p>
+<p>If you manage GitHub with Terraform, define branch protection in code, so it can't be loosened without its own reviewed pull request:</p>
+<p>Three settings matter most here. enforce_admins applies the rules to admins too, which auditors will ask about. dismiss_stale_reviews removes an approval when new commits are pushed, so code can't change after it was approved. And required_status_checks makes a passing test run part of every change.</p>
+<p>Add a CODEOWNERS file so the right people are asked to review sensitive areas. The last matching pattern wins, so broad rules go first:</p>
+<p>Emergency fixes are where this control usually breaks. Decide now how a hotfix gets reviewed, even if the review happens after the deploy, and write it down. An undocumented "admin merged it at 2 a.m." is a common audit exception.</p>
+<p>Auditors want to know that you record who did what in your cloud accounts, and that nobody can quietly delete those records. In AWS, that means a CloudTrail trail that covers every region, writing to a bucket the logs can't easily be removed from:</p>
+<p>SOC 2 doesn't set a specific retention period, so pick one that covers your observation window and write it into your logging policy. The auditor will check that the setting matches what the policy says.</p>
+<p>Encryption controls are easy to pass and easy to fail on a single forgotten resource. Set account-level defaults, so new resources are covered without anyone remembering to tick a box:</p>
+<p>aws_ebs_encryption_by_default encrypts every new EBS volume in the region. Note that it's a per-region setting, so apply it in each region you use. The account-level public access block stops any S3 bucket from being made public by mistake. New S3 objects are already encrypted by default, but RDS encryption has to be set when the database is created, so check older databases. Changing storage_encrypted on an existing instance replaces it.</p>
+<p>Access control evidence usually comes from two places: your identity provider for SSO and offboarding, and your cloud IAM for anything outside SSO. AWS can generate a credential report covering every IAM user. This short script reads it and flags console users without MFA and access keys older than 90 days:</p>
+<p>Generate the report and pipe it into the script. Generating can take a few seconds, so if get-credential-report says the report isn't ready, run it again:</p>
+<p>Against a test report, it flags a user without MFA and an old CI key:</p>
+<p>The script exits with a non-zero status when it finds problems, so you can run it in CI. For the quarterly access review itself, export the list of people with production access, have each team lead confirm or remove entries in a ticket, and keep the ticket. That ticket is the evidence.</p>
+<p>Auditors don't expect zero vulnerabilities. They expect a process: scanning on a schedule, a written deadline for each severity and proof that you met it. Dependabot covers dependency scanning on GitHub with a few lines of config:</p>
+<p>Then write the deadlines into your policy, for example critical issues fixed within 7 days and high within 30, and make sure your ticketing tool records when each issue was opened and closed. An auditor will pick a few critical findings and compare those dates against your policy.</p>
+<p>A Type II audit asks whether controls worked throughout the window, so evidence collected once is weak. Instead, snapshot the key settings every day and keep the results. This script records branch protection, CloudTrail, the S3 public access block and default EBS encryption as a single JSON file:</p>
+<p>Run it daily with GitHub Actions. The workflow uses OIDC to assume an AWS role, so there are no long-lived AWS keys in your secrets:</p>
+<p>Give the AWS role read-only access, such as the AWS managed SecurityAudit policy, plus permission to write to the evidence bucket, and enable Object Lock on that bucket as in Step 2. Reading branch protection needs more than the default GITHUB_TOKEN, so use a fine-grained token or GitHub App with read access to repository administration and store it as EVIDENCE_GH_TOKEN.</p>
+<p>Each file is small, but a year of them gives your auditor a day-by-day record that the controls never switched off. If a check ever fails, you'll also find out the next morning instead of during fieldwork.</p>
+<p>SOC 2 feels like paperwork, but for engineers it comes down to a short list: protect the main branch, keep tamper-resistant logs, encrypt by default, review access and fix vulnerabilities on a schedule. Define those controls in code, check them every day and store the results where they can't change. Whether you keep running your own scripts or move to a compliance platform later, the controls and the evidence will already be in good shape when the auditor arrives.</p>
+<p>No. It's an attestation report written by an independent CPA firm. There's no pass or fail certificate. The report describes your controls and whether the auditor found any exceptions.</p>
+<p>SOC 2 doesn't set a fixed number. Keep logs at least for your full observation window plus time for the audit, write that period into your logging policy and make sure your settings match it. Many teams choose about 13 months.</p>
+<p>No. Teams pass with scripts, spreadsheets and a good auditor. Platforms save time as the number of systems grows, but the controls and the engineering work stay the same.</p>
+<p>Close the gaps first, then start the window. Turn on branch protection, logging and encryption defaults, run the access check, start daily evidence collection and confirm everything is passing before the clock starts.</p>
 <p>Get the freshest news and resources for developers, designers and digital creators in your inbox each week</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.sitepoint.com/your-back-button-is-breaking-accessibility-restoring-focus-when-users-return-to-a-product-grid/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.sitepoint.com/soc-2-for-developers-how-to-implement-and-prove-the-controls-auditors-check/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
