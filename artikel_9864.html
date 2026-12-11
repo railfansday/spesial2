@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Load shedding: how we protect ingestion from one customer</title>
+    <title>How Software Developers Can Invest in Fundamentals to Grow and Remain Effective</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9864.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,69 +15,77 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Load shedding: how we protect ingestion from one customer</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-10</p>
+        <h1>How Software Developers Can Invest in Fundamentals to Grow and Remain Effective</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-11</p>
         
         <div class="article-body">
-            <img src="https://og-image.honeybadger.io/image?template=article&amp;title=One+customer%27s+spike+shouldn%27t+be+everyone%27s+outage&amp;author=Kevin+Webster&amp;avatar=https%3A%2F%2Fwww-files.honeybadger.io%2Fauthors%2Fkevinw.png&amp;date=2026-12-09&amp;signature=hmv4EWvGugwGApRrtZ0_yfpiqQHXRhTksMBJQSvE6EI" alt="Load shedding: how we protect ingestion from one customer" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://res.infoq.com/news/2026/12/software-developers-fundamentals/en/headerimage/header-1796382081145.jpg" alt="How Software Developers Can Invest in Fundamentals to Grow and Remain Effective" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://og-image.honeybadger.io/image?template=article&title=One+customer%27s+spike+shouldn%27t+be+everyone%27s+outage&author=Kevin+Webster&avatar=https%3A%2F%2Fwww-files.honeybadger.io%2Fauthors%2Fkevinw.png&date=2026-12-09&signature=hmv4EWvGugwGApRrtZ0_yfpiqQHXRhTksMBJQSvE6EI" alt="Load shedding: how we protect ingestion from one customer" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://res.infoq.com/news/2026/12/software-developers-fundamentals/en/headerimage/header-1796382081145.jpg" alt="How Software Developers Can Invest in Fundamentals to Grow and Remain Effective" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>We run an error tracking and observability platform. When something breaks in your app, it rarely throws one error. Instead, it throws a burst at us, often without any warning. In July 2026, one customer went from almost zero errors to about four times our entire normal traffic in a matter of mere minutes. Our ingestion couldn't keep up, and everyone else saw about 1 in 7 of their error reports fail.</p>
-<p>Ingestion is handled by the collector, a Go service that takes in all our customers' traffic. This traffic consists of errors and Insights events, which we process and store so you can query them and receive notifications. Above is a very basic simulation of one of its servers, where each cell is a slot for a request it's working on. You'll be breaking it in a minute.</p>
-<p>July wasn't the only spike. We've also had floods of oversized error payloads that saturated the collector's CPU while the request count barely moved. Each incident sent us back to rework our autoscaling, and each time, the usual metrics fell flat:</p>
-<p>Even with a perfect metric, new servers would be a minute or longer away, and until they arrive, everyone else still ends up paying. We needed something different.</p>
-<p>Our initial instinct was to add rate limiting. But every answer raised another question: What should the limit be? How do all our servers agree on one customer's count? How do we keep that check fast? Somewhere in there, I realized I was solving the wrong problem. Rate limiting is great for deciding how much a customer is allowed to send, but our problem was how much the collector could take, and no magic number per customer could answer that. I was hammering a nail with a shovel, and the whole time I was ignoring the one thing I was trying to protect:</p>
-<p>Here's the same collector with three more customers, a CPU monitor, and buckets that track processed and failed requests. Try sending a burst of traffic from one customer, and watch what happens to the other three:</p>
-<p>What you just watched (you did click the button, right?) isn't shedding. It's collateral damage:</p>
-<p>Shedding is turning some requests away on purpose so the rest get through. The name comes from power grids: when demand outruns supply, operators cut power to some neighborhoods so the whole grid stays up. For servers, AWS puts it this way:</p>
-<p>When a server approaches overload, it should start rejecting excess requests so that it can focus on the requests it decides to let in.</p>
-<p>That definition hides two decisions every shedder has to make: when to start turning traffic away and whose traffic goes first. For the when, most companies watch the server itself; Netflix watches CPU, Facebook and Uber watch how long requests sit in line.</p>
-<p>The who is where things get interesting, and where everyone does shedding a little differently.</p>
-<p>Let's see what happens to our simulation when we add simple CPU based random shedding into the mix. Try sending a burst from one customer again:</p>
-<p>Once the CPU gets too high, random shedding starts turning away a share of every customer's requests, no matter who sent them. And it works: the collector stops drowning, gets far more done, and nothing times out. A quick "no" beats a slow failure. If we stopped here, we'd already be far better off. But look at who's paying for it. The other three customers lose the same share of their requests as the one who caused the spike.</p>
-<p>Random shedding cuts the collateral damage, but everyone still pays a share of one customer's spike.</p>
-<p>The big kids choose their who more carefully. Most rank their traffic, so the least important requests go first:</p>
-<p>Almost all of these lean on knowing which traffic matters less.</p>
-<p>For us, it's simpler — sort of. Every customer's data matters the same, so there's nothing to rank. That also means we needed a who that doesn't depend on importance at all.</p>
-<p>Now let's swap random shedding for our flavor. Try sending that same burst one more time:</p>
-<p>This time, only the customer who surged gets turned away; the other three get through. That's our idea of fair. The cost lands on whoever most likely caused the spike, not on whoever's biggest or just unlucky.</p>
-<p>Yes, that customer pays, but it isn't a ban. As soon as the CPU recovers, they're let back in, and if they're still surging, they're shed again.</p>
-<p>Could a rate limit have dealt with this? Not easily. Even at its peak, the surging customer sends less than yellow does every day, so a single limit low enough to catch one would catch the other too. A limit tuned per customer might get there, but once again, that's about what a customer is allowed to send, not what the collector can take.</p>
-<p>Technically, when we say "customer", we really mean ingestion key: the key an app sends its data with. A customer can have many of them, so if one surges, shedding leaves their other keys alone.</p>
-<p>Our shedding is driven by a handful of rules.</p>
-<p>None of this is free. Shedding whoever grew is a bet, and it comes with trade-offs.</p>
-<p>Sometimes we guess wrong. Other customers can get caught up in it. When too few customers grow, we fall back to the biggest senders, and a server that just started begins there too. Still, each server makes its own call and lets everyone back in as soon as it cools down, so when we shed the wrong customer, it's usually brief, on one server, while the others keep taking their traffic.</p>
-<p>Sometimes we guess right at the worst time. A customer whose app is on fire grows fast, so they're first in line. In our experience, a flood like that is mostly duplicate errors. The first copies arrive before shedding kicks in, so we still record the error and alert them. What they lose, for a little while, is part of the count.</p>
-<p>Keen-eyed readers probably noticed something in that last simulation: the surging customer got shed, let back in, and shed again, over and over. Shedding alone never ends an overload. It was never meant to.</p>
-<p>Remember the gap from the start of this article. New servers are a minute or longer away, and until they arrive, everyone else pays. Shedding exists for that minute. It picks who takes the hit while help is on the way. It's how we buy time, and buying time is the whole job.</p>
-<p>Let's see it with a fleet that can grow. Try that same burst one last time:</p>
-<p>The surge gets shed, the fleet adds a server or two, and once there's room, the shedding stops. Try a bigger surge.</p>
-<p>How does the fleet know to grow? We turned shedding into a metric. Each server counts every request it turns away and reports that count, and our autoscaling watches it much like it watches CPU. Once we're shedding more than a trickle, it adds servers, and the more we shed, the more it adds. It doesn't wait for a trend. Half a minute of shedding is enough to ask for more servers, and a new one is taking traffic about a minute later.</p>
-<p>Shedding has a side effect: it hides the overload. A working shedder answers fast, so response times stay low and server errors stay at zero: our latency and error alarms go quiet exactly when we need more servers. The shed count doesn't, so every request we turn away is also a request for more servers.</p>
-<p>Earlier this year, our CPU alarm — which fires when the fleet's average CPU stays above 90% for five minutes — was tripping a couple of times a week. Since late August, it hasn't fired once. But a quiet alarm doesn't prove much on its own.</p>
-<p>We didn't flip shedding on and hope. For a few days, it ran in shadow mode. In shadow mode, it decided who it would shed and logged it, without turning anyone away. Every request we handle records an event with the shedding decision on it, so finding out who it would have turned away took one query in Honeybadger Insights:</p>
-<p>The question was simple: When things got hot, did it reach for the customer whose traffic had just jumped, and leave everyone else alone? On the first day, one customer went from almost nothing to 43% of all the bytes we received, CPU jumped from 59% to 100% in a minute, and that customer was the first one it picked out.</p>
-<p>After a few more episodes like that, we were confident enough to turn on enforcement.</p>
-<p>In September, the shedder got its real test. One customer went from a trickle to almost half our normal traffic and kept going for over half an hour. It was much smaller than July's flood, but about three times as long. This time, less than half a percent of everyone else's requests were turned away, compared to 15% in July. There were zero server errors, response times barely moved, and nobody had to step in. We heard about it, too: an Insights alarm fires when we've had an extended period of shedding, and that day it was the first thing to alert us.</p>
-<p>Those spikes are mostly that one customer's requests. The surge came in bursts about once a minute. Each server shed on the burst, then cooled off and let everyone back in before the next one, and when the surge ended, so did the shedding. That's why shedding never walled that customer out. They kept getting a trickle through — often much more than a trickle. In the end, more than 90% of their requests got in. It all went on far longer than it should have, though, because new servers were slow to arrive (for reasons we'll get to at the end of this article).</p>
-<p>In a typical week, about 0.03% of requests got turned away, most of them from a few one-off floods. Remember yellow, the big, steady customer from our simulation? Here are our real yellows, the ten customers who sent us the most that week, and how much of their traffic we shed:</p>
-<p>Nine of them had almost nothing turned away. The tenth only made the top ten by flooding us.</p>
-<p>There are places where we fell short, and we learned a few things along the way.</p>
-<p>It's okay to change course. Our initial instinct was more than an instinct: we built that rate limiter and shipped it in shadow mode. Less than a week later, we replaced it with shedding. Shipping something doesn't mean you're stuck with it.</p>
-<p>Our clients didn't handle being turned away all that gracefully. Our Ruby client simply dropped a shed error report. A shed batch of events was worse: the client threw out everything it had queued and stopped sending events for an hour. We've since fixed that. The collector now tells clients why it's saying no. When the answer is "we're overloaded", the client waits as long as we ask, then tries again, giving new servers time to arrive.</p>
-<p>Our scaling rules fought each other. While the shed count asked for more servers, another rule kept taking them away, and the shed count only asked now and then. So when a flood dragged on, new servers came too slowly, and we kept shedding far longer than we should have. We've fixed both. While we're shedding, the shed count has to be the loudest voice in the room.</p>
-<p>The shed count itself still has room to grow. It counts requests, not what they cost: a request with a huge payload counts the same as a tiny one. And now it has a new puzzle. A client that's waiting isn't sending, so its data never reaches the collector, and we never count it. The better our clients behave, the quieter the count gets, right when we need it to speak up.</p>
-<p>Even with those rough edges, shedding has done a lot for us. One customer's spike no longer becomes everyone's outage. The floods still come, but now they mostly cost the customer who sent them. It comes down to three things:</p>
-<p>Every production chart in this post is an Insights query over events our collector records. If you want to ask your own systems questions like these, send your events to Honeybadger and start querying.</p>
-<p>Kevin is the freshest Honeybadger (both in time and breakdancing abilities). Kevin has been building things with software since his dad brought home the family IBM 386. He fancies himself a bit of a programming polyglot. When he's not compromising his ability to write Ruby by learning new languages, he enjoys hiking through the Oregon wilderness, hanging with his family, or watching cringeworthy b-list movies.</p>
-<p>Error tracking and performance monitoring in one simple interface.</p>
-<p>Stay in the loop with new features, monitoring tips, and
-        behind-the-scenes stories from our dev team.</p>
-<p>We'll never spam you; we will send you cool emails you won't want
-        to miss.</p>
+                <p>A monthly overview of things you need to know as an architect or aspiring architect.</p>
+<p>QCon Architect Certification (online | Jan 22): Make your next architecture decision with a room full of senior peers.
+
+                            Register Now</p>
+<p>Facilitating the Spread of Knowledge and Innovation in Professional Software Development</p>
+<p>Unlock the full InfoQ experience by logging in! Stay updated with your favorite authors and topics, engage with content, and download exclusive resources.</p>
+<p>Orson Peters shares how Polars challenges standard systems dogma by applying async/await to compute-heavy workloads. He discusses isolating CPU and I/O into two distinct executors, implementing custom user-space scheduling primitives, and leveraging morsel-driven parallelism with LIFO task queues to maximize cache locality and achieve predictable, high-throughput data processing.</p>
+<p>FINOS CALM treats software architecture as versioned JSON validated by JSON Schema and Spectral rules, instead of hand-drawn diagrams that go stale. This lets AI coding agents check changes against organizational patterns and controls. Current limitations include schema authoring effort, experimental tooling, and unresolved cross-repository reference conventions.</p>
+<p>This series presents QCon AI Engineering capstone projects on building dependable AI systems despite variable outputs and changing models. Three articles cover adverse drug event extraction, suspicious activity report drafting, and Form I-9 reviews. They address reliability checks, evidence grounding, release gates, human review, and tamper-evident decision records.</p>
+<p>Yinka Omole discusses why predictions of programming's demise miss the mark. Drawing lessons from Postgres, WhatsApp, and Netscape, he explains how senior engineers and architects can leverage innovation tokens, resist hype-driven rewrites, and invest in durable problem layers - like state machines and idempotency - that compound career leverage and technical resilience across shifting paradigms.</p>
+<p>The panelists explore how engineering teams adapt delivery architectures, pipelines, security, and governance for AI-assisted development. They share practical strategies for verifying AI-generated code, solving testing and deployment bottlenecks, maintaining human oversight, and measuring AI’s true impact on software velocity, quality, reliability, and operational cost.</p>
+<p>Compare team design, delivery flow, AI roles, and metrics with experienced practitioners.Online. Register Now.</p>
+<p>Work through your production AI decisions with senior engineers from other companies. Apply their perspectives to challenges from your own work.Online. Register Now.</p>
+<p>Building RAG pipelines or AI agents? Work through retrieval, context, evals, and reliability decisions with experienced practitioners.Online. Register Now.</p>
+<p>Distributed systems, decentralized decisions, platform engineering, and AI architecture. Online. Register Now.</p>
+<p>Production AI across agents, context, evals, security, and infrastructure, from the senior engineers building it.Register.</p>
+<p>What early-adopter teams have proven in production, across 15 engineering tracks. Register. Early bird ends Jan 12.</p>
+<p>Learn from the decisions and trade-offs behind AI systems already running in production.Register. Early bird ends Jan 12.</p>
+<p>InfoQ Homepage
+News
+How Software Developers Can Invest in Fundamentals to Grow and Remain Effective</p>
+<p>Dec 10, 2026
+								
+								
+								
+									
+									4
+									min read</p>
+<p>Waves in programming haven’t eliminated the need to understand problems; typing code was never the hardest part, Yinka Omole mentioned in his talk The Hidden Power of Boring Problems at QCon London. He suggested investing learning time in longer-half-life skills like problem decomposition and system design, and compound knowledge for lasting leverage.</p>
+<p>There have been 66 years of predicting the end of programming, Omole said. In 1959, Cobol was designed with English-like syntax, so business professionals could write code themselves. Also, 4GL, case tools, and UML had promises of generating code, he explained:</p>
+<p>Each wave evolved the profession, but hasn’t eliminated the need to understand problems. It’s always turned out that typing the code hasn’t been the hardest part.</p>
+<p>The class of problems that need programmers keeps recurring. Engineers who invest in these problems don’t restart when the technology changes, Omole said. The implementation layer may change, but the fundamentals stay the same.</p>
+<p>When something solves a problem, it’s worth pursuing. Omole referred to the concept of innovation tokens introduced by Dan McKinley:</p>
+<p>Every organization gets three tokens to spend on non-standard technology, and the supply is fixed. You should use new things, innovate, but do so in a thoughtful manner. If a new technology doesn’t really solve anything, don’t do it.</p>
+<p>To decide where to invest your own learning time, Omole suggested looking for common themes when moving across industries or across different tech stacks:</p>
+<p>What are the patterns that you’ve seen across your career and different teams? What are the things that would be worth going deeper on and really investing in?</p>
+<p>Omole suggested focusing on building from where you are, from the fundamentals that many of us already have. By compounding skills and knowledge, you grow your leverage, he said.</p>
+<p>Regarding AI, Omole suggested investing learning time in longer-half-life topics, such as problem decomposition, correctness evaluation, system design, and domain expertise. These are engineering problems, not specifically AI problems, and they have been around for years, he mentioned.</p>
+<p>Audit your learning time, focus on the problem layer, and look for things that make you effective across decades. Omole concluded.</p>
+<p>InfoQ interviewed Yinka Omole after his talk.</p>
+<p>InfoQ: Can you give an example where the implementation layer changed, but fundamentals stayed the same?</p>
+<p>Yinka Omole: I switched roles from finance to HR Tech, both highly regulated industries, but very different domains. In both cases, we had to implement a way for customers to understand how we computed values: in one case, to explain why they needed to provide specific information when using our systems, and in the other, to explain certain calculation outputs.</p>
+<p>Both approaches differed, but the underlying fundamentals of building systems whose decisions could be traced and audited stayed the same. They couldn’t be mysterious and opaque. Rather, they should explain not only what, but why, and how their outputs were created.</p>
+<p>InfoQ: How can people decide if an innovation is worthwhile to pursue?</p>
+<p>Omole: Dan McKinley wrote a post on choosing boring technology and his idea of innovation tokens, which I’d suggest reading. It also helps to ask this question without ego: does this innovation solve my problem, or is it a nice-to-have?</p>
+<p>When something doesn’t solve a problem, the novelty rarely justifies the cost, unless it’s clearly research, and not delivery. I remember a case where a colleague wanted to introduce a new programming paradigm to our codebase, which genuinely seemed interesting and would have been a cool thing to learn. When we spoke as a team and asked ourselves if it solved any problems we had, the answer was a clear "no", so we decided not to pursue it. That ended up being the right decision, as it was one less thing to learn for new engineers joining the team, and one less source of surprises when debugging production issues.</p>
+<p>InfoQ: What questions do you use to decide if something is worthwhile for personal learning?</p>
+<p>Omole: It starts with following genuine curiosity and enjoyment first. Then, if I had to be more precise and methodical, it’s roughly these questions: Have I seen this problem before in a different context? Is the skill tied to a specific tool, or to a class of problems? And would it still matter if the technology changed completely?</p>
+<p>Learning the implementation is important too, definitely, but it’s worth doing consciously and giving yourself a healthy mix of both the implementation and the fundamentals.</p>
+<p>For example, using a relevant scenario nowadays with agentic coding, investing a lot in learning how to write prompts didn’t provide much of an ROI, as the models evolved quickly to not need sophisticated prompting. Alternatively, problem-solving techniques like proper decomposition, figuring out the right questions to ask, spotting potential tech debt, and so on have continually proven relevant. Tool-specific skills usually depreciate, while problem-class skills compound.</p>
+<p>Run container-based applications with lower TCO, stronger security, and assured SLAs using VMware Cloud Foundation.</p>
+<p>A round-up of last week’s content on InfoQ sent out every Tuesday. Join a community of over 250,000 senior developers.
+        
+			View an example</p>
+<p>A round-up of last week’s content on InfoQ sent out every Tuesday. Join a community of over 250,000 senior developers.
+		
+			View an example</p>
+<p>Test your approach against the decisions and trade-offs of senior practitioners running agents, evals, model serving, and AI-assisted engineering in production.
+                
+                See what worked, what failed, and what they would do differently. Bring those lessons back to your team to make better-informed architecture and delivery decisions.</p>
+<p>InfoQ.com and all content copyright © 2006-2026 C4Media Inc.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.honeybadger.io/blog/load-shedding/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.infoq.com/news/2026/12/software-developers-fundamentals/?utm_campaign=infoq_content&utm_source=infoq&utm_medium=feed&utm_term=global" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

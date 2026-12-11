@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Transformers Model Integration Contracts</title>
+    <title>Seoul World Model 2 Turns Real City Imagery Into AI-Generated Simulations</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9831.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,142 +15,42 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Transformers Model Integration Contracts</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-10</p>
+        <h1>Seoul World Model 2 Turns Real City Imagery Into AI-Generated Simulations</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-11</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/transformers-mic/mic-logo.png" alt="Transformers Model Integration Contracts" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://hackernoon.imgix.net/images/1796479467498_893j5nu8.png" alt="Seoul World Model 2 Turns Real City Imagery Into AI-Generated Simulations" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/transformers-mic/mic-logo.png" alt="Transformers Model Integration Contracts" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://hackernoon.imgix.net/images/1796479467498_893j5nu8.png" alt="Seoul World Model 2 Turns Real City Imagery Into AI-Generated Simulations" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>On July 30, 2026, Transformers enabled PyTorch's scaled dot-product attention
-(SDPA) for T5. As a side effect, UMT5's decoder could attend to future tokens.
-During training, it could peek at the answer it was supposed to predict.
-Nothing crashed, and the bug stayed in main for almost two months.</p>
-<p>When we later replayed those commits, a small UMT5 model running on CPU flagged
-it on every one of them. This post is about that model and the tests built
-around it.</p>
-<p>Transformers supports over 750
-model types, and its test suite is big: 88,000+ CPU tests on main, plus
-200,000+ GPU tests in a daily run. Model tests are only part of it: we also
-test pipelines, training, distributed execution, quantization and attention
-kernels.</p>
-<p>The integration tests load real checkpoints and exercise the model's API on
-real hardware. Running all of that on every PR would mean keeping a lot of GPUs
-busy all day long, which isn't practical. By the time a scheduled run finds a
-regression, it may already be in main.</p>
-<p>Our approach is to shrink the model instead. We build a fixture: a small
-model made from the real checkpoint's configuration, with fewer and narrower
-layers but every kind of layer it has, and its tokenizer and processor files
-unchanged. It is published once, then reused. We run "fast integration tests"
-against it on a cheap CPU runner. In our
-CPU study,
-the experimental UMT5 fixture used 66 MB of weights; the source checkpoint
-is 1,227 MB.</p>
-<p>This also covers very large models: some don't fit on our standard GPU
-runners, but their fixtures run on CPU.</p>
-<p>Model integrators already build tiny test models (Transformers' tiny-random-*
-checkpoints). We wanted a common recipe, and
-checks that go beyond loading the model and running a forward pass. The UMT5
-bug would have passed a forward pass just fine.</p>
-<p>Fixtures won't replace full integration tests, but on PRs they give us a
-chance to catch bugs before they reach main.</p>
-<p>transformers-mic is a proposed
-standard for packaging these tests. A Model Integration Contract (MIC) has
-three parts:</p>
-<p>The contract holds if running the usage path on the fixture still produces the
-baselines.</p>
-<p>A contract covers an architecture and a usage path, not a single checkpoint:
-compatible checkpoints can share a fixture, while each keeps its own expected
-results. We publish them in huggingface-mic.</p>
-<p>For example, the SmolLM contract generates from prompts such as "The capital
-of France is" and compares its token IDs with a recorded answer. After loading
-the model and tokenizer, the generation code is, simplified to one prompt:</p>
-<p>It also compares training loss, checks that gradients are finite and verifies
-that an optimizer step changes the weights. See the full
-usage.md.</p>
-<p>A fleet dataset
-on the Hub pins each MIC to a frozen revision, along with the package versions
-used to record its baselines. Each CI run records the fleet revision it
-used, so we can reproduce it later.</p>
-<p>On a PR, we pick MICs based on the files the patch changes.</p>
-<p>We replayed frozen MICs over five months of Transformers commits. The small
-UMT5 fixture flagged the regression from its introduction on July 30, 2026
-until its fix on September 28.
-Label log-probabilities differed from the reviewed baseline by 1.22 and training
-loss by about 0.20.</p>
-<p>One detail mattered: the contract used SDPA, the default attention path.
-Running only the eager attention variant missed the bug. A fixture only
-helps if it goes through the same code as the real checkpoint.</p>
-<p>We then reverted the fix on a proof branch in Transformers' CI. The check
-failed with the same differences, and the selected T5 contract's runner step
-took 13.4 seconds on CPU, excluding setup.</p>
-<p>The replay results
-and the CI demo
-have the measurements and reproduction details.</p>
-<p>The first recipe was simple: make the dimensions smaller and keep fewer
-layers. That wasn't enough for mixed architectures. Keeping two layers is no
-use if both use sliding attention and the full-attention layers disappear.</p>
-<p>We also keep the original weights file format. Otherwise we would skip the
-conversion code that runs when a user loads the real checkpoint.
-The full recipe
-has more detail.</p>
-<p>The Llama 4 Scout shrink report
-shows what this looks like on a big model. 108.6 billion parameters become 44.7
-million. The vision stack goes from 34 layers to 2 and the language stack from
-48 to 4, keeping the checked layer kinds and MoE routing style.</p>
-<p>Our CLI, tmic, creates the contract and builds the fixture. For a new
-model, an LLM drafts the usage code and manifest, and CPU and GPU runs measure
-the candidate baselines. The LLM drafts; it doesn't approve. Changed
-expectations require human review.</p>
-<p>To try it on your machine, use your source checkpoint in place of org/model:</p>
-<p>It drafts the contract, builds the fixture and records its baselines on your
-machine, asking you to review each step, and stops before uploading anything.
-For a new model, the draft comes from an LLM through Inference Providers, billed
-to your own account (--bill-to ''). The
-CLI docs
-cover the individual steps.</p>
-<p>We used agents to build MICs across model families. When they hit an edge
-case, we fixed the recipe itself rather than the one fixture, with help from
-model experts. The published models and remaining gaps are in the
-coverage space.</p>
-<p>With random weights, our Whisper fixture barely responded to changes in
-the audio. It ran, but that made it a poor test of the audio path.</p>
-<p>So we trained it on a few tones paired with words such as "red" and "green".
-We weren't teaching it speech recognition, just making audio changes visible
-in its outputs. In our weight-initialization study,
-the random Whisper fixtures caught 18 of 24 injected faults. The overfit
-fixtures caught all 24.</p>
-<p>That gives us two ways to build the weights:</p>
-<p>The Whisper result doesn't settle which is better. Those were synthetic
-faults, and we haven't found a real regression caught only by the overfit
-version. Both versions missed an assisted-decoding bug that the real Whisper
-checkpoint exposed.</p>
-<p>So we keep random weights when they pass the checks, and overfit when we need
-better sensitivity or readable answers. Training takes seconds, but it is one
-more step that can fail to converge, and one more thing to maintain. The comparison
-has the results for both.</p>
-<p>As of November 1, 2026, the MIC job in Transformers CI
-reports failures without blocking PRs. Whether it should block depends on
-things we haven't measured yet:</p>
-<p>We also don't know how many bugs, like the Whisper assisted-decoding one, only
-show up with real weights, or whether overfitting catches real bugs that random weights miss.</p>
-<p>Coverage is still partial, across model families and the APIs people use.
-When a regression slips through, we can add the missing usage path and replay
-it on the broken and fixed versions. We'll keep existing tests until their
-coverage is accounted for.</p>
-<p>Finally, we'd like to link original Hub model pages to their MICs, so a
-developer or an agent using a checkpoint could start from an example tested on
-that checkpoint, its environment and its expected outputs.</p>
-<p>Want to help? Pick an uncovered model from the
-coverage space, try
-the tmic workflow,
-and contribute a usage path or review a generated contract.</p>
-<p>MIC contract coverage of Transformers model types</p>
-<p>t5/umt5 in a blog post in 2026, never thought I’d see the day 😍</p>
-<p>MIC contract coverage of Transformers model types</p>
+                <p>Among other things, launching AIModels.fyi ... Find the right AI model for your project - https://aimodels.fyi</p>
+<p>Among other things, launching AIModels.fyi ... Find the right AI model for your project - https://aimodels.fyi</p>
+<p>Among other things, launching AIModels.fyi ... Find the right AI model for your project - https://aimodels.fyi</p>
+<p>This is a Plain English Papers summary of a research paper called Seoul World Model 2: Agentic Simulation of a Real City from Ground to Sky.</p>
+<p>Seoul World Model 2 (SWM2) takes a natural-language scenario, reasons about where it would happen in Seoul, chooses a useful camera route and altitude, and generates a video grounded in real city imagery. On 66 scenarios, it raises event success from 31.8% for Seoul World Model 1 (SWM1) to 83.3% when using both its visual draft and aligned caption. It also cuts street-level Fréchet Video Distance (FVD, a measure of video-distribution mismatch) from 511.80 to 372.15, and reduces aerial camera error by 65.9% relative to SWM1.</p>
+<p>The central move is to give the video model an edited visual draft, not just a text instruction. An agent uses terrain, building, road, and map records to work out the event’s extent, edits retrieved city views to depict key stages, then supplies captions describing the motion between them. The video model fills in that evolution while retaining the surrounding city.</p>
+<p>This extends SWM1, which generated long videos from retrieved street-view images but required users to specify prompts and camera paths and could not observe the city from above. SWM2 instead plans those choices from the request and covers street-to-aerial views in one model.</p>
+<p>The workflow interprets the request, retrieves geospatial evidence, plans a route, edits reference images into simulation drafts, and generates the video. Its shared SceneState stores the evidence and decisions so later stages can revise earlier ones when verification finds a problem.</p>
+<p>Geographic grounding turns a vague scenario into location-specific constraints; for example, terrain and building records can inform where floodwater would spread. Camera planning then selects a route and viewpoint that keep the event visible and remain covered by nearby reference imagery.</p>
+<p>For each selected view, the agent projects the event plan into image-space guides, such as masks for flood extent, and edits the image while preserving the rest of the scene. A structured caption specifies timing and interactions between draft stages. The draft anchors what changes and where; the caption tells the model how it unfolds.</p>
+<p>Workflow panels trace a Namsan flood query through geospatial evidence, route planning, edited references, and generated video.</p>
+<p>The Namsan example connects grounded constraints and camera planning to edited simulation drafts and video generation. Verification feedback can revise those intermediate decisions rather than leaving the initial plan fixed.</p>
+<p>SWM2 trains a single video model on street-level and aerial clips. The data pipeline turns sparse aerial panoramas into flight videos using a geometry-conditioned interpolator, which synthesizes intermediate views along planned camera paths. It also varies viewing direction along a fixed path so the model learns camera rotation separately from translation.</p>
+<p>Dataset samples show street and aerial sources, with camera directions varied along a shared flight path.</p>
+<p>The training data combines multiple video sources and separates camera-path motion from viewing direction. This broadens the model’s experience beyond street-level routes.</p>
+<p>Street and aerial camera movements differ greatly in physical scale. SWM2 compresses translation magnitudes into a shared scale and adds an explicit altitude signal, allowing the same camera control to work at both heights. It combines this action conditioning with geometric reprojection of reference images and position-aware reference embeddings.</p>
+<p>On the reported benchmarks, SWM2 improves street video quality over SWM1 and extends controlled generation to aerial routes; its teacher-forced model also has the best LPIPS and DINO scores in both domains. The paper reports 1.26 million street-level and georeferenced aerial panoramas, plus synthetic data from simulated and reconstructed cities.</p>
+<p>The simulation comparison tests whether the requested event appears while the city scene and camera motion remain intact. SWM2 achieves the highest reported simulation performance among the evaluated video world models and editing models. Ablations show that either the draft or caption improves event success over text-only conditioning, while using both works best; scene preservation alone is not enough, as Wan-Edit often keeps the scene but fails to realize the event.</p>
+<p>Aerial and street examples compare camera trajectories, agent-planned simulations, and generated city videos.</p>
+<p>Examples pair route-controlled generation with end-to-end scenarios, including a typhoon and snowfall. They show how the same system can choose different observation scales for different events.</p>
+<p>The evidence is promising but specific: the simulation benchmark contains 66 urban scenarios, and the new aerial benchmark has 20 trajectories, with references mainly from panoramas unseen during training. The authors also note that SWM2 is never trained on simulation videos. These results do not establish physical accuracy for arbitrary events or cities, and the paper identifies improving scenario fidelity under scarce simulation data as future work.</p>
+<p>Benchmark charts compare simulation criteria and conditioning ablations, alongside a roadside tree-fall example.</p>
+<p>The benchmark separates event success from scene similarity and compares models with different conditioning. The tree-fall example highlights the draft’s role in specifying where the event occurs while the model generates its motion.</p>
+<p>A Technical Overview of OpenEuroLLM's Prelude 9B Base Model</p>
+<p>Meet Molmo3-8B: An Open Vision-Language Model for Spatial and 3D Understanding</p>
+<p>Among other things, launching AIModels.fyi ... Find the right AI model for your project - https://aimodels.fyi</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/transformers-mic" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://hackernoon.com/seoul-world-model-2-turns-real-city-imagery-into-ai-generated-simulations?source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
