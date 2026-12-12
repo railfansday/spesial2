@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Symfony Multi-Tenancy: Moving Message Queues From Redis to PostgreSQL</title>
+    <title>Evaporated vs. condensed milk: What&#x27;s the difference? : Navigating the canned dairy aisle.</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9708.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,61 +15,75 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Symfony Multi-Tenancy: Moving Message Queues From Redis to PostgreSQL</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-11</p>
+        <h1>Evaporated vs. condensed milk: What&#x27;s the difference? : Navigating the canned dairy aisle.</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-12</p>
         
         <div class="article-body">
-            <img src="https://hackernoon.imgix.net/images/pL08BO3ouKNkhrqPjjNqbI6Myh73-gh83byh.jpeg" alt="Symfony Multi-Tenancy: Moving Message Queues From Redis to PostgreSQL" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://www.kingarthurbaking.com/sites/default/files/2026-10/Evaporated%20vs%20Condensed%20milk_Blog_2026_Shot%201_ALT_0045.jpg" alt="Evaporated vs. condensed milk: What&#x27;s the difference? : Navigating the canned dairy aisle." style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://hackernoon.imgix.net/images/pL08BO3ouKNkhrqPjjNqbI6Myh73-gh83byh.jpeg" alt="Symfony Multi-Tenancy: Moving Message Queues From Redis to PostgreSQL" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://www.kingarthurbaking.com/sites/default/files/2026-10/Evaporated%20vs%20Condensed%20milk_Blog_2026_Shot%201_ALT_0045.jpg" alt="Evaporated vs. condensed milk: What's the difference? : Navigating the canned dairy aisle." style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Hi, friends, being AI enthusiast, I'm an MBA, CEO and CPO who loves building products. I share my insights here.)</p>
-<p>Hi, friends, being AI enthusiast, I'm an MBA, CEO and CPO who loves building products. I share my insights here.)</p>
-<p>Hi, friends, being AI enthusiast, I'm an MBA, CEO and CPO who loves building products. I share my insights here.)</p>
-<p>Parts one to three of this series run many tenants, each with its own PostgreSQL database, behind one Symfony deployment: the request names its tenant, a DBAL connection wrapper follows it, and a shared worker handles every tenant's messages. The queue stayed where it was in part one, a Redis stream per tenant, and nothing was wrong with it. But it is the one piece of a tenant's state that lives outside the tenant's database, and that has two consequences a database-per-tenant design was meant to avoid. A request writes the row and then writes the stream entry, two systems, no transaction across them. And a tenant's messages, body and all, sit in a store that every tenant shares.</p>
-<p>Symfony's Doctrine transport puts the queue in a table. On a database-per-tenant deployment that table can be the tenant's own, which is where this part goes: messenger_messages in every tenant database, one shared worker polling them in turn, the Redis streams gone. The demo already has the table, because the failure transport has used it since part one; the change is to send and consume through it too.</p>
-<p>Then the measurements, against the Redis streams of part three on the same three tenants: what a request pays for dispatching into its own transaction, what the worker pays per message and per tenant switch, and what an idle worker pays for polling three tenants and thirty. The last one turned up a Redis detail I had not seen before, and it decides which broker polls faster when the tenant count grows.</p>
-<p>Every number comes from that script on an Apple M3 Max with the containers in Docker Desktop, APP_ENV=prod, the web process being php -S. They describe the shape of each trade-off, not your server.</p>
-<p>Part one made the database follow the tenant: TenantConnection, registered as the DBAL wrapper_class, reads TenantContext::current() before every query and switches to that tenant's database, keeping up to tenantConnections of them open. Symfony's Doctrine transport takes a DBAL connection and runs its SELECT ... FOR UPDATE SKIP LOCKED, its UPDATE ... SET delivered_at and its DELETE on it. Give it the wrapper, set the tenant before each call, and one transport instance serves every tenant's table. That is the whole idea, and the class that does it is short:</p>
-<p>The shape is the one of part one's MultiTenantTransport, which did the same over one RedisReceiver per tenant stream: rotate through the placed tenants, skip a tenant at its fair-use cap, stamp every received envelope with the tenant whose table held it, and send to the tenant of the stamp or of the current context. reject() and keepalive() follow ack(). Two details are specific to the table.</p>
-<p>The receiver's get() is a generator, so the fetch has to be drained inside as(), while the tenant is set; a lazy iteration after the tenant was put back would run the SELECT against the wrong database. And auto_setup is off: the transport would otherwise CREATE TABLE on the first miss, which is wrong inside a tenant's transaction and unnecessary, because the table comes from a migration that app:tenants:migrate applies to every tenant database, in a process of its own per tenant, as part one set up:</p>
-<p>The factory maps a DSN onto it, so the transport keeps its name and the routing does not change:</p>
-<p>A dedicated deployment, one tenant per process, needs none of this: MESSENGER_TRANSPORT_DSN=doctrine://default?queue_name=main is Symfony's own transport on the one database the process has. The shared deployment sets tenant-doctrine://default?kind=main; the Redis streams stay available as tenant-multi://<host>?kind=main. One thing had to move for the two DSNs to share a config: the Redis-only options, the consumer name and claim_interval, were in messenger.yaml and the Doctrine transport rejects options it does not know. They are in the DSNs now, and the redeliver_timeout: 300 of part one stays in the yaml, because both transports take it.</p>
-<p>Redis does not disappear. The placement registry, which says which tenants a deployment serves, and the fair-use counters are Redis hashes and keys, and they stay there. What moves is the messages.</p>
-<p>Here is the POST /notes of parts one to three, in substance: persist the note, flush, dispatch NoteCreated, dispatch IndexNote, return 201. The flush is a transaction that commits the note. The dispatch is an XADD to the tenant's stream. Between the two, and after the second, the process can die, and nothing ties them together: a committed note without its messages, or messages about a note that was never committed.</p>
-<p>The second one is the interesting failure, because it is silent until a handler meets it. To produce it on demand the controller now does the three writes in one transaction and takes a crash flag that throws after the dispatch:</p>
-<p>On the Doctrine transport the dispatch is an INSERT on the same DBAL connection the entity manager uses, so it runs inside that transaction; DBAL treats the transport's own beginTransaction() as a nested transaction of the request's, and the INSERT commits or rolls back with it. On Redis the dispatch is an XADD the moment it is called. One request with crash: true for tenant A, a shared worker running, the same on both transports:</p>
-<p>On Redis the note rolled back and its two messages did not. NoteCreated reached the handler, which looked up note 1598, found nothing, and threw; the retry strategy of part one, two retries, ran it twice more, then parked it in tenant A's failed queue. IndexNote went into the batch handler of part three and was flushed as UPDATE note SET indexed_at = NOW() WHERE id IN (1598), which matched no row and reported no error. One ghost message in the failed queue, one that vanished without a trace, for a note the user never saw.</p>
-<p>On the table nothing reached a handler, because nothing was committed. The messages rolled back with the note, the worker never knew the request happened.</p>
-<p>Messenger has a middleware for the other half of this problem, DoctrineTransactionMiddleware, which wraps the handler in a transaction, and the pattern of writing messages to a table in the business transaction has a name, the outbox. The Doctrine transport on the tenant's own database is an outbox with no relay: the worker reads the same table. On a database-per-tenant deployment that is the strongest argument for the table, and it is not a performance argument.</p>
-<p>A dispatch into the tenant's database is an INSERT plus a pg_notify inside the request's transaction, against an XADD on a Redis connection. Two hundred POST /notes, one at a time, two dispatches per note, no worker running:</p>
-<p>Across four runs of the script the median was 16 to 20 ms on both, with no consistent winner, and the p99 of a php -S process is noise. The two inserts cost the request nothing measurable here, because they commit with the note: one COMMIT, one fsync, where the Redis version has a commit for the note and two round trips for the stream. On a request that already writes to the tenant's database, the queue table is the cheaper dispatch, or at least not the dearer one.</p>
-<p>Sixty notes over the three tenants, round robin, queued while no worker runs, then one shared worker started. The table shows when every note had its processed_at, from the moment the worker was started, and how long the handling itself took, from the first to the last line of the handlers' log.</p>
-<p>The first second of every row is the worker booting, and the --concurrency=4 rows carry four child boots on top, as the previous article measured. The handling span is the number to compare. Sixty notes are a hundred and twenty messages, sixty NoteCreated and sixty IndexNote, and the plain worker handled them in 0.24 seconds from Redis and 0.53 from the table: about 500 against 225 messages per second, with 20 ms of real work per NoteCreated in both. The difference is the five statements a table message costs, BEGIN, SELECT ... FOR UPDATE SKIP LOCKED, UPDATE, COMMIT, then DELETE on ack, against XREADGROUP, XACK and XDEL. It is the same ratio the transport comparison of the previous article found on a single queue.</p>
-<p>The third row is part two's lesson again. With the default tenantConnections=1 the worker closes the connection on every tenant switch, and a worker that polls three tenant tables switches on every poll, not only on every handled message: 147 connects for 60 notes, and the handling took three times longer. Part two measured a reconnect at about 6 ms; multiply by the polls. On the Redis streams the switch cost only the handler, because the polling happened on one Redis connection. On the table, the polling is the switching. tenantConnections has to cover every tenant the worker serves, and section 5 shows what happens when it does not.</p>
-<p>The backends on PostgreSQL say the same thing from the other side: three for the plain worker, one per tenant database, kept across messages; with --concurrency=4, three to five per tenant database, because every child keeps its own.</p>
-<p>A shared worker with no messages to handle polls every placed tenant once per pass, then sleeps for --sleep, one second by default. What a pass costs grows with the tenant count on both brokers, and I expected Redis to win that one by a distance: a stream read is cheap, a SELECT ... FOR UPDATE SKIP LOCKED with a transaction around it is not. So the script places thirty more tenants on a second placement, runs an idle worker for ten seconds on each broker, counts what it did, and then posts five notes for the last tenant of the placement, 1.3 seconds apart, and measures how long each waited.</p>
-<p>With three tenants the brokers behave alike: one pass per second, three reads per pass, a message waits for the rest of the second. With thirty, the table does thirty SELECTs per second, still one pass per second, and a message still waits under a second and a half. Redis does ten XREADGROUPs per second and a message for the last tenant waits three and a half seconds. The pass over thirty streams takes three seconds; the pass over thirty tables, once the connections are open, took 22 to 68 milliseconds in the statement log, about two milliseconds per tenant.</p>
-<p>The reason is in the Redis transport's read. It asks for XREADGROUP ... COUNT 1 BLOCK 1, one millisecond of blocking, meant as a non-blocking poll. On an empty stream the call returned after 99 ms on average over twenty calls, with the Redis default of hz 10: the server releases a client whose block has expired from its periodic timer, which fires ten times a second, so a block of one millisecond lasts until the next tick. On one stream that is invisible, a tenth of a second inside a one-second sleep. On thirty streams it is the whole pass, and the worker never gets to sleep at all: thirty blocked reads, three seconds, straight into the next pass. The worker CPU stays at a third of a second because it is waiting, not working. The timer is the cause and not the network: with CONFIG SET hz 100 the same read returned in 12 ms. It is a server setting, and few teams know their transport's polling rate depends on it.</p>
-<p>The table has its own trap in the fourth row. Thirty tenants against sixteen kept connections means the least recently used one is closed on every switch, and every poll is a reconnect: 299 of them in ten seconds, three times the CPU, and half a second more per message. With tenantConnections=64 the same worker holds thirty backends, polls thirty tables in well under a tenth of a second and sleeps the rest. The rule from section 4 again, now with the number: keep at least as many connections as tenants the worker serves, and size the PostgreSQL side for a worker that holds one backend per tenant, times the number of workers, times the children of a pool.</p>
-<p>What neither broker has here is a wake-up. The previous article measured prefetch_count on RabbitMQ and LISTEN/NOTIFY on PostgreSQL waking a worker on arrival. Thirty tenant databases are thirty connections to listen on, and a PHP worker blocks on one; the Doctrine transport's notify listener is built for one connection and does nothing for this transport, which is why the class above extends the plain Connection and not the PostgreSQL one. A shared worker over many tenants polls, on either broker, and the question is only how much a pass costs. On this evidence the table pass is bounded by SQL, about two milliseconds per tenant with a kept connection, and the stream pass by a timer, a hundred milliseconds per tenant.</p>
-<p>Part three added TenantMiddleware, which sets the tenant for the handlers from the envelope's stamp, because with --concurrency the handlers run in a child process and the listener that sets the tenant runs in the parent. The middleware cleared the context in its finally. On a plain worker, no --concurrency, the listener and the middleware run in the same process, so the middleware cleared what the listener had set, and the first failed message of this part's scenario one killed the worker: the failure transport is doctrine://default, the tenant's own table, and the send ran after the handler, with no tenant left to pick a database.</p>
-<p>The fix is three lines, and it is the same shape as the transport's as(): remember what was set, put it back.</p>
-<p>Part three's scenarios all ran with --concurrency, where the child has nothing to put back and clearing was right. Anything that sets per-message context in a middleware should restore rather than clear, because the same middleware runs in a process that may have set the context for its own reasons.</p>
-<p>Put the queue in the tenant's database when the message is about the tenant's data. A note and the messages about it commit together, or not at all. The ghost message of section 2 is what the Redis stream produces when a request fails after dispatching, and no retry strategy can fix a message about a row that does not exist. The table is an outbox the worker reads directly.</p>
-<p>The request does not pay for it. Two inserts in a transaction that commits anyway cost nothing the median could see, 16 to 20 ms on both brokers over four runs.</p>
-<p>The worker pays about half its message rate, and all of it is SQL. 500 against 225 messages per second with 20 ms handlers. For a queue that carries a few messages per request this is irrelevant; for a queue that carries thousands in a burst, the previous article's numbers apply and the table is the slow option.</p>
-<p>Keep one connection per tenant, in every worker process. On the table the poll is the switch. Below tenantConnections equal to the tenants served, every poll reconnects, three times the CPU and 6 ms per poll. Above it, size PostgreSQL for workers times children times tenants.</p>
-<p>Thirty tenants on Redis streams poll in three seconds, not one. XREADGROUP ... BLOCK 1 waits for the server's timer, 100 ms at hz 10. A tenant's message on a shared stream worker waits that times the tenant count. The table polls thirty tenants in under a tenth of a second. If you stay on the streams, split the tenants over more workers, or raise hz (12 ms per read at 100), and measure.</p>
-<p>Nobody wakes a shared worker. LISTEN/NOTIFY and prefetch_count are one-connection features. A worker over many tenants polls on either broker; --sleep sets the floor and the pass sets the rest.</p>
-<p>Restore, do not clear. Per-message context set in a middleware is put back in finally, because the same code runs in a plain worker next to a listener that owns the context.</p>
-<p>The demo keeps both transports behind one async name: tenant-multi:// for the streams, tenant-doctrine:// for the tables, doctrine://default for a dedicated deployment. For a shared deployment whose messages are about tenant rows, I would run the tables, keep Redis for the placement and the fair-use counters, and move the one high-volume class the previous articles kept talking about onto its own transport and its own worker.</p>
-<p>Source Code: You can find the full implementation and follow the project's progress on GitHub: https://github.com/mattleads/tenant-shared-demo</p>
-<p>If you found this helpful or have questions about the implementation, I'd love to hear from you. Let's stay in touch and keep the conversation going across these platforms:</p>
-<p>Symfony Messenger 8.2 Benchmarks: Redis vs. RabbitMQ vs. PostgreSQL</p>
-<p>Hi, friends, being AI enthusiast, I'm an MBA, CEO and CPO who loves building products. I share my insights here.)</p>
+                <p>Navigating the dairy section at the grocery store is one thing, but when it comes to the canned stuff, how much do you know about the difference between evaporated milk and condensed milk?</p>
+<p>Before we discuss what sets evaporated milk apart from condensed milk, it’s important to discuss their similarities. Evaporated milk and condensed milk are both concentrated liquids made from fresh milk that gets heat-treated until about 60% of the water content is removed. The primary difference between the two is the amount of sugar they contain and their resulting texture.</p>
+<p>Evaporated milk will typically only contain lactose, or the naturally occurring sugars found in milk and dairy products. Condensed milk, on the other hand, contains around 40 to 45% added sugar. That contrast means condensed milk is much thicker (almost syrupy) and has a more pronounced sweet flavor (it’s no wonder it’s often referred to as sweetened condensed milk!), and evaporated milk runs watery in texture and is lighter in taste.</p>
+<p>Because of the extreme differences in the sugar content and consistency, evaporated milk and condensed milk cannot be used interchangeably. There will be a very noticeable difference if you use evaporated milk in a recipe that was written to use condensed milk, or vice versa.</p>
+<p>Using evaporated in a recipe that calls for condensed milk will result in a dessert that is too bland and watery, while using condensed milk in a recipe that calls for evaporated milk can make a dish way too sweet and thick. If your recipe calls for a very small amount (1 to 2 tablespoons) of condensed milk, you could get away with combining a spoonful of evaporated milk mixed with some sugar. But if your recipe needs one whole can of evaporated or condensed milk, be sure to use the correct type.</p>
+<p>If you want to learn more about – and celebrate – the differences between evaporated and condensed milk, make this Tres Leches Cake, which is a fantastic recipe that utilizes the two milks with heavy cream in a luscious cake soak for dessert. For a different dose of double the milk, you’ll want to try this creamy, custardy Vanilla Bean Flan.</p>
+<p>Evaporated milk provides richness and creaminess to dishes that are both sweet and savory. It’s often used to enrich custard-based pie fillings, like Hong Kong Egg Tarts, Delicata Squash Pie, and Pumpkin Pie. To round out your fall table and use up that can of evaporated milk, try the dairy ingredient in dinner recipes like Pumpkin Soup and Creamy Tomato Soup, or macaroni and cheese.</p>
+<p>If you have an unopened can of condensed milk, you can also make dulce de leche with it. One way to go about it is to let it simmer in a pan filled with water for a few hours: Learn how to make it here.</p>
+<p>Cover photo by Patrick Marinello; food styling by Yekaterina Boytsova.</p>
+<p>Justine Lee is a food writer, recipe developer, and culinary consultant based in New York City. In her free time, she is actively on a hunt for a good almond croissant.</p>
+<p>When it comes to stress-free holiday breakfast, a little planning goes a long way.</p>
+<p>See our complete collection of Tips and Techniques posts.</p>
+<p>The best potato flour substitutes for when you run short.</p>
+<p>Facebook
+
+
+
+TikTok
+
+
+
+Instagram
+
+
+
+Threads
+
+
+
+Pinterest
+
+
+
+LinkedIn
+
+
+
+YouTube
+
+
+
+
+
+
+
+
+
+
+Reddit
+
+
+
+
+
+
+
+
+
+Substack</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://hackernoon.com/symfony-multi-tenancy-moving-message-queues-from-redis-to-postgresql?source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.kingarthurbaking.com/blog/2026/10/30/evaporated-vs-condensed-milk" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

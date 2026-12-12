@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Serving a Local LLM to Several Users: Ollama, LM Studio, llama.cpp and vLLM Benchmarked</title>
+    <title>Introducing SynthID Text</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10948.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,58 +15,101 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Serving a Local LLM to Several Users: Ollama, LM Studio, llama.cpp and vLLM Benchmarked</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-11</p>
+        <h1>Introducing SynthID Text</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-12</p>
         
         <div class="article-body">
-            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_cover_fb7158b00d.jpg" alt="Serving a Local LLM to Several Users: Ollama, LM Studio, llama.cpp and vLLM Benchmarked" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://huggingface.co/blog/assets/synthid-text/thumbnail.png" alt="Introducing SynthID Text" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_cover_fb7158b00d.jpg" alt="Serving a Local LLM to Several Users: Ollama, LM Studio, llama.cpp and vLLM Benchmarked" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/synthid-text/thumbnail.png" alt="Introducing SynthID Text" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Stay up to date with AI tools, model releases, and developer workflows that matter.</p>
-<p>When one person chats with a local model, it barely matters which server you run. On one RTX 3090 with the same model file, Ollama, LM Studio and llama.cpp wrote text within about 10 percent of each other, because all three run llama.cpp underneath. That changes when your app sends several requests at once. With four requests, the best setup produced more than three times as much text as the worst, and the cause was a default setting, not the engine. With 32 requests, vLLM produced 2.5 times as much text as the best llama.cpp setup I tested.</p>
-<p>This article puts those numbers side by side and shows which setting to change for your app.</p>
-<p>I ran every test on one machine. The full write-ups, with every command and the raw results, are on homebrewserver.club.</p>
-<p>Ollama, LM Studio and llama.cpp loaded the exact same GGUF files, checked by SHA-256. vLLM cannot run GGUF files well, so it loaded a 4-bit AWQ file of the same model (9.1 GB). Answer quality was not compared.</p>
-<p>The tests ran between 8 and 16 November 2026, and speeds on this machine varied by a few percent from one day to the next. Treat a gap under about 5% as a tie. All of this is one consumer GPU and one model family, so read the numbers as a guide to how the servers behave, not as a ranking for your hardware.</p>
-<p>This is the short prompt with a 512-token answer.</p>
-<p>Ollama and LM Studio both start llama.cpp's llama-server program for each model they load. Ollama has done this since version 0.30, and a comment in its source code says so. On Linux, LM Studio's CUDA runtime is a folder with llama.cpp libraries and a llama-server binary.</p>
-<p>Ollama logs the command it starts when you set OLLAMA_DEBUG=1. When llama.cpp was started by hand with that exact command, in a run next to Ollama, its speed matched Ollama's within 1%. So Ollama adds no speed cost of its own. LM Studio was 5 to 10% slower in this test. The test did not separate whether that came from its llama.cpp build or its other start options.</p>
-<p>For one user, the gap between Ollama and LM Studio was about 0.4 s on a 512-token answer from the 9B model. You would notice it in long answers, and hardly in a chat window.</p>
-<p>A web app rarely sends one request at a time. A chat page, a background summary job and an agent can all call the same model at the same moment. The next test sent four requests at once, each asking for 256 tokens, and measured the total output per second.</p>
-<p>A slot is one request that the server works on at the same time as others. llama-server sets the number of slots with -np (short for --parallel), and Ollama and LM Studio pass their own setting through to it.</p>
-<p>With one slot, the server answers the four requests one after another, so the total stays at the speed of a single request. That is Ollama's default. With four slots, the server puts the four requests through the model together, and the total rose to more than twice that of one slot. That is the default in LM Studio and llama.cpp. vLLM was the fastest at four requests, but it was tested only with the 9B model. Its lead grows with more requests, as the section after next shows.</p>
-<p>For your app, this means that the fourth user of a default Ollama server waits for the first three answers to finish before their own answer starts.</p>
-<p>The obvious fix is OLLAMA_NUM_PARALLEL=4. It worked for the 9B model, though in one of three rounds Ollama still answered at the speed of a single request. With the 27B model, it made Ollama slower than its default.</p>
-<p>The cause is how each server sizes the context, the memory that holds each request's prompt and answer. Ollama picks the context from the GPU's memory: 32,768 tokens on a 24 GB card, according to its docs. With four slots, it gives each slot its own 32,768 tokens, so it started llama-server with a 131,072-token context. The Ollama FAQ says the memory needed grows with the number of parallel requests multiplied by the context length.</p>
-<p>That context did not fit next to the 27B model in 24 GB. ollama ps showed 16% of the model on the CPU, and the total speed fell to 33.1 tokens per second.</p>
-<p>LM Studio and llama.cpp handle it differently. Their four slots share one pool of context:</p>
-<p>The price of LM Studio's default is a short context. Four requests sharing 8,192 tokens leave little room for long documents or a long chat history. If your app sends long prompts, load the model with a larger context.</p>
-<p>In Ollama, setting a smaller context with OLLAMA_CONTEXT_LENGTH next to OLLAMA_NUM_PARALLEL should avoid the spill to the CPU. The test did not try this, so measure it on your own card.</p>
-<p>The last test went further, from 1 to 32 requests at once, with the 9B model. It compared vLLM, a server built to serve one model to many users, with llama.cpp at its defaults and with more slots. Ollama and LM Studio were tested only up to four requests, so they are not in this table.</p>
-<p>With its defaults, llama-server chose four slots by itself, so it worked on four requests and queued the rest. Its total stayed near 330 tokens per second from 4 requests to 32. Setting -np 16 or -np 32 roughly doubled the total at 16 requests.</p>
-<p>vLLM's lead came from each request running faster inside a large batch. At 32 requests, each vLLM request generated about 61 tokens per second, against about 27 on llama.cpp with 32 slots. vLLM's README names the two techniques behind this: PagedAttention, which stores each request's working memory in small blocks, and continuous batching, which adds new requests to the batch the GPU is already working on.</p>
-<p>Total output tells you how much work the server does. The wait for the first word tells you how the app feels to the user behind the last request:</p>
-<p>For a web app, that is 22.5 seconds of spinner before any text appears. Long prompts make every wait longer, on both servers. With eight requests of about 4,120 tokens each, the last request waited 7.9 s on vLLM and 8.8 s on llama.cpp with 32 slots.</p>
-<p>If you set the slots yourself, the llama-server README lists three options that work together:</p>
-<p>If you run an older llama.cpp, update first. Four requests at once ran 14 to 22% faster on v1.0.0 than on the build from five days earlier, while one request stayed the same. The most likely reason is a new CUDA kernel in v1.0 for steps of 2 to 24 tokens on RTX 30-series and newer cards.</p>
-<p>vLLM's throughput comes with two costs that matter on a shared machine.</p>
-<p>It reserves most of the GPU. By default, vLLM takes 92% of the card's memory before it loads anything, and fills what the model does not need with cache. With a desktop and a browser holding about 2 GiB, vLLM refused to start:</p>
-<p>Setting --gpu-memory-utilization 0.6 alone was not enough with this model, because the default limit of 256 sequences needed more cache than fit. Adding --max-num-seqs 32 fixed it. With both settings, vLLM held 12.7 GiB and kept the same speeds. llama.cpp works the other way: it sizes its cache from -c and -np and never asked for more than 15.1 GiB in this test.</p>
-<p>It starts slowly. llama-server answered requests 2 to 5 s after its container started. vLLM compiles the model before it serves anything. That took 72 s with its compile cache already on disk, and 173 s on the first start without it. Changing a vLLM argument triggered a fresh compile.</p>
-<p>It also needs a different model file. vLLM loads Hugging Face safetensors, so a 4-bit model is a separate AWQ or GPTQ upload. The AWQ file here was 9.1 GB against 5.7 GB for the GGUF, because its recipe leaves some layers unquantized. Check the file size, not only "4-bit", when you size a model for your card.</p>
-<p>All four servers have an OpenAI-compatible API under /v1, so the same client code works with each one. You change the base URL and the model name. These are the ports used in the tests:</p>
-<p>In Node.js with the openai package, that looks like the sketch below. The measurements came from a Python test client, and this snippet was not part of them:</p>
-<p>Qwen3.5 thinks before it answers unless you turn it off. The tests sent "chat_template_kwargs": {"enable_thinking": false} in the request body to vLLM and llama.cpp.</p>
-<p>None of the servers asked for a password in these tests. llama-server also warned at start-up that its CORS rule allowed all origins. Bind the port to 127.0.0.1, as in the table, and set --api-key on llama.cpp or vLLM if anything else on your network can reach it.</p>
-<p>Before you choose, count how many requests your app really sends at the same moment. Log the timestamps for a day, or count the parallel calls your agent makes per user action. If that number is one, any of these servers will do. If it is four or more, the slot setting will change your users' wait more than the choice of engine.</p>
-<p>Not for one request with the same settings. Ollama runs llama.cpp's own server, and the two were within 1% when started with the same command. llama.cpp was faster with four requests at once, because it starts four slots by default and Ollama starts one.</p>
-<p>Ollama gives each parallel request its own full context. With four slots on a 24 GB card, that was 131,072 tokens, which pushed 16% of a 27B model onto the CPU. A smaller context may avoid that, but this test did not measure it.</p>
-<p>When many requests arrive together. At 32 requests, vLLM produced 2.5 times the output of llama.cpp with 32 slots and kept every first-word wait under a second. For one request at a time, llama.cpp was 5% faster and started in seconds instead of more than a minute.</p>
-<p>Usually not. All four serve OpenAI-compatible endpoints under /v1, so you change the base URL and the model name.</p>
-<p>Get the freshest news and resources for developers, designers and digital creators in your inbox each week</p>
+                <p>Do you find it difficult to tell if text was written by a human or generated by
+AI? Being able to identify AI-generated content is essential to promoting trust
+in information, and helping to address problems such as misattribution and
+misinformation. Today, Google DeepMind and Hugging
+Face are excited to launch
+SynthID Text in Transformers
+v4.46.0, releasing later today. This technology allows you to apply watermarks
+to AI-generated text using a
+logits processor
+for generation tasks, and detect those watermarks with a
+classifier.</p>
+<p>Check out the SynthID Text
+paper in Nature for the
+complete technical details of this algorithm, and Google’s
+Responsible GenAI Toolkit
+for more on how to apply SynthID Text in your products.</p>
+<p>The primary goal of SynthID Text is to encode a watermark into AI-generated text
+in a way that helps you determine if text was generated from your LLM without
+affecting how the underlying LLM works or negatively impacting generation
+quality. Google DeepMind has developed a watermarking technique that uses a
+pseudo-random function, called a g-function, to augment the generation process
+of any LLM such that the watermark is imperceptible to humans but is visible to
+a trained model. This has been implemented as a
+generation utility
+that is compatible with any LLM without modification using the
+model.generate() API, along with an
+end-to-end example
+of how to train detectors to recognize watermarked text. Check out the
+research paper that has
+more complete details about the SynthID Text algorithm.</p>
+<p>Watermarks are
+configured using a dataclass
+that parameterizes the g-function and how it is applied in the tournament
+sampling process. Each model you use should have its own watermarking
+configuration that should be stored securely and privately, otherwise your
+watermark may be replicable by others.</p>
+<p>You must define two parameters in every watermarking configuration:</p>
+<p>The keys parameter is a list integers that are used to compute g-function
+scores across the model's vocabulary. Using 20 to 30 unique, randomly
+generated numbers is recommended to balance detectability against generation
+quality.</p>
+<p>The ngram_len parameter is used to balance robustness and detectability; the
+larger the value the more detectable the watermark will be, at the cost of
+being more brittle to changes. A good default value is 5, but it needs to be
+at least 2.</p>
+<p>You can further configure the watermark based on your performance needs. See the
+SynthIDTextWatermarkingConfig class
+for more information.</p>
+<p>The research paper
+includes additional analyses of how specific configuration values affect
+watermark performance.</p>
+<p>Applying a watermark is a straightforward change to your existing generation
+calls. Once you define your configuration, pass a
+SynthIDTextWatermarkingConfig object as the watermarking_config= parameter
+to model.generate() and all generated text will carry the watermark. Check out
+the SynthID Text Space for
+an interactive example of watermark application, and see if you can tell.</p>
+<p>Watermarks are designed to be detectable by a trained classifier but
+imperceptible to humans. Every watermarking configuration you use with your
+models needs to have a detector trained to recognize the mark.</p>
+<p>A
+Bayesian detector class
+is provided in Transformers, along with an
+end-to-end example
+of how to train a detector to recognize watermarked text using a specific
+watermarking configuration. Models that use the same tokenizer can also share
+watermarking configuration and detector, thus sharing a common watermark, so
+long as the detector's training set includes examples from all models that share
+a watermark.</p>
+<p>This trained detector can be uploaded to a private HF Hub to make it accessible
+across your organization. Google’s
+Responsible GenAI Toolkit
+has more on how to productionize SynthID Text in your products.</p>
+<p>SynthID Text watermarks are robust to some transformations, such as cropping
+pieces of text, modifying a few words, or mild paraphrasing, but this method
+does have limitations.</p>
+<p>SynthID Text is not built to directly stop motivated adversaries from causing
+harm. However, it can make it harder to use AI-generated content for malicious
+purposes, and it can be combined with other approaches to give better coverage
+across content types and platforms.</p>
+<p>The authors would like to thank Robert Stanforth and Tatiana Matejovicova for
+their contributions to this work.</p>
+<p>Watermarking LLM-generated text with SynthID Text</p>
+<p>I applied the WM to LLama2 and used the availably trained detector  named "joaogante/dummy_synthid_detector".The output is return probability, not 1 (watermarked) or 0 (unwatermarked).Could you help me with threshold and how to train the detector?</p>
+<p>Watermarking LLM-generated text with SynthID Text</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.sitepoint.com/serving-a-local-llm-to-several-users-ollama-lm-studio-llama-cpp-and-vllm-benchmarked/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://huggingface.co/blog/synthid-text" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

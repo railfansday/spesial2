@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Formal verification of Elixir&#x27;s set-theoretic types</title>
+    <title>Build specialized multimodal models with LFM3</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9999.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,177 +15,50 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Formal verification of Elixir&#x27;s set-theoretic types</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-11</p>
+        <h1>Build specialized multimodal models with LFM3</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-12</p>
         
         <div class="article-body">
+            <img src="https://cdn-uploads.huggingface.co/production/uploads/644249b08443bce4c9890a0f/wEKXxH6qGa7vmHjn5KA-W.png" alt="Build specialized multimodal models with LFM3" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://cdn-uploads.huggingface.co/production/uploads/644249b08443bce4c9890a0f/wEKXxH6qGa7vmHjn5KA-W.png" alt="Build specialized multimodal models with LFM3" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Elixir v1.21.0-rc.0 shipped last week and, with it, we have
-formally verified that the implementation of Elixir’s type operations
-satisfies 150 laws. During this process, we wrote more than 95k lines
-of code in Lean’s tactic language (used for proofs) and found more than
-a dozen bugs along the way.</p>
-<p>The laws are written with Lynx,
-a project we announced last week. Since then, it was used to find bugs in
-Decimal, the Erlang
-compiler,
-and Hex’ dependency solver.</p>
-<p>This article focus on the type system laws and the journey that brought them
-to life. The proofs are available on GitHub.
-We have also published a summary with all of the laws and their
-notation.</p>
-<p>At Dashbit, we help startups and enterprises adopt and grow their Elixir teams. We work with a limited number of clients and use our shared experiences to improve the Elixir ecosystem. Get in touch to learn how our team of experts can take your use of Elixir to the next level.</p>
-<p>Elixir has set-theoretic types, built on top of fundamental set
-operations such as unions, intersections, negations, and differences.
-Each type, such as binaries, atoms, maps, lists, and functions, denotes
-a set of values. If you are interested in the implementation details,
-you can watch my ElixirConf 2026
-keynote, where I livecode the basic building blocks of set-theoretic types.</p>
-<p>Since types are sets, the operations on them must obey the laws of sets.
-For example, assuming term() is the top type, none() is the bottom
-type, and == means both types denote the same set:</p>
-<p>intersection(a, negation(a)) == none() - the intersection of
-a type a with its negation is the bottom type</p>
-<p>union(a, negation(a)) == term() - the union of a type a with
-its negation is the top type</p>
-<p>union(a, b) == union(b, a) - union is commutative</p>
-<p>union(a, intersection(a, b)) == a - union absorbs intersection</p>
-<p>negation(union(a, b)) == intersection(negation(a), negation(b)) -
-De Morgan’s law</p>
-<p>And 36 other set-theoretic laws. Some of them need adjusting for gradual
-types: dynamic() and not dynamic() is not none(), so for those we state
-the laws on their bounds.</p>
-<p>While our implementation is based on papers which have been peer reviewed
-and whose theory has been proven sound, how can we guarantee that the
-implementation itself satisfies the fundamental laws above?</p>
-<p>Lynx is a
-new open source project for formally verifying Erlang/Elixir code.
-The general idea is that you write laws in Erlang/Elixir, Lynx automatically
-translates both your source code and the laws to Lean, and you write the
-proofs in Lean. This allows us to reason about the actual implementation,
-instead of a separate model which can drift apart from the code.</p>
-<p>I started Lynx with the goal of verifying the type system implementation.
-Assuming there are no bugs in Lynx’s translation, in how it models the Erlang
-runtime, or in Lean’s kernel, the laws hold for the code running in production.</p>
-<p>Once the foundation of Lynx was in place, I began stating the simplest laws
-of our type system, such as the ones above, and had the coding agent write
-the proofs. The agent would often find limitations in Lynx, such as Erlang/OTP
-operations which we had not yet implemented, which we addressed as we went.</p>
-<p>Over the course of two weeks, I stated increasingly complex laws, and the
-proofs uncovered several bugs in Elixir’s implementation along the way.
-Here are some examples:</p>
-<p>Applying functions in negation form skipped the arity check:
-the type “all functions, except the unary ones which are not (integer() -> integer())“
-includes every binary function, yet applying it to a single integer returned
-integer() instead of an arity error. This was a soundness bug: the type
-system would accept a call which fails at runtime</p>
-<p>Putting a key into maps with negations dropped the key:
-putting b: binary() into %{..., b: atom()} and not %{..., a: integer()} returned
-a type which included the empty map, so the result no longer guaranteed the key :b
-was there at all</p>
-<p>Nullary functions in negation form could not be called:
-not all bugs were soundness bugs. The type fun(0) and not (-> integer()) holds every
-nullary function which does not always return an integer, all of which can be
-called without arguments, yet applying it reported a bad argument error</p>
-<p>Along the way, I also augmented Lynx with profiling and the ability to
-check proofs with multiple kernels, which I used to speed up checking
-the proofs and to check them independently.</p>
-<p>The set-theoretic laws are only 41 of the 150 laws we have written.
-So what are the other ones about?</p>
-<p>Our composite types also define operations to project and update them. For example,
-if you have a tuple type, such as {:ok, integer()} or {:error, atom()}, we need
-a type operation to fetch an element of the tuple: elem(type, 1) must return
-integer() or atom(). Similarly, we have operations for fetching, putting, and
-deleting map keys, inserting and deleting tuple elements, applying functions,
-and more.</p>
-<p>The remaining 109 laws are about these operations (64 for maps, 36 for tuples,
-and 9 for functions), and they fall into a handful of categories:</p>
-<p>Soundness: the result of an operation must include every value the
-corresponding runtime operation may return. This is the sense in which we use
-“sound” throughout the rest of this article</p>
-<p>Algebraic laws: the operations must agree with each other. Fetching an element
-after replacing it returns the new value, deleting an element after inserting it
-gives the original tuples back, putting the same key twice is the same as
-putting it once, and so on</p>
-<p>Monotonicity (a ⊆ b implies op(a) ⊆ op(b)): if type a is a subtype of type
-b, then updating a returns a subtype of updating b. For example, if
-map1 ⊆ map2 and value1 ⊆ value2, then Map.put(map1, key, value1) must be a
-subtype of Map.put(map2, key, value2). Without monotonicity, giving more precise
-types to the type checker could make it report new errors</p>
-<p>The gradual guarantee, introduced by Siek et al.
-(2015), which describes how
-changing the precision of type annotations should affect a program’s behavior.
-In our case, if an operation succeeds on a type, it must also succeed on any less
-precise type (for example, one with more dynamic() in it), returning a less
-precise result. We also prove that operations on gradual types agree with the same
-operations on their upper and lower bounds</p>
-<p>Most of our bugs were actually related to maps and to monotonicity, either with
-respect to subtyping or with respect to precision (i.e. the gradual guarantee).
-Elixir uses maps to represent both records/structs and dictionaries and our
-implementation uses several optimizations to ensure they remain efficient. These
-optimizations introduced many bugs which we have ironed out as part of this release.</p>
-<p>While this process has found bugs in Elixir’s type system, not all bugs were
-found the same way.</p>
-<p>First of all, the community has been running different fuzzers on Elixir’s
-repository since July, which has found many bugs and low-hanging fruits.
-That work predates our proofs.</p>
-<p>Furthermore, before proving a law, we would first test it: the coding agent
-would fuzz the law against Elixir, looking for counterexamples, and that, by
-itself, has found several bugs, such as tuple_insert_at/3 crashing on
-unions with empty tuples!
-This should come as no surprise: giving your agent time and tools to find bugs
-is quite likely to uncover bugs indeed!</p>
-<p>However, there were also cases where, after all of the testing and fuzzing
-above, we still could not prove a law, and those turned out to be bugs too,
-uncovered by the failed proof attempts.</p>
-<p>Now with the laws in place, they yield several benefits:</p>
-<p>The theory comes with proofs in the literature, and we now know the
-implementation of many of our type operations is sound and satisfies
-the laws from that literature too</p>
-<p>When there are new bug reports, we can ask ourselves “are we missing a
-law?”. If so, once we state and prove it, we know every instance of said
-bug is fixed, not just the one reported</p>
-<p>We have a huge amount of confidence when optimizing code. In such cases,
-it is easy to overshoot and drop guarantees like monotonicity or, even
-worse, soundness. Now the laws stay the same, and we must update the proofs
-before merging</p>
-<p>However, there are some limitations worth keeping in mind:</p>
-<p>Implementation coupling: because the proofs are based on the implementation,
-any change to the implementation may require updating proofs, even when the
-laws stay the same. This is a fundamental limitation in Lynx and one worth
-keeping in mind, especially for those coming who rely on tests and property-
-based testing</p>
-<p>Checking time: our test suite for set-theoretic types runs in less than 4 seconds,
-the proofs take roughly 4 minutes to check</p>
-<p>Abundance of laws: stating the laws of Elixir’s type system was relatively
-straightforward due to the abundance of laws in the literature.
-For other systems, laws may not be as easy to come by, and experiments seem to
-point out that simply asking your agent to “write proofs” is not a blanket rule
-for better software</p>
-<p>Bugs still exist: even though we have written several laws, the proofs only
-cover what the laws state. The laws do not say anything about how the type
-checker uses the set-theoretic types, and bugs may still exist there</p>
-<p>Elixir’s type system is now backed by 150 laws, proved on its actual
-implementation. Our proof attempts found bugs which the fuzzers had
-not, including soundness bugs, and those are fixed in v1.21.0-rc.0.
-Along the way, proofs helped us turn “we have not found a counterexample”
-into “there is no counterexample” for the laws we stated.</p>
-<p>Perhaps more importantly, the laws give us a safety net going forward.
-After v1.20.0-rc.0 was released, a user has reported performance regressions
-on the new version. We have merged several optimizations, such as checking
-disjointness of maps and tuples lazily, and we updated the proofs alongside
-them, to confirm our changes preserve the guarantees above.</p>
-<p>To our knowledge, few type systems used in production have had their core
-implementation formally verified against laws from the literature, and we
-are proud Elixir is now one of them.</p>
-<p>If you want to verify your own Erlang/Elixir code, give Lynx a
-try.</p>
-<p>Made with <3 using the Elixir programming language.</p>
+                <p>LFM3 is our new generation of Liquid Foundation Models (LFMs), built to be the starting point for specialized intelligence. It brings text, vision, audio, omni, and decision models onto one shared backbone, all in the 2B parameter range. This means you can pick the model for your modality, fine-tune it on your own data on a single GPU, and deploy it where your application runs.</p>
+<p>LFM3 brings four main changes compared to our previous LFM2 family:</p>
+<p>LFM2 showed that a hybrid of short convolutions and attention can run fast on-device without sacrificing quality. For LFM3, we used our hardware-in-the-loop architecture search to redesign that architecture for agentic use cases, which need more capability per parameter and fast inference over long contexts. The search now covers 14 device and backend combinations, from phones and a Raspberry Pi 5 to laptops, cloud CPUs, GPUs, and the Qualcomm Hexagon NPU.</p>
+<p>LFM3-1.7B-Base has 24 layers and four main changes:</p>
+<p>The payoff shows at long context. Per parameter, LFM3-1.7B matches LFM2-1.2B on short prompts across edge devices, and with 8K tokens in context it is about 25% faster. LFM3-1.7B-Base was pre-trained on 22T tokens with the same 128K vocabulary as LFM2.5-8B-A1B. The final 3.5T tokens are a mid-training stage on curated data with a larger share of agentic traces and tool calls, which also extends the context window to 256K tokens.</p>
+<p>Every LFM3 model branches from LFM3-1.7B-Base. Instead of running one large general-purpose model, you pick the one that fits your inputs, customize it, and run it on-device.</p>
+<p>The vision and audio models also get two new in-house encoders:</p>
+<p>Each model runs in transformers. The snippets below come from the model cards, which also list the other inference engines each model supports.</p>
+<p>Reach for LFM3-1.7B when you need local agents, tool calling, structured outputs, or a base for domain-specific fine-tuning. It is post-trained to run in agentic harnesses such as Hermes Agent, Pi, and OpenClaw. It outperforms its predecessor, LFM2.5-2.6B, with 35% fewer parameters, and the biggest gains are on agentic tasks: on WebArena-Verified, it scores 38.42 against 3.02, and it even beats Qwen3.5-9B on long tasks in browsers and business apps. You can find more details in the LFM3-1.7B model card.</p>
+<p>To run LFM3-1.7B, install the latest version of transformers:</p>
+<p>For local agent setup, see the Agent Harnesses guide.</p>
+<p>Reach for LFM3-VL-2B when you need on-device visual understanding. It is the first LFM vision model that takes video as input; it reasons step by step before it answers, and it finds objects and reasons about how they are placed, a strong foundation for robotics. Compared with LFM2.5-VL-3B, it has fewer parameters (1.9B against 3.1B) yet raises the average across 62 vision benchmarks from 57.6 to 71.4, on par with Gemma 4 12B, a model more than six times larger. You can find more details in the LFM3-VL-2B model card.</p>
+<p>To run LFM3-VL-2B, install transformers>=5.21.0 with its vision dependencies:</p>
+<p>See the LFM3-VL-2B model card for tool calling, tool search, and on-device inference with llama.cpp.</p>
+<p>Reach for LFM3-Audio-2B when you need voice chat, speech recognition, speech synthesis, or translation across 18 languages on a laptop or edge device. It takes text or audio as input and responds with text, speech, or both, and it can turn spoken requests into tool calls. Compared with LFM2.5-Audio-1.5B, it uses a new in-house audio encoder and speech codec, speaks with higher quality (UTMOSv2 3.83 against 3.22), and adds audio understanding, general-purpose audio reasoning, and tool calling. You can find more details in the LFM3-Audio-2B model card.</p>
+<p>To run LFM3-Audio-2B, install transformers>=5.20.2 with its audio dependencies:</p>
+<p>Load the model and processor directly from the Hugging Face Hub:</p>
+<p>Then ask a question aloud and get a reply in text and speech:</p>
+<p>See the LFM3-Audio-2B model card for live speech recognition, speech synthesis, audio understanding, and tool calling.</p>
+<p>Reach for LFM3-Omni-2B when you need one on-device model that sees, listens, and talks back, in place of a separate ASR model, vision-language model, LLM, and TTS model. It can answer spoken questions about an image, watch and listen to a video together, and turn what it sees and hears into tool calls. It is our first omni model, with text, vision, and audio input and both text and speech output, and it keeps the core capabilities of the standalone LFM3 models, including visual question answering, speech recognition, speech synthesis, and instruction following. Like LFM3-Audio-2B, it speaks through LiquidCodec, which turns generated tokens into speech faster than real time, so spoken replies stream as the model generates them. On audio-visual video understanding, it beats models up to 10.7B parameters, such as Qwen2.5-Omni-7B, on Daily-Omni, WorldSense, and AV-SpeakerBench. You can find more details in the LFM3-Omni-2B model card.</p>
+<p>To run LFM3-Omni-2B, install transformers>=5.20.2 with its vision and audio dependencies:</p>
+<p>Then ask a question about a photo by voice:</p>
+<p>See the LFM3-Omni-2B model card for speech output, video with its soundtrack, and tool calling.</p>
+<p>Reach for the d1 models when you need fast, structured decisions instead of generated text. Give them a situation (a support ticket, an invoice, an app screen, a photo, a voice note) and a list of questions, and they answer all of them in a single forward pass, each with a calibrated probability. Beyond yes/no, choices, and scores, they can now point at objects, read values from documents, estimate numbers with a range, and pick every option that applies. You can find more details in the model cards for d1-2B and d1-omni-2B.</p>
+<p>To run d1-2B, install transformers>=5.19 with its vision dependencies:</p>
+<p>Then load d1-2B and ask it several questions about one support ticket in a single pass:</p>
+<p>For brevity, we only include the example for d1-2B. See the d1-omni-2B model card for audio clips and spoken questions.</p>
+<p>LFM3 is built to be specialized. Frontier models are powerful generalists, but they are not necessarily experts in your use case. LFM3 packs extra capacity into a small, fast model, so a short fine-tune can turn it into a reliable expert on your task, with your data, terminology, and tools. Because it is small, you can deploy the fine-tuned model where your application runs, from devices to private infrastructure to the cloud.</p>
+<p>Every model can be fine-tuned on a single GPU, and these notebooks walk you through a complete task for the text, vision, audio, and omni models, from data preparation to evaluation.</p>
+<p>We adapt LFM3-VL-2B into three complementary robotics models for orchestration, navigation, and manipulation. The orchestrator operates a robot arm through tool calls: it grounds objects by pointing, measures them with depth tools, invokes motion planners, and checks outcomes in subsequent camera images. The navigator follows route descriptions using recent RGB observations, predicting spatial targets and a waypoint trajectory in just five tokens. The manipulation VLA maps images, language, and robot state to eight-step chunks of continuous actions in a single forward pass. Jointly trained across 15 embodiments, the VLA achieves 96.2% average success across the four LIBERO suites and 45.7% on RoboCasa-GR1 tabletop tasks, generating action chunks in under 50 ms on a Jetson AGX Orin with TensorRT FP16. These results highlight LFM3-VL-2B as a compact foundation for robotics, spanning high-level planning to low-level control with real-time action generation on embedded hardware.</p>
+<p>Watch LFM3-VL-2B handle perception, navigation, and manipulation in this demo video.</p>
+<p>All LFM3 models are open-weight and available on Hugging Face today:</p>
+<p>If you use this work, please cite the release blog:</p>
+<p>it change how local first can be ! increible</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dashbit.co/blog/formal-verification-of-elixir-set-theoretic-types" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://huggingface.co/blog/LiquidAI/lfm3" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
