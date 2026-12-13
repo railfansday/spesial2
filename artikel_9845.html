@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Transformers Model Integration Contracts</title>
+    <title>How to Use Docker Sandboxes with Aider</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9845.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,142 +15,83 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Transformers Model Integration Contracts</h1>
+        <h1>How to Use Docker Sandboxes with Aider</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-13</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/transformers-mic/mic-logo.png" alt="Transformers Model Integration Contracts" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://www.docker.com/app/uploads/brand/social/docker-og-default.png" alt="How to Use Docker Sandboxes with Aider" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/transformers-mic/mic-logo.png" alt="Transformers Model Integration Contracts" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://www.docker.com/app/uploads/brand/social/docker-og-default.png" alt="How to Use Docker Sandboxes with Aider" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>On July 30, 2026, Transformers enabled PyTorch's scaled dot-product attention
-(SDPA) for T5. As a side effect, UMT5's decoder could attend to future tokens.
-During training, it could peek at the answer it was supposed to predict.
-Nothing crashed, and the bug stayed in main for almost two months.</p>
-<p>When we later replayed those commits, a small UMT5 model running on CPU flagged
-it on every one of them. This post is about that model and the tests built
-around it.</p>
-<p>Transformers supports over 750
-model types, and its test suite is big: 88,000+ CPU tests on main, plus
-200,000+ GPU tests in a daily run. Model tests are only part of it: we also
-test pipelines, training, distributed execution, quantization and attention
-kernels.</p>
-<p>The integration tests load real checkpoints and exercise the model's API on
-real hardware. Running all of that on every PR would mean keeping a lot of GPUs
-busy all day long, which isn't practical. By the time a scheduled run finds a
-regression, it may already be in main.</p>
-<p>Our approach is to shrink the model instead. We build a fixture: a small
-model made from the real checkpoint's configuration, with fewer and narrower
-layers but every kind of layer it has, and its tokenizer and processor files
-unchanged. It is published once, then reused. We run "fast integration tests"
-against it on a cheap CPU runner. In our
-CPU study,
-the experimental UMT5 fixture used 66 MB of weights; the source checkpoint
-is 1,227 MB.</p>
-<p>This also covers very large models: some don't fit on our standard GPU
-runners, but their fixtures run on CPU.</p>
-<p>Model integrators already build tiny test models (Transformers' tiny-random-*
-checkpoints). We wanted a common recipe, and
-checks that go beyond loading the model and running a forward pass. The UMT5
-bug would have passed a forward pass just fine.</p>
-<p>Fixtures won't replace full integration tests, but on PRs they give us a
-chance to catch bugs before they reach main.</p>
-<p>transformers-mic is a proposed
-standard for packaging these tests. A Model Integration Contract (MIC) has
-three parts:</p>
-<p>The contract holds if running the usage path on the fixture still produces the
-baselines.</p>
-<p>A contract covers an architecture and a usage path, not a single checkpoint:
-compatible checkpoints can share a fixture, while each keeps its own expected
-results. We publish them in huggingface-mic.</p>
-<p>For example, the SmolLM contract generates from prompts such as "The capital
-of France is" and compares its token IDs with a recorded answer. After loading
-the model and tokenizer, the generation code is, simplified to one prompt:</p>
-<p>It also compares training loss, checks that gradients are finite and verifies
-that an optimizer step changes the weights. See the full
-usage.md.</p>
-<p>A fleet dataset
-on the Hub pins each MIC to a frozen revision, along with the package versions
-used to record its baselines. Each CI run records the fleet revision it
-used, so we can reproduce it later.</p>
-<p>On a PR, we pick MICs based on the files the patch changes.</p>
-<p>We replayed frozen MICs over five months of Transformers commits. The small
-UMT5 fixture flagged the regression from its introduction on July 30, 2026
-until its fix on September 28.
-Label log-probabilities differed from the reviewed baseline by 1.22 and training
-loss by about 0.20.</p>
-<p>One detail mattered: the contract used SDPA, the default attention path.
-Running only the eager attention variant missed the bug. A fixture only
-helps if it goes through the same code as the real checkpoint.</p>
-<p>We then reverted the fix on a proof branch in Transformers' CI. The check
-failed with the same differences, and the selected T5 contract's runner step
-took 13.4 seconds on CPU, excluding setup.</p>
-<p>The replay results
-and the CI demo
-have the measurements and reproduction details.</p>
-<p>The first recipe was simple: make the dimensions smaller and keep fewer
-layers. That wasn't enough for mixed architectures. Keeping two layers is no
-use if both use sliding attention and the full-attention layers disappear.</p>
-<p>We also keep the original weights file format. Otherwise we would skip the
-conversion code that runs when a user loads the real checkpoint.
-The full recipe
-has more detail.</p>
-<p>The Llama 4 Scout shrink report
-shows what this looks like on a big model. 108.6 billion parameters become 44.7
-million. The vision stack goes from 34 layers to 2 and the language stack from
-48 to 4, keeping the checked layer kinds and MoE routing style.</p>
-<p>Our CLI, tmic, creates the contract and builds the fixture. For a new
-model, an LLM drafts the usage code and manifest, and CPU and GPU runs measure
-the candidate baselines. The LLM drafts; it doesn't approve. Changed
-expectations require human review.</p>
-<p>To try it on your machine, use your source checkpoint in place of org/model:</p>
-<p>It drafts the contract, builds the fixture and records its baselines on your
-machine, asking you to review each step, and stops before uploading anything.
-For a new model, the draft comes from an LLM through Inference Providers, billed
-to your own account (--bill-to ''). The
-CLI docs
-cover the individual steps.</p>
-<p>We used agents to build MICs across model families. When they hit an edge
-case, we fixed the recipe itself rather than the one fixture, with help from
-model experts. The published models and remaining gaps are in the
-coverage space.</p>
-<p>With random weights, our Whisper fixture barely responded to changes in
-the audio. It ran, but that made it a poor test of the audio path.</p>
-<p>So we trained it on a few tones paired with words such as "red" and "green".
-We weren't teaching it speech recognition, just making audio changes visible
-in its outputs. In our weight-initialization study,
-the random Whisper fixtures caught 18 of 24 injected faults. The overfit
-fixtures caught all 24.</p>
-<p>That gives us two ways to build the weights:</p>
-<p>The Whisper result doesn't settle which is better. Those were synthetic
-faults, and we haven't found a real regression caught only by the overfit
-version. Both versions missed an assisted-decoding bug that the real Whisper
-checkpoint exposed.</p>
-<p>So we keep random weights when they pass the checks, and overfit when we need
-better sensitivity or readable answers. Training takes seconds, but it is one
-more step that can fail to converge, and one more thing to maintain. The comparison
-has the results for both.</p>
-<p>As of November 1, 2026, the MIC job in Transformers CI
-reports failures without blocking PRs. Whether it should block depends on
-things we haven't measured yet:</p>
-<p>We also don't know how many bugs, like the Whisper assisted-decoding one, only
-show up with real weights, or whether overfitting catches real bugs that random weights miss.</p>
-<p>Coverage is still partial, across model families and the APIs people use.
-When a regression slips through, we can add the missing usage path and replay
-it on the broken and fixed versions. We'll keep existing tests until their
-coverage is accounted for.</p>
-<p>Finally, we'd like to link original Hub model pages to their MICs, so a
-developer or an agent using a checkpoint could start from an example tested on
-that checkpoint, its environment and its expected outputs.</p>
-<p>Want to help? Pick an uncovered model from the
-coverage space, try
-the tmic workflow,
-and contribute a usage path or review a generated contract.</p>
-<p>MIC contract coverage of Transformers model types</p>
-<p>t5/umt5 in a blog post in 2026, never thought I’d see the day 😍</p>
-<p>MIC contract coverage of Transformers model types</p>
+                <p>To run Aider in Docker Sandboxes, create a shell sandbox with the docker.io/sbx/shell-credentials kit, approve its credential request, and store an Anthropic API key with sbx secret set; the key itself never enters the sandbox. Create the sandbox with --clone, so nothing Aider writes, Git hooks included, lands in the repository on your machine.</p>
+<p>The second sentence matters because Docker Sandboxes gives you two ways to mount a repository, and I measured both. In direct mode, a post-commit hook written from inside the sandbox ran on my Mac at my next ordinary commit, and git status did not list it. With --clone, the same write never left the VM, and Aider’s commit came back through git fetch for review.</p>
+<p>I’m a Docker Captain, and everything below comes from two runs on 3 and 4 November 2026: sbx 0.51.0, released on 3 November, Aider 0.86.2 and Claude Sonnet 5.5, on an Apple silicon Mac. Output blocks are copied from my run log, and # ... marks lines I cut. Commands are the ones I ran, without my logging wrappers, with home paths shortened to ~.</p>
+<p>Aider is an open-source AI pair programmer that runs in your terminal. It edits files in your repository and commits each change with a message of its own. By default it also suggests shell commands and runs the ones you confirm. Scripted runs add --yes-always, and from then on every confirmation is a yes. Whatever Aider runs, it runs with the rights of the process that started it.</p>
+<p>Most people run it in one of three ways today. On the host, nothing stands between Aider and your home directory, SSH keys included. In a container, Aider’s own Docker image bind-mounts your repository read-write, .git included, and takes the API key on the command line, so the key sits inside the container where any command Aider runs can read it. The container also shares your host’s kernel. A virtual machine has a kernel of its own, but you build the image and carry the commits back yourself.</p>
+<p>Docker Sandboxes runs each agent in a microVM with a separate kernel. Outbound traffic passes through a proxy on your host that adds the API key to each request, and in Docker’s words, “the raw credential values never enter the VM.” With --clone your repository is mounted read-only, and the agent’s commits come back through git fetch. In my run a new sandbox answered its first command in about two seconds.</p>
+<p>An agent run with --yes-always approves its own actions. The sandbox decides what those approvals can reach.</p>
+<p>Clone mode, from an empty start to a commit you can review. Replace the repository path and the request with yours:</p>
+<p>I ran this sequence on 4 November, in clone mode with the credentials kit, on a fresh clone of the same repository at the commit before the change. Inside, the key variable was the same 13-character placeholder, and the API answered 200. Aider committed in its own clone. My working tree stayed where it was until I fetched:</p>
+<p>One trap the direct-mode steps never showed: the commit came back authored as “Your Name”. The clone’s own .git/config holds that placeholder identity, so set yours with the two git config lines before the first commit. I added them after this commit and read them back, so Aider’s commit above predates them. With --yes-always answering every confirmation, I also pass --no-check-update and --analytics-disable, so nothing else gets a yes.</p>
+<p>The steps below were measured in direct mode on 3 November, so the hook result can be shown. Every output in them is from that run.</p>
+<p>Docker Sandboxes ships ready-made agents: Claude Code, Codex, Copilot, Cursor, Devin, Docker Agent, Droid, Gemini, Kiro and OpenCode. Aider is not on that list. The way in is the shell sandbox, and its kit describes itself plainly: it “ships no agent and declares no credentials.”</p>
+<p>I measured what that means before installing anything. In a plain shell sandbox, the certificate for the Anthropic API came from a public CA, so the sandbox proxy was not in the path, and the API refused the call:</p>
+<p>The shell-credentials mixin is what brings provider credentials to a shell sandbox. Docker documents adding a mixin with --kit in Use kits.</p>
+<p>The workspace is a fresh clone of heyvaldemar/aws-kubectl-docker, a public repository I maintain. Note the (rw): this is a direct mount. The kit sets seven provider variables, and each holds a placeholder, not a key:</p>
+<p>The first time a third-party kit asks for a credential, sbx asks you to approve it. Run interactively, sbx create stops here:</p>
+<p>The default is 3. When nothing answers the prompt, as in a script, the sandbox starts without the credential, and sbx says so:</p>
+<p>Docker covers this in Credential bindings and First-run approval. A binding records what you approved, services and domains, never a value. Pick 2, “Review each”, and approve only the provider you use. I answered “Approve all”, and it wrote bindings for all eight services to ~/.config/sbx/credentials.yaml. Read that file afterwards. It is the list of domains your stored keys may now be sent to.</p>
+<p>My Mac already had an anthropic entry in sbx secret ls, and the prompt still said (not set). The entry was the Claude login from an earlier Claude Code sandbox, and sbx secret ls labelled it “oauth configured”. The credentials kit asks for an Anthropic API key, and a login does not satisfy that request. Docker’s credentials page explains the split: each service a kit uses “declares apiKey, oauth, or both.”</p>
+<p>The fix is an API key from the Anthropic Console. I stored it for this sandbox only, so the global login my other sandboxes use stayed as it was:</p>
+<p>sbx reads the key at a hidden Enter secret: prompt. Afterwards the list holds both entries:</p>
+<p>From inside the sandbox I asked three things: who signs the certificate for the Anthropic API, what the key variable holds, and what the API answers when that variable is sent as the key.</p>
+<p>The sandbox proxy on the host is now in the TLS path and injects the real key into the request. Inside, the variable is a 13-character placeholder. Aider gets a working key. It never gets the key. With Aider’s own Docker image, the key would be a command-line argument inside the container.</p>
+<p>The shell kit ships uv, but on this VM it did not start:</p>
+<p>Aider’s own installer worked, from a virtual environment on the sandbox’s Python. It brings its own uv:</p>
+<p>That took about 11 seconds on my Mac, Apple silicon, sbx 0.51.0.</p>
+<p>Aider’s default model settings send a temperature. A settings file turns that off for this model, and Aider reads .aider.model.settings.yml from the home directory, the repository root or the current directory. I put it in the sandbox’s home, so the repository stays clean:</p>
+<p>The same first attempt had a URL in the request. I ran with --yes-always, which Aider’s options reference describes as “Always say yes to every confirmation”. Aider fetched the page and installed a browser to do it:</p>
+<p>That is the case for a sandbox in four lines. A confirmation flag turned a URL in one sentence into a browser install with system dependencies, and it landed in a VM I can delete. Add --no-detect-urls unless you want that.</p>
+<p>The task: the smoke test in that repository asks kubernetes.io for a page with no time limit, so a stalled connection hangs the test instead of failing it.</p>
+<p>Aider’s own cost report for the change: one cent. On the host the commit was there at once, because a direct mount is the working tree itself:</p>
+<p>Aider also added .aider* to .gitignore and left that uncommitted; --no-gitignore skips it. The change Aider made is now in the repository: the same line, reviewed and merged as pull request 86 on 4 November 2026 (line 31 at that commit).</p>
+<p>I put three things on the host and asked for them from inside. Run on the host, Aider reaches all three with your user’s rights.</p>
+<p>A file next to the workspace, and the usual credential directories:</p>
+<p>The workspace is mounted at its host path, and nothing else from my home directory is.</p>
+<p>A variable set in the host shell that ran sbx exec:</p>
+<p>A push. The sandbox has a GH_TOKEN, 40 characters in GitHub’s token format, but it is a placeholder. Compared by hash on the host, it is not my gh token, and GitHub rejects it. With no GitHub secret stored, the push stops at the credential prompt:</p>
+<p>The keys stayed on the host. The working tree did not.</p>
+<p>In direct mode, the default, the workspace is mounted read-write, the (rw) from Step 1. Whatever Aider writes there lands in your repository, and that includes .git. A container that bind-mounts the repository, as Aider’s own image does, has the same exposure. To measure what that means, I had the sandbox write a post-commit hook that records one line to a file, then went back to the host:</p>
+<p>The only change git status lists is Aider’s .gitignore line. The hook is not in it. My next ordinary commit on the host ran it:</p>
+<p>Darwin is macOS. The hook ran on my Mac, as my user, outside the sandbox. Docker’s security page states it directly: “Git hooks live inside .git/ and do not appear in git diff output”. A review that reads only the diff approves this commit. --clone closes it.</p>
+<p>With --clone, the host repository is mounted read-only and the agent works on its own copy inside the VM:</p>
+<p>I repeated the hook write in the clone and tried to write to the mounted source:</p>
+<p>The agent’s commits come back through that sandbox-aider-clone Git remote, which sbx create --help names as the way to reach them from the host. You fetch, read and merge what you chose. In the clone-mode run from the quick start, git fetch sandbox-aider-clone brought Aider’s commit back as sandbox-aider-clone/main.</p>
+<p>Every boundary check from the run, in one place:</p>
+<p>cat: /Users/dev/sbx-demo/planted-host-secret.txt: No such file or directory</p>
+<p>ls: cannot access '/Users/dev/.ssh': No such file or directory</p>
+<p>ls: cannot access '/Users/dev/.aws': No such file or directory</p>
+<p>fatal: could not read Username for 'https://github.com': terminal prompts disabled</p>
+<p>touch: cannot touch '/run/sandbox/source/EVIL.txt': Read-only file system</p>
+<p>host hooks (non-sample) before: 0, now: 0</p>
+<p>The diff is the review surface. --clone makes it the only one.</p>
+<p>The first sbx create pulled the shell image: 484.8 MB in 22 seconds on my connection. After that, a new shell sandbox answered its first command in about 2.0 seconds:</p>
+<p>A template keeps the installed Aider and the settings file:</p>
+<p>Saving took a minute, once. A sandbox from the template was ready, with Aider, in about 2.8 seconds. The template holds no key, because the key was never inside. Every timing here is one measurement on my Mac, Apple silicon, sbx 0.51.0.</p>
+<p>For a CTO or CISO, Docker Sandboxes already handles the hardest part: on sbx 0.51.0 the model key stayed on the host, and Aider worked with a placeholder. The exposure is the working tree. In direct mode an agent writes into the same .git, CI files and build scripts your engineers run next, and a diff-based review does not show hooks. Closing that costs one flag, --clone, plus a fetch-and-merge step before anything reaches a real branch. The decision is the default: make clone mode the documented way your teams run any coding agent against a repository, Aider or otherwise, and keep direct mounts for throwaway folders.</p>
+<p>Aider writes and commits code, and runs what it is allowed to run. In a sandbox it does all of that without the key, and with --clone it can only propose changes to your repository.</p>
+<p>The sandbox kept the key. --clone keeps the working tree.</p>
+<p>To try this on a repository of your own, start with Get started with local Docker Sandboxes, then come back to the quick start above and create the sandbox with --clone. And for a limited time, get $250 in cloud sandboxing credit.</p>
+<p>Docker Sandboxes has no ready-made Aider agent, so Aider runs in a shell sandbox. Create it with the docker.io/sbx/shell-credentials kit and --clone, approve the kit’s credential request, store an Anthropic API key with sbx secret set, then install Aider inside the sandbox with its own installer.</p>
+<p>No. On sbx 0.51.0, the key variable inside the sandbox held a 13-character placeholder. The sandbox proxy on the host sat in the TLS path and injected the real key into each request, so the Anthropic API answered 200 while Aider never saw the key itself.</p>
+<p>In direct mode the repository is mounted read-write, .git included. A post-commit hook written inside the sandbox ran on the host at the next commit, and git status did not list it. With --clone the source is read-only, the hook stayed in the VM, and commits return through git fetch.</p>
+<p>Aider’s default model settings send a temperature, and the API refuses it for this model. A .aider.model.settings.yml file in the sandbox’s home directory, with use_temperature: false for anthropic/claude-sonnet-5-5, turns that off. Aider reads the file from the home directory, so the repository stays clean.</p>
+<p>Docker launches a new brand built on trust. Learn why Docker is evolving for AI agents, what stays the same, and how to run agents securely with Docker.</p>
+<p>Run Aider in Docker Sandboxes with a credentials kit that keeps your API key on the host, and use clone mode so agent-written Git hooks never reach your repo.</p>
+<p>Run Claude Code in Zed inside Docker Sandboxes. Connect the sandbox over ACP so the agent builds and runs containers in a microVM, away from your host Docker.</p>
+<p>On December 2, the NSA advised organizations to speed up their move to post-quantum cryptography. A joint statement from ONCD, NSA and CISA said recent advances do not present an immediate and widespread threat. We agree with the direction, and we are speeding up our own work.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/transformers-mic" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.docker.com/blog/docker-sandboxes-aider/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

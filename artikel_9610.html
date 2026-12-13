@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Texthyper</title>
+    <title>Multiple Return Values, Without Boxing</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9610.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,7 +15,7 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Texthyper</h1>
+        <h1>Multiple Return Values, Without Boxing</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-13</p>
         
         <div class="article-body">
@@ -23,16 +23,37 @@
             
             
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p><p>
-            Open source read-it-later app built around highlights
-          </p>
-          <p>
-            <a href="https://www.producthunt.com/products/texthyper?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
-            |
-            <a href="https://www.producthunt.com/r/p/1354505?app_id=339">Link</a>
-          </p></p>
+                <p>It is sometimes necessary to return multiple values from a function. Most mainstream languages do not support this directly, and require that developers “box” the multiple values by wrapping them in a single data structure. This post shows an alternative which avoids boxing under specific circumstances. While highly situational, it can result in nontrivial performance optimizations where it applies. This post uses TypeScript but I believe the technique will be applicable across multiple languages.</p>
+<p>Let’s dig into an example of an interface which traditionally requires boxing. Consider an “unfold” function, which enables a functional approach to generating collections. This function is the conceptual opposite of reduce: whereas reduce will iteratively consume an array using a function which combines values with an accumulator, unfold will iteratively produce an array using a function which pulls values out of a seed. The function passed to reduce takes two values (the current item and the last accumulator), while the function passed to unfold returns two values (the current item and the next seed.)</p>
+<p>Here’s an example of its usage. We can generate the even numbers 2 through 10 by specifying a starting value, immutable “update” behavior, and a termination condition:</p>
+<p>We can see here that, at every step of unfold, we create an object inside of unfold’s argument, just to deliver two values that are immediately pulled back out inside of unfold. These objects are immediately discarded and must be collected by the garbage collector. As we’ll see in the benchmarks below, this garbage collection has a negative performance impact when operating on large arrays.</p>
+<p>The function that we pass to unfold needs to do two things: produce a new seed, and produce a result entry. There is no way around communicating these two separate values to unfold at each step. This shows the situation in which our technique will be applicable:</p>
+<p>unfold’s behavior depends on local mutable state. We update that state based on the return value of the passed function. What if we cut out the middleman, and allowed the function being passed to update unfold’s state directly?</p>
+<p>Doing this using some sort of global state stored outside of unfold would be both easy and terrible. We need to provide a reference to the local variables. We can do so by moving our mutation logic into functions which reference the local variables using closure scope, and then providing these mutation functions to unfold’s argument:</p>
+<p>Here’s an example of its use, again computing the even numbers 2 through 10:</p>
+<p>Note that the function accepted by unfoldUnboxed is now a higher-order function, which accepts two functions as arguments. This is a transformation into continuation-passing style. Rather than returning a value directly, a cps-transformed function passes its result to its provided function and returns that function’s result. This wins us two things1:</p>
+<p>Now we can see why it’s important to this technique that the function in question be invoked multiple times. We haven’t done away with boxing entirely, because we now have functions wrapping unfoldUnboxed’s local state. However, because these functions can be reused, we’re no longer boxing on every function invocation. We pay a constant cost for a linear speedup.2</p>
+<p>Note the type parameter T on the signature of fn inside the signature of unfoldUnboxed. This is essential to the safety of this interface. Consider what would happen if we allowed fn to return another value, like undefined:</p>
+<p>In this case the argument we passed to unfoldUnboxed could forget to call either of its continuations, leading to invalid behavior. We can force it to call a continuation by making it return a value which can only be obtained by invoking a continuation. A generic type T is perfect for this, because any (well-behaved) implementation of this function will not be able to know what T is, meaning that the type system will not allow users to “fake” any return value. In our implementation of unfoldUnsafe the actual step and end functions being passed do indeed return undefined but the type system hides this behind an abstraction barrier.</p>
+<p>The safety is not perfect here. Nothing prevents a caller from invoking step multiple times, for example. A language with proper linear types may be able to solve this by ensuring that T must be “disposed of”, and ensuring that the only allowed way to dispose of it is to return it. (If you find a way to do this in your language of choice, please let me know!).</p>
+<p>It’s worth mentioning that this use of generics is not possible in every language. Let’s look at the signature of unfoldUnboxed again:</p>
+<p>Note that the type parameter T is introduced on the right-hand side of the equals sign. The ability to do so is called “higher-rank polymorphism”, and it is relatively uncommon amongst mainstream languages. This further limits the applicability of the technique shown here.</p>
+<p>So we’ve reduced boxing, but can this actually save runtime? A quick test says yes. For these tests I’m generating ranges of numbers, counting up or down from some starting point, by some step count, until an ending point is reached. First I generated a thousand values which specify the start and end points:</p>
+<p>Here’s some summary stats on the data that was produced, done by checking how many steps each piece of data will cause the functions to execute:</p>
+<p>We can see that there is a decent range of input sizes.</p>
+<p>Next I defined the functions which consume this data:</p>
+<p>And finally, I recorded how long it took to run each of these functions ten times. Here’s the stats for thirty runs. Times are measured in milliseconds:</p>
+<p>Not a bad speedup! Nothing earth shattering, but definitely nontrivial. It’s worth noting that the unboxed runtime was not only faster, but also more predictable. I assume this was due to the complexity of the garbage collector not needing to come into play while the unboxed implementation was running.</p>
+<p>Benchmarks were run on Node.js version 26.15.0. The full benchmark code may be viewed here.</p>
+<p>Any conversation about synchronous runtime performance in JavaScript needs to come with the asterisk that JavaScript is not a great language to do CPU-bound work in. That said, sometimes we have to use languages outside of their optimal use-case, and it never hurts to have extra techniques to help us when we do so. I have not benchmarked this technique in other languages but I suspect that JavaScript is not the only language in which this could cause a speedup. Again, if you run similar benchmarks in your language of choice please tell me about it.</p>
+<p>More than anything I find it really cool that continuation-passing style can be used for performance optimizations like this. CPS comes from deep within the functional programming world and I love seeing cases where functional programming techniques can be used to improve runtime performance. I also like that this shows an argument for higher-rank types beyond their standard application for Church encodings. I believe that higher-rank polymorphism is an underappreciated language feature so I’m happy that I was able to find a new (to me) way to apply it.</p>
+<p>This technique came to me while on a walk recently and I haven’t seen anything similar written down anywhere. Very little is new under the sun, though, and I expect that I am not the first person to come up with this. If anyone knows of other resources or writing about this or similar techniques I would really appreciate being provided with references.</p>
+<p>Thank you to PolyWolf for providing feedback on an earlier draft of this post.</p>
+<p>All code samples in this post are released into the public domain under a Creative Commons 0 license. Code samples and full license text may be found here.</p>
+<p>There is a third benefit here, in this specific case. We’ve removed duplication between the conditional logic inside unfold and inside the argument to unfold. There is no if statement inside of unfoldUnboxed, because its behavior is already driven by the decision made inside its argument. ↩</p>
+<p>The constant number of functions which we must create will most easily correspond to the number of alternatives in the boxing type that’s being replaced. UnfoldResult can be either an object with two fields, or undefined (which can be thought of as an object with zero fields). The result of our CPS transformation is a function with two arguments and a function with zero arguments. The implication should be clear to anyone who is familiar with Scott encodings: we can apply this optimization to functions which returns more complex algebraic data types by providing continuations which are equivalent to those data types’ Scott encodings. ↩</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.producthunt.com/products/texthyper" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://jnkr.tech/blog/unboxed-multiple-returns" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>How to Test WCAG 2.2 in CI: What axe-core Misses</title>
+    <title>Introduction to ggml</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10699.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,46 +15,52 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>How to Test WCAG 2.2 in CI: What axe-core Misses</h1>
+        <h1>Introduction to ggml</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-13</p>
         
         <div class="article-body">
-            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_How_to_Test_WCAG_2_2_in_CI_What_axe_core_Misses_344b927d5a.png" alt="How to Test WCAG 2.2 in CI: What axe-core Misses" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://huggingface.co/blog/assets/introduction-to-ggml/cover.jpg" alt="Introduction to ggml" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_How_to_Test_WCAG_2_2_in_CI_What_axe_core_Misses_344b927d5a.png" alt="How to Test WCAG 2.2 in CI: What axe-core Misses" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/introduction-to-ggml/cover.jpg" alt="Introduction to ggml" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Stay up to date with AI tools, model releases, and developer workflows that matter.</p>
-<p>Your accessibility check in CI is green. axe-core ran, zero violations, and the badge in the README looks great. Your site can still fail WCAG 2.2.</p>
-<p>That isn't a bug in axe. WCAG 2.2 became a W3C Recommendation in October 2023. It added nine success criteria and dropped one (4.1.1 Parsing), and most of the new ones can't be judged by reading the DOM. Deque said as much when it shipped the first WCAG 2.2 support in axe-core 4.5: the target-size rule would probably be the only new-criterion rule they added, because the others can't be automated without a lot of false positives.</p>
-<p>So the rest is on you. This article covers the one criterion axe can check and three it can't (focus not obscured, dragging movements, accessible authentication), with Playwright tests you can drop into a project. I ran all of them against a small test page that fails every criterion on purpose, and against a fixed version of the same page. If you want a plain-language rundown of every change first, WCAG 2.2 vs 2.1 goes through them. Here I only care about what you can put in a pipeline.</p>
-<p>Level A and AA are what most contracts and laws point at, so those are the ones that matter first. The AAA criteria are still worth knowing about.</p>
-<p>That's four AA criteria with something you can script, one of which axe already handles. The rest of this article goes through those four.</p>
-<p>The AA rule is smaller than most people expect: a pointer target should be at least 24 by 24 CSS pixels, or sit far enough from its neighbours that a 24px circle centred on it wouldn't overlap another target or that target's own circle. There are exceptions, including inline links in a sentence, and targets whose size the browser controls.</p>
-<p>axe-core has a target-size rule for this. One catch: it isn't part of a default run. In my setup (axe-core 4.14.1 through @axe-core/playwright 4.14.0), a plain analyze() on the broken page reported nothing at all. The rule only showed up once I asked for it:</p>
-<p>On the broken page this lists the three 16px toolbar buttons by selector. On the fixed page, with 32px buttons, it passes. If you've been running axe for years and never seen a target-size result, this is why.</p>
-<p>Some context on how common the problem is. In the scan data behind my last SitePoint article, 34.5% of the 1,025 sites had controls below a stricter 44px threshold. That is a tougher standard than the 24px that AA asks for, so don't read it as "a third of sites fail 2.5.8". Plenty of those would pass. But it does show how many production sites ship tiny controls.</p>
-<p>If you'd like a quick look at one page before wiring anything up, browser tools such as axe DevTools, WAVE, or a WCAG checker will show the same thing.</p>
-<p>axe can't test it, because you have to press Tab and look at where the browser scrolled. Two details caught me out building this:</p>
-<p>The check below samples a grid of points inside the visible part of the focused element and asks the browser what's on top at each one. If none of the points land on the element or its children, it's covered.</p>
-<p>On my broken page it reported nine hits: links hidden behind the footer going forward ("Section 4 link", "Section 10 link", "Section 16 link") and the toolbar buttons and a few links hidden behind the header coming back. The output names the element and the key, which is what you want when you're staring at a failed build.</p>
-<p>The fix is one CSS rule, sized to your sticky elements:</p>
-<p>That tells the browser to leave room when it scrolls a focused element into view. With it in place the same test passes.</p>
-<p>Be aware of what this can't see: a modal that opens over the page, or a chat widget that only appears after a delay, will not show up unless your test opens or waits for them. Adrian Roselli's piece on 2.4.11 and adversarial conformance is worth reading for the awkward cases.</p>
-<p>Anything you can do by dragging needs a way to do it with a single click or tap, unless dragging is essential. Sortable lists, sliders, kanban cards, file reorderers: all of them.</p>
-<p>You can't prove a drag alternative works from a script. But you can catch the obvious mistake, which is a draggable item with no button anywhere near it:</p>
-<p>The limit is real. It only recognises the native draggable attribute. Libraries built on pointer events, such as dnd-kit, don't set it, so this test will walk right past them. If you use one of those, replace the selector with whatever your component renders, or add a test per drag component. Treat it as a tripwire for the common case, not a verdict.</p>
-<p>The fix, in the fixed page, is a pair of "Move up" and "Move down" buttons on each item, each with an accessible name that says which item it moves.</p>
-<p>You can't make someone solve a cognitive test to log in (remember a password, transcribe a code) unless there's an alternative or a mechanism that helps. Password managers count as that mechanism, which means the two ways sites break it are blocking paste and omitting the right autocomplete values.</p>
-<p>This dispatches a synthetic paste event and checks whether anything called preventDefault() on it. It catches the old onpaste="return false" trick, and it catches script-based blockers too. It does not tell you whether your login has a CAPTCHA that needs an alternative, or an emailed one-time code you must retype. Those need a person.</p>
-<p>On a pull request, a plain GitHub Actions job is enough:</p>
-<p>Point PAGE_URL at a running preview, and run the tests against the pages that matter most: sign-in, checkout, anything with a sticky element. Don't try to crawl everything on the first pass. A test that fails for reasons nobody owns gets deleted within a month.</p>
-<p>Four things I haven't tried to automate, and wouldn't:</p>
-<p>Automation will keep the regressions out. It won't tell you the work is finished. A green build and a conformant site are different things, and WCAG 2.2 widened the gap between them.</p>
-<p>The tests and both test pages are small enough to read in one sitting. Copy what's useful, change the selectors, and keep the broken page around: it's a handy way to check that a test fails when it should.</p>
-<p>About the author: [name] builds WCAGsafe, an accessibility scanner. The study data above comes from its scans; the code in this article is independent of it and runs against any page.</p>
-<p>Get the freshest news and resources for developers, designers and digital creators in your inbox each week</p>
+                <p>ggml is a machine learning (ML) library written in C and C++ with a focus on Transformer inference. The project is open-source and is being actively developed by a growing community. ggml is similar to ML libraries such as PyTorch and TensorFlow, though it is still in its early stages of development and some of its fundamentals are still changing rapidly.</p>
+<p>Over time, ggml has gained popularity alongside other projects like llama.cpp and whisper.cpp. Many other projects also use ggml under the hood to enable on-device LLM, including ollama, jan, LM Studio, GPT4All.</p>
+<p>The main reasons people choose to use ggml over other libraries are:</p>
+<p>However, ggml also comes with some disadvantages that you need to keep in mind when using it (this list may change in future versions of ggml):</p>
+<p>In this article, we will focus on the fundamentals of ggml for developers looking to get started with the library. We do not cover higher-level tasks such as LLM inference with llama.cpp, which builds upon ggml. Instead, we'll explore the core concepts and basic usage of ggml to provide a solid foundation for further learning and development.</p>
+<p>For simplicity, this guide will show you how to compile ggml on Ubuntu. In reality, you can compile ggml on virtually any platform (including Windows, macOS, and BSD).</p>
+<p>If you see the expected result, that means we're good to go!</p>
+<p>Before diving deep into ggml, we should understand some key concepts. If you're coming from high-level libraries like PyTorch or TensorFlow, these may seem challenging to grasp. However, keep in mind that ggml is a low-level library. Understanding these terms can give you much more control over performance:</p>
+<p>In this example, we'll go through the steps to replicate the code we ran in Getting Started. We need to create 2 matrices, multiply them and get the result. Using PyTorch, the code looks like this:</p>
+<p>With ggml, the following steps must be done to achieve the same result:</p>
+<p>NOTE: In this example, we will allocate the tensor data inside the ggml_context for simplicity. In practice, memory should be allocated as a device buffer, as we'll see in the next section.</p>
+<p>To get started, let's create a new directory examples/demo</p>
+<p>The code for this example is based on simple-ctx.cpp</p>
+<p>Edit examples/demo/demo.c with the content below:</p>
+<p>Write these lines in the examples/demo/CMakeLists.txt file you created:</p>
+<p>Edit examples/CMakeLists.txt, add this line at the end:</p>
+<p>"Backend" in ggml refers to an interface that can handle tensor operations. Backend can be CPU, CUDA, Vulkan, etc.</p>
+<p>The backend abstracts the execution of the computation graphs. Once defined, a graph can be computed with the available hardware by using the respective backend implementation. Note that ggml will automatically reserve memory for any intermediate tensors necessary for the computation and will optimize the memory usage based on the lifetime of these intermediate results.</p>
+<p>When doing a computation or inference with backend, common steps that need to be done are:</p>
+<p>The code for this example is based on simple-backend.cpp</p>
+<p>Compile and run it, you should get the same result as the last example:</p>
+<p>The ggml_cgraph represents the computational graph, which defines the order of operations that will be executed by the backend. Printing the graph can be a helpful debugging tool, especially when working with more complex models and computations.</p>
+<p>You can add ggml_graph_print to print the cgraph:</p>
+<p>Additionally, you can draw the cgraph as graphviz dot format:</p>
+<p>You can use the dot command or this online website to render debug.dot into a final image:</p>
+<p>This article has provided an introductory overview of ggml, covering the key concepts, a simple usage example, and an example using a backend. While we've covered the basics, there is much more to explore when it comes to ggml.</p>
+<p>In upcoming articles, we'll dive deeper into other ggml-related subjects, such as the GGUF format, quantization, and how the different backends are organized and utilized. Additionally, you can visit the ggml examples directory to see more advanced use cases and sample code. Stay tuned for more ggml content in the future!</p>
+<p>The first line of step 10 for simple-backend.cpp should be</p>
+<p>due to the use of the gf as an opaque pointer.</p>
+<p>This blog post was written before that ggml_graph_n_nodes was introduced, so it's not up-to-date.Feel free to open a PR to correct if you want. Thanks.</p>
+<p>Between this ggml project, llama.cpp, external projects like ollama, etc... how does the flow work for updates?</p>
+<p>Should changes to ggml be submitted to ggml-org\ggml, then pulled into llama.cpp and others? To avoid fragmentation, it seems like ggml should be maintained separately and made a submodule of llama.cpp (but I am FAR from a git expert).</p>
+<p>I think I need the line #include “ggml-cpu.h” in the second demo.c.</p>
+<p>int main(void) {    // initialize data of matrices to perform matrix multiplication    const int rows_A = 4, cols_A = 2;    float matrix_A[rows_A * cols_A] = {        2, 8,        5, 1,        4, 2,        8, 6    };    const int rows_B = 3, cols_B = 2;    float matrix_B[rows_B * cols_B] = {        10, 5,        9, 9,        5, 4    };</p>
+<p>My compiler is complaining statingerror: variable-sized object may not be initialized except with an empty initializer    9 |     float matrix_A[rows_A * cols_A] = {      |                                       ^Did you not face this problem, just curious!</p>
+<p>I get this is error if I compile with gcc, but compilation succeeds with g++.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.sitepoint.com/how-to-test-wcag-2-2-in-ci-what-axe-core-misses/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://huggingface.co/blog/introduction-to-ggml" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

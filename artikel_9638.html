@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Your AI Agent Is a Security Hole: the $700M Fix Nobody Explains</title>
+    <title>We can do better than realloc</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9638.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,45 +15,56 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Your AI Agent Is a Security Hole: the $700M Fix Nobody Explains</h1>
+        <h1>We can do better than realloc</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-13</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F7a9edybts21e07esb4w5.png" alt="Your AI Agent Is a Security Hole: the $700M Fix Nobody Explains" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://belkadan.com/blog/images/logo-large" alt="We can do better than realloc" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F7a9edybts21e07esb4w5.png" alt="Your AI Agent Is a Security Hole: the $700M Fix Nobody Explains" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://belkadan.com/blog/images/logo-large" alt="We can do better than realloc" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Posted on Dec 13
-•
-Originally published at dev.to</p>
-<p>F5 just agreed to acquire an AI agent security company for about $700 million. The headlines focus on the price tag, but the real story is the design mistake that made this acquisition necessary: agents running on borrowed keys.</p>
-<p>When an AI agent needs to act on your behalf—calling APIs, accessing databases, pushing to production—it needs credentials. The dominant pattern today? The agent borrows your keys. Your AWS credentials. Your GitHub token. Your database password. The agent effectively becomes you, with all your permissions and none of your judgment.</p>
-<p>This isn't a bug. It's the default architecture.</p>
-<p>Consider a typical agent workflow: a developer asks an agent to "deploy the staging environment." The agent needs cloud credentials. Today's approach: inject the developer's AWS keys into the agent's environment. The agent now has full access to the account—same as the developer. If the agent hallucinates a resource name, misreads a prompt, or gets prompt-injected, it can destroy production data with the same authority as the human who invoked it.</p>
-<p>The agent doesn't need your permissions. It needs its own—scoped to the task.</p>
-<p>Three forces push teams toward borrowed keys:</p>
-<p>Convenience: Your keys are already in ~/.aws/credentials or GitHub Actions secrets. Creating a dedicated service account with least-privilege policies takes effort.</p>
-<p>Tooling gaps: Most agent frameworks (LangChain, AutoGPT, crewAI) assume the environment provides credentials. They don't ship with identity brokers or token exchange flows.</p>
-<p>Identity confusion: We treat the agent as an extension of the user. It isn't. It's a delegate—a distinct principal that should authenticate as itself and receive scoped tokens.</p>
-<p>Agent identity: Agents authenticate as themselves, not as you.</p>
-<p>Token exchange: Request scoped, short-lived tokens from a broker for the specific task at hand.</p>
-<p>Policy as code: Permissions live in version-controlled policies that define exactly what an agent can do and for how long.</p>
-<p>Audit where agents inherit credentials, then create dedicated service accounts for each agent role. Cloud providers like AWS IAM Roles for Service Accounts (IRSA) and GCP Workload Identity make this achievable without specialized vendor software.</p>
-<p>Q: Can I fix this without buying new tools?
-A: Yes. Start by auditing where agents inherit credentials, then create dedicated service accounts for each agent role.</p>
-<p>Q: Won't scoped tokens limit what my agent can do?
-A: They should limit it to exactly what the task requires. If an agent needs to deploy to staging, give it a token that only covers staging resources and expires in 15 minutes. This is actually better UX—the agent can't accidentally touch production.</p>
-<p>Q: What's the simplest first step?
-A: Audit your current agent workflows. Identify every place human credentials are injected, and flag them. One flagged path is a good starting point for creating a dedicated service account.</p>
-<p>Q: Does this affect existing CI/CD pipelines?
-A: CI/CD already runs with dedicated service accounts—the principle extends the same way. For agents in development or testing environments, the same pattern applies: replace borrowed keys with scoped, short-lived tokens.</p>
-<p>Channel: EvolveAILearning | Site: [evolve.evotech.au]</p>
-<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
-<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
-<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
-<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
+                <p>Every time I think realloc might be the answer, I look up its behavior and shake my head. Baking the memcpy into the semantics is just so, so bad. - Doug Gregor</p>
+<p>The C and POSIX standards define a few functions for managing heap-allocated memory.</p>
+<p>This is all you really need—well, actually, aligned_alloc and free are all you really need—but it leaves two possibilities on the table:</p>
+<p>To address this, C and POSIX also specify one additional function1:</p>
+<p>realloc does have a number of problems, several around various edge cases:</p>
+<p>But the bigger problem is that if you wanted to use malloc+memcpy+free, you could have just done that, likely with greater knowledge of how much you actually want to memcpy. The reason people want to use realloc is because of that optimization path, where the allocation is updated in-place. And that is a useful optimization in a lot of cases!</p>
+<p>This post was prompted by me griping about Rust’s recently-stabilized Allocator API and someone else asking “what’s wrong with realloc?” None of this is novel, just accumulated insight from others over years working on compilers and low-level libraries. It’s probably been written up before, even, but this is my version; if you find others, send them to me and I’ll link them.</p>
+<p>When resizing a vector (Rust Vec, Swift Array, Zig ArrayList), realloc’s behavior is pretty close to ideal. But that isn’t always true; as a simple example, expanding a hashtable requires moving the items around to the positions appropriate for the new table size. In this case, the “memcpy” part of the realloc slow path is wasted work! Not only are some of the entries in the hashtable unoccupied, but if you already have an in-place post-realloc adjustment algorithm available, it works just as well as a cross-allocation adjustment algorithm.2 So a hashtable expand would ideally look something like this:</p>
+<p>Now, you might say this is a micro-optimization, and you wouldn’t be wrong. But data structures are exactly where micro-optimizations can make a real difference. Still, if that doesn’t convince you, there is a correctness argument to be made as well.</p>
+<p>The other consequence of realloc formally doing a new allocation is that…the contents of the allocation are no longer at the same address! Which wouldn’t matter so much except that pointers exist. Expanding an existing allocation would mean that existing objects would keep their addresses, and that means pointers to them don’t need to be updated or recreated.</p>
+<p>Now, this still has to be used carefully. Extending an allocation in-place can fail (e.g. if there’s already something immediately following the existing allocation!), but whatever reason you originally had for wanting to expand the allocation didn’t go away. But what you do about it might be different; in a rope data structure, for example, failure to extend an existing allocation could mean adding a new link in the chain rather than replacing an existing one. For a C++ vector containing types that are non-trivial to move, reallocating the buffer in a new place requires that custom code be run to move the objects rather than memcpy. (The most common reason for this is that the object is self-referential, i.e. it has a pointer referring to something within its own bounds.) As is, realloc cannot be used with such types, dropping that fast path on the floor. Basically, by doing less, we can make stronger guarantees, which in turn makes the API suitable for a broader set of use cases.</p>
+<p>As I mentioned above, none of this is new. People have known that expand is a better API for a long time, and consequently a lot of them have done something about it!</p>
+<p>Unfortunately, it’s not in the C standard, though it was proposed back in 2004. It’s not in POSIX either, since there doesn’t quite seem to be a common interface for it. And it’s not in Rust’s Allocator API, though it may get added in the future. And every time I see it, it’s just a little more frustrating that it’s not there.</p>
+<p>For Rust, they’re worried about the current compiler assumptions:</p>
+<p>Notably, in-place growing and/or shrinking without invalidating preexisting pointers (i.e. actually changing the size of the allocation in the abstract machine) needs proper support from LLVM which may not happen in the near future.</p>
+<p>This does make me wonder whether Clang, an LLVM-based C compiler, is doing the correct thing when interacting with C code that uses the expand/resize functions above. (If any LLVM folks know where this is tracked, I’ll link it here.)</p>
+<p>In any case, there are years of discussion around allocators in Rust, and I did not find the precise place where the in-place APIs were removed from the proposal, which were there in the past. (Nor did I look very hard, nor do I want you to use an LLM to look for me.) Don’t go shout at the Rust folks about this; they at least left space for adding it in the future, since it can have a trivial default implementation (“failed to resize”). If you do want to get involved here, go ask—in a friendly way—if there’s a way to help in one of their usual channels. A possible reference: “Support realloc without copying?” in the wg-allocators space.</p>
+<p>For the C standard, the problem as I understand it is mostly inertia. Anything new added to C means more work for the people who make C stdlibs, even with the “trivial default implementation”. And since it’s not available everywhere, it can’t be framed as “standardizing existing practice”. But since it’s not in the standard, general-purpose libraries and portable programs can’t use it, and the desire for it is invisible!</p>
+<p>So, Apple and glibc and musl and tcmalloc folks, maybe try to get this into your libraries? Break the cycle! Cite a 1% speedup somewhere, I don’t care. And then complain if Clang and GCC don’t handle it correctly—for once MSVC should be ahead of the curve here.</p>
+<p>Thanks to Doug for letting me quote him, and to JeanHeyd Meneide / ThePhD and several others for past discussions on realloc.</p>
+<p>Technically there’s another common extension mentioned in POSIX, reallocarray. This does the same overflow-checking multiplication that calloc does but otherwise behaves like realloc.</p>
+<p>There are also new heap management functions in C23, free_sized and free_aligned_sized, which behave like free but may be implemented more efficiently with the size/alignment of the allocation available. free_sized_aligned can only be used with aligned_alloc and free_sized must not be used with aligned_alloc. These likewise are not so relevant to our story. ↩︎</p>
+<p>Technically a cross-allocation adjustment algorithm is accessing twice as much memory and thus may be accessing twice as many cache lines, thus resulting in slower behavior than in-place. Someone who’s a better micro-optimizer than me may therefore choose to use a different access pattern for in-place vs cross-allocation post-realloc hashtable adjustment. ↩︎</p>
+<p>This entry was posted on
+			December
+			12,
+			
+				2026
+				and is filed under
+				Technical.
+			
+			
+			
+				Tags:
+				
+					C, 
+				
+					Rust</p>
+<p>Copyright © 2007-2026 Jordan Rose
+-dealloc is powered by Jekyll/Shadowbox</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/evotech_digital_b5bfe009e/your-ai-agent-is-a-security-hole-the-700m-fix-nobody-explains-16kj" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://belkadan.com/blog/2026/12/realloc/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
