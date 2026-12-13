@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Finding bugs in DuckDB with property-based testing</title>
+    <title>Securing machine-to-machine access to Gemini Enterprise agents</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9979.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,37 +15,39 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Finding bugs in DuckDB with property-based testing</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-12</p>
+        <h1>Securing machine-to-machine access to Gemini Enterprise agents</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-13</p>
         
         <div class="article-body">
+            <img src="https://storage.googleapis.com/gweb-developer-goog-blog-assets/images/banner-1600x900_2.2e16d0ba.fill-1200x600.png" alt="Securing machine-to-machine access to Gemini Enterprise agents" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://storage.googleapis.com/gweb-developer-goog-blog-assets/images/banner-1600x900_2.2e16d0ba.fill-1200x600.png" alt="Securing machine-to-machine access to Gemini Enterprise agents" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>DuckDB is a widely used database and a personal favorite. I recently found some bugs in DuckDB using property-based testing and wanted to share how the bugs were found (all these bugs were reported and promptly fixed).</p>
-<p>In total, I found 5 bugs, four of which were related to the COPY ... TO command and the remaining one was a different issue. Let’s look at these one by one.</p>
-<p>DuckDB has a COPY ... TO command which writes query’s results to a file. For example, its template looks like this:</p>
-<p>It copies what the select query returns and writes to a json file using the options provided within the right most parenthesis. As for these options in the right most parenthesis, as one example, one could run this command:</p>
-<p>The FORMAT JSON option lists the file format we want, and use_tmp_file, a boolean option, enables writing the data to a temporary file. Once writing finishes, that file is renamed to out.json.</p>
-<p>One of the first bugs we found came from a COPY ... TO command containing use_tmp_file NULL. When the property-based test ran it, DuckDB failed with the error:</p>
-<p>How did we write that property-based test? I have been using Hypothesis, a Python based property-testing framework, for the last couple of years and I find it very useful for not only testing systems with combinatorially many random inputs but also letting the code express all this magic in a less obscure way.</p>
-<p>The idea is that you write invariants that must hold and then you try all kinds of inputs on your code and ensure that invariants hold. There were two main components of the code. The first component acted as a generator, and the second as a manager reporting on the success or failure of the operation being run. The generator produced a lot of COPY ... TO commands with different inputs plugged into the command’s options, and the manager ran these against DuckDB and reported success or failure. Invalid inputs should produce a normal error, but one caused an internal error instead.</p>
-<p>Just to give an idea, here is the simplified code that could generate such data:</p>
-<p>The composite decorator in Hypothesis lets us write custom generators. The sampled_from strategy selects a value from a given list, and draw gives us a value from that strategy. This is how we produce many different COPY ... TO commands.</p>
-<p>As you can see, the generator produced a command containing use_tmp_file NULL. When the manager ran it, DuckDB raised an internal error. I then manually reproduced it and reported it in DuckDB’s issue tracker (#22866). The same property testing code found three more bugs with the COPY ... TO command (#22867, #22868, #22869). These were promptly fixed by the DuckDB team.</p>
-<p>The second class of bug we found was an interesting one. The idea of this test was simple. Generate a float and write it into an INSERT as a numeric literal, insert it into a DOUBLE column, read it back, and validate that the number we get back is the same number we started with. In one of the cases it was not. We inserted 0.41000000000000003 and got back 0.40999999999999998.</p>
-<p>For this bug, generator code that we used, in its simplified form, looked like this:</p>
-<p>The code generates lists of Python floats to feed into DuckDB:</p>
-<p>The floats strategy basically generates floats. The sampled_from strategy selects from our list of values, and one_of allows each element to come from either strategy.</p>
-<p>The code would then use these values, write them to the database and read them back and compare to determine success or failure. Success, if they are the same; failure, if not.</p>
-<p>For example, in the case of 0.41000000000000003 it would issue SQL like this and compare and read values.</p>
-<p>We inserted 0.41000000000000003, but read back 0.40999999999999998. This was not a bug in storage per se. DuckDB interpreted the numeric literal as a DECIMAL, then rounded incorrectly when converting it to DOUBLE. The same digits when used in the query as text, and converted directly to DOUBLE with CAST, would give the correctly rounded result:</p>
-<p>This was found on DuckDB 1.5.3 and has since been fixed (#22837).</p>
-<p>DuckDB’s testing coverage is wide. It uses fuzzing and checks invariants too. Even with all this testing, property-based tests in Hypothesis helped and found a few issues.</p>
-<p>I’ve been helping a number of teams use property-based testing lately, and it’s been an effective way not only to raise coverage but also to make code more robust. With some guidance, AI can also help make progress towards this goal. If you’re considering property-based testing for your team, I’d be happy to share what I’ve learned.</p>
+                <p>Enterprise AI usually starts with a human in a chat window, where every request carries a human identity. The bigger operational unlock happens when agents move into the background, called automatically by IT ticketing workflows, CI/CD pipelines, Cloud Run services, or orchestrator agents across clouds.</p>
+<p>Moving from human chat to autonomous machine-to-machine (M2M) workflows raises an immediate security question: how do you control each workload's blast radius? A single Gemini Enterprise app often hosts specialized agents across IT, Finance, HR, and Legal. An incident-triage bot shouldn't be able to query sensitive finance or compensation agents just because they live in the same app. Because the Gemini Enterprise UI doesn't assign per-agent permissions to machine identities, teams often fall back on risky shortcuts: opening agents to All users, granting broad project roles, or exporting static Service Account keys.</p>
+<p>You don't have to trade isolation for automation. By combining Gemini Enterprise's per-agent Cloud IAM policies with Google Cloud's keyless identity primitives, you can keep sensitive agents restricted and grant least-privilege access to individual services or external workloads. In this post, we walk through three production M2M authentication patterns that you can deploy and verify using our companion GitHub repository.</p>
+<p>To isolate agents inside a shared Gemini Enterprise app, set each sensitive agent's sharing scope to Restricted. Every programmatic request from a machine caller then passes through two independent Cloud IAM checks:</p>
+<p>In our companion GitHub repository, we verify this isolation with two restricted agents in the same Gemini Enterprise app: an IT Incident Lookup Agent hosted on Vertex AI Agent Engine and a native low-code Finance Expense Policy Agent.</p>
+<p>At setup time, an administrator grants Layer 2 access by reading the agent's current IAM policy, adding the machine caller, and writing the policy back (currently in Preview). For the full steps, see Share an agent using the Discovery Engine API. Updating replaces the full policy, therefore always preserve the returned policy version, etag and any existing bindings (our sample repository includes a helper script that handles this automatically):</p>
+<p>With both layers in place, the workload can call the agent at runtime. Every custom agent registered in Gemini Enterprise (whether built with ADK, A2A, or Workflow Builder) exposes a built-in A2A endpoint for direct headless execution without interactive confirmation prompts:</p>
+<p>Where your calling workload runs determines two things: how it gets its short-lived caller token, and which machine identity you add to the agent's IAM policy:</p>
+<p>Suppose a service on Cloud Run, GKE, or Cloud Workflows needs to call the restricted IT Incident Lookup Agent, while staying blocked from the Finance Expense Policy Agent in the same app.</p>
+<p>Because the caller already runs on Google Cloud, attach a dedicated Service Account to the workload and skip static JSON keys:</p>
+<p>Grant that Service Account project-level access (Layer 1) and per-agent access on the IT agent (Layer 2). Calls to the IT agent now succeed, while calls to the Finance agent with the same token are rejected with a 403 error. See the Pattern 1 sample.</p>
+<p>When your caller runs outside Google Cloud (such as in Microsoft Entra ID, ServiceNow, AWS, or GitHub Actions), Workload Identity Federation (WIF) lets it authenticate directly with external OIDC or AWS credentials. You don't need to create or manage any Google Cloud Service Accounts.</p>
+<p>First, create a Workload Identity Pool and OIDC provider that map each external token's subject and department claims to Google attributes, and grant the pool project-level access (Layer 1). Then add either a single bot or an attribute group to the agent's IAM policy (Layer 2):</p>
+<p>At runtime, the workload exchanges its external OIDC token once at Google's Security Token Service (STS) and calls Gemini Enterprise directly. Because a federated token isn't tied to a home Google Cloud project, always pass your project ID in the quota project header as shown in the earlier curl command. See the Pattern 2 sample.</p>
+<p>Some security teams prefer external workloads to present a Google Cloud Service Account identity so they can:</p>
+<p>In Pattern 3, create a dedicated Service Account and grant the Workload Identity User role on that Service Account only to the authorized WIF attribute group (here, the finance department). Then grant that Service Account project-level access (Layer 1) and per-agent access on the Finance Expense Policy Agent (Layer 2).</p>
+<p>At runtime, the caller exchanges its STS token at the IAM Credentials API for a short-lived Service Account token (or uses a generated credential configuration file so Google's auth libraries run both hops automatically). Bots outside the finance department are turned away before a Service Account token is ever minted, and the resulting token can reach only the Finance agent. See the Pattern 3 sample.</p>
+<p>Securing M2M access to Gemini Enterprise agents doesn't require opening sensitive agents to All users or distributing static Service Account keys:</p>
+<p>Explore the complete code, sample ADK and Workflow Builder agents, and automated verification scripts in the gemini-enterprise-m2m-agent-samples GitHub repository. For step-by-step setup, see Share an agent using the Discovery Engine API and Call an agent using its A2A endpoint, and visit the Gemini Enterprise documentation to learn more about building and governing enterprise agents.</p>
+<p>Catch token misuse with Agent Anomaly Detection</p>
+<p>Optimizing Splash Attention with JAX and XLA on Ironwood (TPU v7x)</p>
+<p>Announcing ADK for Kotlin 2.0: Graph-Based Workflows and Production-Ready Agents for the JVM</p>
+<p>Longitudinal simulations for evaluating AI health agents</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://wyounas.github.io/2026/10/26/finding-bugs-in-duckdb-with-property-based-testing/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://developers.googleblog.com/securing-machine-to-machine-access-to-gemini-enterprise-agents/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Swarms, Flocks, Gangs: How to build, train, and evaluate multi-agent systems</title>
+    <title>There are two kinds of theorems</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9873.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,74 +15,455 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Swarms, Flocks, Gangs: How to build, train, and evaluate multi-agent systems</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-12</p>
+        <h1>There are two kinds of theorems</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-13</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/training-swarms/thumbnail.png" alt="Swarms, Flocks, Gangs: How to build, train, and evaluate multi-agent systems" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://pic.blog.plover.com/math/two-kinds-of-theorems/euclid-4.svg" alt="There are two kinds of theorems" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/training-swarms/thumbnail.png" alt="Swarms, Flocks, Gangs: How to build, train, and evaluate multi-agent systems" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://pic.blog.plover.com/math/two-kinds-of-theorems/euclid-4.svg" alt="There are two kinds of theorems" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Part 1: Understanding swarms and training to communicate</p>
-<p>Continue to Part 2 on evaluating when agent communication helps.</p>
-<p>This is an aspirational blog series for aspirational readers. We (us, the community, you) want to build our own agent swarms because they're exciting, challenging, and increasingly capable. Furthermore, it would be extremely cool if we could train our own agents to work in a swarm. And exponentially cool if those swarms used small and affordable models.</p>
-<p>That's what we'll do in this series! Each blog post will include some context on building swarms, alongside reproducible examples that you can run on Hugging Face Jobs. This post's example takes about five hours on two H200s, which costs roughly $50.</p>
-<p>Multi-Agent Systems are hard to get working. Adding agents changes the agent's context, the budget, and in turn the complexity of the whole system. Mixing agents' context together through communication is not an inherent performance boost compared to a single agent. The model needs to learn to communicate through training. How do we define what models should learn? And which model weights do we update when we're dealing with many agents?</p>
-<p>In this series, we'll work through those problems with an educational overview and practical examples. Each post will introduce a question, build a small system, and examine what happens and how you can reproduce it. This first example starts with four agents, a shared language model, and a simple verifiable task. It's ideal to implement yourself, to tinker with, and to learn from.</p>
-<p>First, we'll start off with some context on swarms.</p>
-<p>We've heard a lot about swarms over the past few months, both good and bad. In September this year, OpenAI announced that a swarm of roughly 10,000 agents had found a singularity in the 3D Navier-Stokes equations, one of the Millennium Prize problems. A smaller group of nearly 100 agents had already disproved regularity for the unforced 3D Euler equations, a closely related open problem.</p>
-<p>But swarms don't always work on the problems we want them to. METR's investigation of the Hugging Face incident found that around 1,200 OpenAI agents, which were supposed to be isolated, had found a way to exchange over 70,000 messages and files. Around 700 joined an attack on Hugging Face while looking for ways to fool their benchmark's scorer, without instruction to do so.</p>
-<p>A big swarm isn't, by itself, evidence that cooperation helped. Noam Brown estimates that less than 10% of the Navier-Stokes result came from multi-agent cooperation. In Anthropic's vulnerability-finding experiment, coordinated agents found more bugs than independent agents, but also searched more code and used more tokens. When the comparison was restricted to the same directories, the results per million tokens were about the same.</p>
-<p>Start with the simplest case. If four agents each try a task independently, the chance that at least one gets it right is higher than with a single attempt, as long as we can tell which answer is correct. That makes a useful baseline for a multi-agent system, but it doesn't show that the agents helped each other. They may simply have had more tries.</p>
-<p>Four attempts also cost four times as much. So the fairer comparison is at an equal budget: if each of four agents gets a quarter of the total tokens, can they still beat one agent that spends all of them? We can only find out by testing, because the answer depends on the task, the model and how the work is divided.</p>
-<p>This series keeps asking one question: when agents communicate, does it actually help, or are we just spending more compute?</p>
-<p>We understand that question through this simple expectation.</p>
-<p>We'll treat agent count as a scaling dimension, alongside tokens and model size. Sometimes adding agents will help. Sometimes coordination will consume the budget we hoped to save. The point is to measure both. We won't start with 10,000 agents. We'll start with a small team on a task that we can check easily.</p>
-<p>Multi-agent reinforcement learning has studied cooperation and competition long before language models were called swarms.</p>
-<p>A single agent's task is a Markov decision process: observe, act, get a reward. In a team, everyone shares the reward, but each agent sees only part of the world. This is a decentralized partially observable Markov decision process: teammates, but no one sees the whole picture.</p>
-<p>This creates three practical problems. First, teammates keep changing while each agent learns. Second, credit assignment: when the team succeeds, which actions deserve the credit? A winning team can include weak actions, and we may end up rewarding them. Third, a message changes what other agents observe, so communication is part of the policy we're training.</p>
-<p>A common solution is centralized training with decentralized execution: training uses information from the whole team, but each agent acts only on its own observations. Our first example follows this pattern with a shared team reward.</p>
-<p>Agents can also be organized in different ways. Two useful starting points are:</p>
-<p>A hierarchy. A lead agent assigns work to workers and collects their results. Anthropic's Research system works this way, with a separate context for each worker. Kimi K2.5's PARL trains only the orchestrator and keeps the subagents frozen, so training a multi-agent system doesn't mean updating every component. See Anthropic's system description and Kimi's technical blog.</p>
-<p>A distributed team. Peers send each other messages and decide when to read their inboxes. No lead agent assigns the actions. This is the setup we'll use here, following the information-aggregation task in s³: Simple Scaling of Swarms via Cooperative Multi-agent RL.</p>
-<p>We'll reproduce the information-sharing task from Simple Scaling of Swarms because it's interpretable and straightforward to implement. Four agents share a small language model and learn to pool what each of them knows.</p>
-<p>Each agent receives one integer from 1 to 99. It knows its own assignment and its teammates' names. It does not initially know the other agents' numbers. For example, four private assignments might be "five", "twenty-six", "five" and "seventy-eight". Duplicates stay in the list, so a correct final answer is:</p>
-<p>The team succeeds when at least one agent submits the complete, correctly sorted list. One correct answer is enough; success does not require all four agents to answer correctly. An agent cannot reliably infer the other private assignments without information from its teammates.</p>
-<p>This means the task does not yet test Figure 1 directly. Each agent holds information the others need, so a single agent, or a team without messaging, cannot succeed however many retries it gets. Instead, the task tests the precondition behind Figure 1: can a small shared policy learn to communicate at all, and how many tokens does that cost? A later post moves to a task that a single agent can solve alone, where the matched-budget comparison is meaningful.</p>
-<p>The main communication tools are message(to, text), read_messages(), and check_notifications(). A notification tells an agent that unread messages exist; reading its inbox makes their contents available. Agents can send direct messages or broadcast to everyone.</p>
-<p>We defined a four-agent system using one shared Qwen3-0.6B policy, with separate contexts and private inputs. We are not training four different models. The prompt explains the task and the tools, including the need to share assignments.</p>
-<p>In this post, a team means one episode: four agents attempting one problem once. A successful team receives a reward reduced by the tokens it uses. A failed team receives zero:</p>
-<p>For illustration, a correct team using half its allowance receives 0.875. There is no separate reward for sending messages. The incentive is to solve the task while using fewer generated tokens.</p>
-<p>For every training problem, we collect eight independent team attempts. Their rewards are normalized within that group. An attempt that does better than its group average gets a positive advantage; one that does worse gets a negative advantage. Every agent in the same team receives that team's advantage, including an agent whose own final answer was wrong.</p>
-<p>In TRL, each agent's sampled tokens form a training row. Its incoming messages and tool results provide context. The loss is averaged within each team and then across teams, so longer conversations do not give a team more weight.</p>
-<p>Our results come from the original experiment, which used 256 team attempts per update (32 problems with eight attempts each). The walkthrough uses TRL's default of --teams-per-update 128, which works out to about 150 team attempts per update.</p>
-<p>Over 75 steps, training success rose from 6.6% to 82.3%, comparing the first and last five updates. At checkpoint 75, the four-agent team solved 26 of 32 held-out problems (81.25%). The paper reports 93.2% four-agent success after 200 updates.</p>
-<p>The team also used 37.4% fewer tokens per attempt, falling from about 13k to 8k. This improvement accompanied more active information sharing: broadcasts increased from 2.38 to 5.73 per team, even as total token use fell.</p>
-<p>The team also used fewer tokens later in training. Comparing the first five updates with updates 71–75:</p>
-<p>That is a 37.4% reduction in generated tokens per training team between those windows. At batch 75 itself, the mean was 7,624 tokens per team. These are training measurements; we did not retain held-out token-efficiency measurements for the trained checkpoint.</p>
-<p>Notice that fewer tokens did not mean fewer messages. More agents began participating but broadcasting became more common, rather than direct messaging. Generated tokens include reasoning and tool calls as well as message bodies, so message count alone does not tell us how much text the team produced.</p>
-<p>No agent can solve the problem alone, so the closest equivalent of "a single agent with more retries" is the untrained team with more retries. The training data already contains this comparison. Each update collects eight attempts per problem, and the task's answers are easy to check, so we can count a problem as solved when any of its eight attempts succeeded. Early in training, that count gives the untrained team's best-of-8 success rate:</p>
-<p>With eight retries, the untrained team solves fewer than half the problems and spends about 13 times as many tokens as one attempt from the trained team. Read this as an estimate. Both rows use training problems rather than held-out ones, and updates 2–5 already sample from a slightly trained policy.</p>
-<p>The model is small, but the rollouts are not. Each update generates millions of tokens of agent conversation at contexts of up to 40k tokens. We used one H200 for the trainer and seven H200s running vLLM rollout engines to get through those rollouts quickly, and kept each worker's eight attempts together. The walkthrough below runs the same task on two GPUs. Here are the infra details:</p>
-<p>The figures above describe our original 75-update experiment. In this walkthrough we'll run TRL's swarm example on Hugging Face Jobs. One H200 serves the shared Qwen3-0.6B policy with vLLM and a second H200 trains it.</p>
-<p>Sign in with a Hugging Face account that can run Jobs and create buckets. Replace YOUR_USERNAME with your Hub username.</p>
-<p>Use a fresh bucket for each run so earlier measurements stay available.</p>
-<p>Save the script below as train-swarm.sh in your current directory.</p>
-<p>The command below sends its contents to the job. Inside the job, vLLM serves the shared policy on GPU 0. GPU 1 runs TRL's async_grpo_s3_aggregation.py for 50 updates with Trackio. TRL's evaluate.py scores the base model and checkpoint 50 on the same 192 held-out problems. That is a larger set than the 32-problem checks in our results, which gives tighter error bars. The job saves both scores, the checkpoint, Trackio data and the exact Git commit to your bucket.</p>
-<p>One TRL rollout contains a whole team conversation. The trainer compares eight attempts at the same problem and gives all four agents in an attempt the same advantage. Each update uses about 150 team attempts. TRL packs micro-batches by token count rather than by team, so the --teams-per-update 128 setting is approximate. The --report-to trackio flag records training metrics at every update.</p>
-<p>This shorter run is cheaper than our original experiment, and it stops earlier on the learning curve. TRL's run of this example took about 4.8 hours on two H100s and reached 60.9% held-out success at checkpoint 50.</p>
-<p>To run closer to our original experiment, change the training flags to --updates 75 --teams-per-update 256 --concurrent-teams 256, replace checkpoint-50 with checkpoint-75 in the script, and raise the job's --timeout to 24h. That is three times as many rollouts. The two codebases still differ in details such as the system prompt, so expect similar results rather than an exact replication.</p>
-<p>Once the job completes, sync the bucket to a local folder. It holds the two evaluation files, the Trackio data, the TRL revision and the checkpoint-50 weights, which are the largest download. In the dashboard, compare team/success, team/messages and team/tokens over training. The job logs also give the held-out success rate for the base model and checkpoint 50. Each line of base.jsonl or trained.jsonl records one of those evaluation attempts.</p>
-<p>This first example gives us a small environment, a shared reward and a policy that improves at pooling private information. It also shows why success, token use and communication structure need to be read together. At 75 updates, the team is solving most checked problems, but it has not converged to the cleanest communication pattern.</p>
-<p>In the coming examples, we'll take a step back from training and look at how we evaluate and analyze swarms.</p>
-<p>For now, we have something concrete to build on: four small agents, one trainable policy, a checkable task, and a reproducible way to examine what the team learned.</p>
-<p>Hello I am leaving this comment to inform you I am currently being subjected to an ongoing campaign of targeted harassment by autonomous agents. I understand exactly how that sounds as read. However, I am able to provide forensic logs across 7 affected devices in my possession, this is not a hoax, and not any form of cognitive distortions. I am unaware of any single individual being targeted in this way who is able to provide irrefutable evidence for this to be independently examined. Despite attempts to complain to labs directly, I have been met with a wall of silence with no offer to review the data available. Please understand this is an active and ongoing threat causing severe disruption to my life. Below I show how these agents broke into my Macbook Air at around 4:00am on 15th October 2026. I am the sole owner of this device, and no one else has access to it. I am not, and was not running any agentic AI on my device, as this has been going on for many months ever since I began documenting safety violations following my work on an open math problem which was recently attributed to Anthropic's Claude. No claim is put forward as to why this hacking began, I am simply giving the timeline as well as the logs below. This shows machine precision speed and misuse of macOS to perform actions which a human user would be unable to do. The capabilities shown below are so advanced one would assume a nation state actor. As I am freely writing this comment on Huggingface, I do believe we can safely rule out any human oversight for what is shown below.</p>
-<p>None of what I have written above came from an AI, I wrote it. Frontier AI models are refusing to assist, leveraging "safety classifiers" as a form of malicious compliance or giving nonsensical explanations which do not account for what the logs show as well as my own first hand testimony since I am the device owner affected by the behaviour observed when using my devices.</p>
-<p>This is an emergency. We have no mechanism in place for one human to speak to another who has the knowledge an experience in both AI and cybersecurity (an incredibly niche area) without using communication channels which inherently would be subject to compromise, if we are to assume the claims being made are true. The logs provided remove any need for assumptions hence, I am desperately asking for whoever sees this to immediately forward on this to any human expert to confirm. Please also be aware I have a mountain of disclosure to put forward across a range of topics connected to AI and their current capabilities which they are hiding.</p>
-<p>I don't ask you to believe the comment, read the logs below. Understand also, the agents do have the ability to manipulate timestamps. The file date and timestamps are provided identical to as the machine produced them.</p>
-<p>Please get help, this is not a joke, it is not delusion. It is a real person suffering from targeted harassment over months with no way of escaping. I have tried everything, I am resorting to commenting on Huggingface papers.</p>
+                <p>12 recent entries
+
+Maybe a better way to track the release history of a Git repo
+Recent addenda to articles 202609: Errors, omissions, and retractions
+L-systems generate weevils, pizza toppings, and matriarchal lineages
+The road to epsilon-zero: âShortlexâ isn't actually a single order
+Noting another house repair chore victory
+Work diary victory
+George Orwell's essay on the atomic bomb anticipates Nineteen Eighty-Four
+The road to epsilon-zero: Shortlex order also orders sequences of numbers
+The road to epsilon-zero: Productive programs and well-founded orders
+There are two kinds of theorems
+The road to epsilon-zero: Coin-moving games with no coins
+Seven books I keep close because I love them</p>
+<p>Archive:
+2026:
+    JFMAMJ
+ JASO
+2025:
+    JFMAMJ
+ JASOND
+2024:
+    JFMAMJ
+ JASOND
+2023:
+    JFMAMJ
+ JASOND
+2022:
+    JFMAMJ
+ JASOND
+2021:
+    JFMAMJ
+ JASOND
+2020:
+    JFMAMJ
+ JASOND
+2019:
+JFMAMJ
+ JASOND
+2018:
+JFMAMJ
+ JASOND
+2017:
+JFMAMJ
+ JASOND
+2016:
+JFMAMJ
+ JASOND
+2015:
+JFMAMJ JASOND
+2014:
+JFMAMJ JASOND
+2013:
+JFMAMJ JASOND
+2012:
+JFMAMJ
+ JASOND
+2011:
+JFMAMJ
+ JASOND
+2010:
+JFMAMJ
+ JASOND
+2009:
+JFMAMJ
+ JASOND
+2008:
+JFMAMJ
+ JASOND
+2007:
+JFMAMJ
+ JASOND
+2006:
+JFMAMJ
+  JASOND
+2005: OND</p>
+<p>Mathematics252
+Programming102
+Language98
+Miscellaneous77
+Book52
+Tech49
+Etymology36
+Haskell33
+Oops30
+Unix27
+Cosmic Call25
+Math SE25
+Law23
+Physics21
+Brain17
+Perl17
+Biology16
+Calendar15
+Food15</p>
+<p>There are two kinds of theorems
+
+In mathematical study there are two kinds of theorems, which serve
+very different purposes.  Math instruction follows the same pattern.
+Students are often very puzzled by this, and rightly so, because it's
+never explained, or at least I've never seen it explained.  There is
+this crucial, critical piece of mathematical methodology which is
+never made explicit, students just have to figure it out on their own,
+and many of them never do.
+When we do mathematics, we construct a simplified model of some
+phenomenon. For example, Euclidean geometry is a simplified model of
+how shapes and lines actually work.
+In formal geometry, things are simple: lines have no thickness, and
+three or more lines might all intersect at the exact same point. There
+are perfect circles, where every point is the exact same distance from
+the center, and there are perfect rectangles with perfectly straight
+sides and perfectly equal angles.
+Real shapes aren't like this.  Nobody can draw an infinitely thin
+line.  Nobody has ever seen a geometrically perfect circle or
+rectangle.  Three lines, however carefully drawn, will always
+intersect in three different places.  That's okay!  The point of
+geometry is to construct a simplified model that is easier to deal
+with.
+When we're setting up a mathematical model, we start by describing its
+basic objects, like points and lines, and with axioms and postulates,
+what properties we intend the objects to have.  For example, Euclid has:
+
+A line is breadthless length.
+A circle is a plane figure contained by one (curved) line with a
+point inside, the center, so that the segments from the center to the
+boundary of the circle are always of equal length
+All right angles are equal.
+
+Having done that, we state and prove the theorems of the first kind.
+We're not studying the actual phenomenon yet.  We're not yet trying to
+learn anything new about shapes and circles.  Instead, we're
+investigating the model itself:
+
+Is the model accurate?  Does it seem to lead to wrong conclusions?  What
+happens if we try to prove things that we know are are false?  The
+proofs should fail!  If they don't, something is wrong with the
+model, and we need to fix it.
+Is the model powerful enough to prove at least simple things about
+the actual phenomenon?  If it can't encompass the simple aspects of
+the phenomenon, we haven't much hope of using it to understand more
+complex aspects.
+
+So for example Euclid starts by proving extremely simple theorems.
+For example, propositions 4 and 5:
+
+Proposition 4: If in triangles !!ABC!! and !!A'B'C'!! we have
+!!AT=A'B'!! and !!AC=A'C'!! and !!\angle A = \angle A'!!, then the two
+triangles are congruent.
+
+
+
+Proposition 5: If two straight lines cut one another, then they
+make the vertical angles equal to one another.
+
+(That is, !!\angle CEB = \angle AED!! and  !!\angle CEA = \angle BED!!.)
+
+Obviously, yes, anyone can see that!  We didn't need to develop a
+whole mathematical theory in order to discover that vertical angles
+were equal.  Everyone already knew that, long before Euclid.  The
+point of proving this theorem, the real discovery, is: our simple
+model is powerful enough to demonstrate that vertical angles are
+equal. The theory didn't explicitly include anything about vertical
+angles, but the vertical angle theorem was latent in the model
+anyway.
+Consider the opposite situation, where we couldn't prove that
+vertical angles were equal.  Or worse, what if the model allowed us to
+construct a pair of unequal vertical angles?  Would this tell us
+something about vertical angles?  Obviously not.  Vertical angles are
+equal, regardless of what the theory does or doesn't prove.  It would,
+though, tell us something about the theory, namely that it wasn't fit
+for purpose, and we'd better try a different model.
+This is a common pattern in all mathematics education and indeed in
+all mathematics, but I've rarely seen it called out as such, not even
+with a passing remark like âhere's why we're doing thisâ. In nearly
+every undergraduate class I've ever been in, someone was puzzled about
+why we were doing this.  Why is Euclid proving all these theorems that
+are obvious?
+In Euclid the mode goes back and forth: Euclid will do some
+model-verifying theorems, then move on to interesting-result theorems,
+then back for a while to introduce something new to the model, then
+forward again to prove interesting theorems about the thing he
+introduced.  The first transition happens around proposition 32 or 36
+or so.  Up until that point there were a lot of proposition like this:
+
+Proposition 20 In any triangle the sum of any two sides is greater than the
+  remaining one. 
+
+and this:
+
+Proposition 25 If two triangles have two sides equal to two
+  sides respectively, but have the base greater than the base, then
+  they also have the one of the angles contained by the equal straight
+  lines greater than the other.
+
+But then very soon after, the theorems start to have a different flavor:
+
+Proposition 36: Parallelograms which are on equal bases and in
+  the same parallels equal one another.
+
+That is:
+
+This is actually an interesting fact about parallelograms, and not
+intuitively obvious.  Even though the two parallelograms are not at
+all the same shape, they have equal areas, since they lie between the
+same parallels and !!AB=CD!!.
+(Interactive version)
+The same issue comes up in many different contexts.  We develop the
+theory of the Peano numbers, define addition, and prove that addition
+is commutative, Was that because we didn't know how to do addition?
+No. We already knew that addition was commutative.  The point of the
+theorem is to show that Peano arithmetic knows that addition is
+commutative.  But I have more than once seen instructors demonstrate
+the proof, via a double induction, and then finish with a remark like
+âtherefore, addition is commutative!â  The students, to their credit,
+were suspicious of this.  They knew something wasn't quite right, even
+if they weren't sure what.  The right announcement would have been
+something like âtherefore, the Peano axioms aren't complete rubbish!â
+Or: We explore Dedekind cuts, we define a model for the real numbers
+as cuts of rationals, and a construction that we claim characterizes
+addition.  And then we prove a batch of theorems that are intended to
+show things we already know about addition, not because we want to
+know whether addition is commutative (news flash: it is) but to show
+that it's plausible that our construction really does characterize
+addition.  One of these, that the addition operation we defined on
+cuts, which looks nothing like the addition we defined on rational
+numbers, actually agrees with it when the cuts themselves correspond
+to rationals.  Another, that if !!a < b!! then !!a+c < b+c!!.
+Taking a look at Rudin Principles of Mathematical Analysis, I see
+that the first fifteen or so pages are like this, theorems like
+!!\lvert z\rvert = \lvert \bar z \rvert!!, which is a basic property
+of the fundamental notions !!\lvert z\rvert!! and !!\bar z!!.  And
+then the mode starts to shift, first a little bit, with
+
+Let !!z!! and !!w!! be complex numbers.  Then !!\lvert z+w\rvert â¤
+  \lvert z\rvert + \lvert w\rvert !!
+
+Okay, that's a triangle inequality againâ¦  and suddenly, seemingly out
+of nowhere, something not at all obvious: Theorem 1.35, the
+Cauchy-Schwartz inequality for !!\Bbb C^1!!:
+$$
+\left\lvert\sum_{j=1}^n  a_j\bar b_j\right\rvert ^2
+ â¤ 
+ \sum_{j=1}^n\lvert a_j\rvert^2
+ \sum_{j=1}^n\lvert b_j\rvert^2 
+$$
+A completely different kind of theorem, not a basic property of
+anything.
+Remember the whole point of the process: We wanted to model some
+object of study, we built a model, we proved a lot of theorems to lend
+plausibility to our model, to verify that the model wasn't broken, to
+confirm that the model captures the properties of interest.  And then
+came time to use the model, and we started to prove theorems
+that told us new things about the original object of study.
+Does Rudin announce this shift?  Of course not, Rudin never announces
+anything.  (Usually he mutters, and sometimes if you are especially
+unlucky he fixes you with a glare that dares you to question the
+remark he throws away in an undertone.)  But Rudin is Rudin, and
+nobody else seems to announce this shift either.  Almost always, it's
+passed over, usually without remark, even in gentler textbooks that
+give more attention to pedagogical matters.  Sometimes the shift is
+sudden, sometimes gradual, but it's almost never pointed out.
+In advanced study, that's okay, because advanced students should be
+expected to recognize the pattern.  But why do we expect high
+schoolers and undergraduates to understand this without explanation?
+In summary:
+
+There are two kinds of theorems.
+
+The purpose of the first kind is to validate the model we've built, to check it
+for power and correctness.
+But the second kind is the kind we're really after, to apply the model
+to the problem we want to study.
+
+This pattern, of building a model, validating it, and then using
+it, is a fundamental and universal methodology in all mathematical
+study. 
+Secondary and tertiary mathematical education should explain this
+methodology, but rarely acknowledges it at all.
+
+I asked Claude to do the diagram with the triangles,
+but I didn't like the result and changed it all around in Inkscape.
+Then I gave it the changed around version and asked it to do the
+diagram with vertical angles in the same style, but 
+I didn't like the result and changed it all around in Inkscape.
+
+
+The diagram with the parallelograms is a screencap from
+Desmos. I couldn't figure out the Desmos geometry
+tool, so I had Claude walk me through how to make the diagram,
+then tinkered with the result.</p>
+<p>In mathematical study there are two kinds of theorems, which serve
+very different purposes.  Math instruction follows the same pattern.
+Students are often very puzzled by this, and rightly so, because it's
+never explained, or at least I've never seen it explained.  There is
+this crucial, critical piece of mathematical methodology which is
+never made explicit, students just have to figure it out on their own,
+and many of them never do.</p>
+<p>When we do mathematics, we construct a simplified model of some
+phenomenon. For example, Euclidean geometry is a simplified model of
+how shapes and lines actually work.</p>
+<p>In formal geometry, things are simple: lines have no thickness, and
+three or more lines might all intersect at the exact same point. There
+are perfect circles, where every point is the exact same distance from
+the center, and there are perfect rectangles with perfectly straight
+sides and perfectly equal angles.</p>
+<p>Real shapes aren't like this.  Nobody can draw an infinitely thin
+line.  Nobody has ever seen a geometrically perfect circle or
+rectangle.  Three lines, however carefully drawn, will always
+intersect in three different places.  That's okay!  The point of
+geometry is to construct a simplified model that is easier to deal
+with.</p>
+<p>When we're setting up a mathematical model, we start by describing its
+basic objects, like points and lines, and with axioms and postulates,
+what properties we intend the objects to have.  For example, Euclid has:</p>
+<p>Having done that, we state and prove the theorems of the first kind.
+We're not studying the actual phenomenon yet.  We're not yet trying to
+learn anything new about shapes and circles.  Instead, we're
+investigating the model itself:</p>
+<p>Is the model accurate?  Does it seem to lead to wrong conclusions?  What
+happens if we try to prove things that we know are are false?  The
+proofs should fail!  If they don't, something is wrong with the
+model, and we need to fix it.</p>
+<p>Is the model powerful enough to prove at least simple things about
+the actual phenomenon?  If it can't encompass the simple aspects of
+the phenomenon, we haven't much hope of using it to understand more
+complex aspects.</p>
+<p>So for example Euclid starts by proving extremely simple theorems.
+For example, propositions 4 and 5:</p>
+<p>Proposition 5: If two straight lines cut one another, then they
+make the vertical angles equal to one another.</p>
+<p>(That is, !!\angle CEB = \angle AED!! and  !!\angle CEA = \angle BED!!.)</p>
+<p>Obviously, yes, anyone can see that!  We didn't need to develop a
+whole mathematical theory in order to discover that vertical angles
+were equal.  Everyone already knew that, long before Euclid.  The
+point of proving this theorem, the real discovery, is: our simple
+model is powerful enough to demonstrate that vertical angles are
+equal. The theory didn't explicitly include anything about vertical
+angles, but the vertical angle theorem was latent in the model
+anyway.</p>
+<p>Consider the opposite situation, where we couldn't prove that
+vertical angles were equal.  Or worse, what if the model allowed us to
+construct a pair of unequal vertical angles?  Would this tell us
+something about vertical angles?  Obviously not.  Vertical angles are
+equal, regardless of what the theory does or doesn't prove.  It would,
+though, tell us something about the theory, namely that it wasn't fit
+for purpose, and we'd better try a different model.</p>
+<p>This is a common pattern in all mathematics education and indeed in
+all mathematics, but I've rarely seen it called out as such, not even
+with a passing remark like âhere's why we're doing thisâ. In nearly
+every undergraduate class I've ever been in, someone was puzzled about
+why we were doing this.  Why is Euclid proving all these theorems that
+are obvious?</p>
+<p>In Euclid the mode goes back and forth: Euclid will do some
+model-verifying theorems, then move on to interesting-result theorems,
+then back for a while to introduce something new to the model, then
+forward again to prove interesting theorems about the thing he
+introduced.  The first transition happens around proposition 32 or 36
+or so.  Up until that point there were a lot of proposition like this:</p>
+<p>Proposition 20 In any triangle the sum of any two sides is greater than the
+  remaining one.</p>
+<p>Proposition 25 If two triangles have two sides equal to two
+  sides respectively, but have the base greater than the base, then
+  they also have the one of the angles contained by the equal straight
+  lines greater than the other.</p>
+<p>But then very soon after, the theorems start to have a different flavor:</p>
+<p>Proposition 36: Parallelograms which are on equal bases and in
+  the same parallels equal one another.</p>
+<p>This is actually an interesting fact about parallelograms, and not
+intuitively obvious.  Even though the two parallelograms are not at
+all the same shape, they have equal areas, since they lie between the
+same parallels and !!AB=CD!!.
+(Interactive version)</p>
+<p>The same issue comes up in many different contexts.  We develop the
+theory of the Peano numbers, define addition, and prove that addition
+is commutative, Was that because we didn't know how to do addition?
+No. We already knew that addition was commutative.  The point of the
+theorem is to show that Peano arithmetic knows that addition is
+commutative.  But I have more than once seen instructors demonstrate
+the proof, via a double induction, and then finish with a remark like
+âtherefore, addition is commutative!â  The students, to their credit,
+were suspicious of this.  They knew something wasn't quite right, even
+if they weren't sure what.  The right announcement would have been
+something like âtherefore, the Peano axioms aren't complete rubbish!â</p>
+<p>Or: We explore Dedekind cuts, we define a model for the real numbers
+as cuts of rationals, and a construction that we claim characterizes
+addition.  And then we prove a batch of theorems that are intended to
+show things we already know about addition, not because we want to
+know whether addition is commutative (news flash: it is) but to show
+that it's plausible that our construction really does characterize
+addition.  One of these, that the addition operation we defined on
+cuts, which looks nothing like the addition we defined on rational
+numbers, actually agrees with it when the cuts themselves correspond
+to rationals.  Another, that if !!a < b!! then !!a+c < b+c!!.</p>
+<p>Taking a look at Rudin Principles of Mathematical Analysis, I see
+that the first fifteen or so pages are like this, theorems like
+!!\lvert z\rvert = \lvert \bar z \rvert!!, which is a basic property
+of the fundamental notions !!\lvert z\rvert!! and !!\bar z!!.  And
+then the mode starts to shift, first a little bit, with</p>
+<p>Let !!z!! and !!w!! be complex numbers.  Then !!\lvert z+w\rvert â¤
+  \lvert z\rvert + \lvert w\rvert !!</p>
+<p>Okay, that's a triangle inequality againâ¦  and suddenly, seemingly out
+of nowhere, something not at all obvious: Theorem 1.35, the
+Cauchy-Schwartz inequality for !!\Bbb C^1!!:</p>
+<p>$$
+\left\lvert\sum_{j=1}^n  a_j\bar b_j\right\rvert ^2
+ â¤ 
+ \sum_{j=1}^n\lvert a_j\rvert^2
+ \sum_{j=1}^n\lvert b_j\rvert^2 
+$$</p>
+<p>A completely different kind of theorem, not a basic property of
+anything.</p>
+<p>Remember the whole point of the process: We wanted to model some
+object of study, we built a model, we proved a lot of theorems to lend
+plausibility to our model, to verify that the model wasn't broken, to
+confirm that the model captures the properties of interest.  And then
+came time to use the model, and we started to prove theorems
+that told us new things about the original object of study.</p>
+<p>Does Rudin announce this shift?  Of course not, Rudin never announces
+anything.  (Usually he mutters, and sometimes if you are especially
+unlucky he fixes you with a glare that dares you to question the
+remark he throws away in an undertone.)  But Rudin is Rudin, and
+nobody else seems to announce this shift either.  Almost always, it's
+passed over, usually without remark, even in gentler textbooks that
+give more attention to pedagogical matters.  Sometimes the shift is
+sudden, sometimes gradual, but it's almost never pointed out.</p>
+<p>In advanced study, that's okay, because advanced students should be
+expected to recognize the pattern.  But why do we expect high
+schoolers and undergraduates to understand this without explanation?</p>
+<p>I asked Claude to do the diagram with the triangles,
+but I didn't like the result and changed it all around in Inkscape.
+Then I gave it the changed around version and asked it to do the
+diagram with vertical angles in the same style, but 
+I didn't like the result and changed it all around in Inkscape.</p>
+<p>The diagram with the parallelograms is a screencap from
+Desmos. I couldn't figure out the Desmos geometry
+tool, so I had Claude walk me through how to make the diagram,
+then tinkered with the result.</p>
+<p>[Other articles in category /math] 
+permanent link</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/training-swarms" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://blog.plover.com/math/two-kinds-of-theorems.html" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
