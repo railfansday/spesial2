@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Is xsync.Map Still Worth It After Go&#x27;s sync.Map Rewrite?</title>
+    <title>A critical Home Assistant bug</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9777.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,54 +15,166 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Is xsync.Map Still Worth It After Go&#x27;s sync.Map Rewrite?</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-13</p>
+        <h1>A critical Home Assistant bug</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-14</p>
         
         <div class="article-body">
-            <img src="https://cdn.hashnode.com/uploads/covers/61c72cae1de80a7fb227e235/866bbadd-22d5-46a4-8091-a52ec8ac776e.jpg" alt="Is xsync.Map Still Worth It After Go&#x27;s sync.Map Rewrite?" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://cdn.hashnode.com/uploads/covers/61c72cae1de80a7fb227e235/866bbadd-22d5-46a4-8091-a52ec8ac776e.jpg" alt="Is xsync.Map Still Worth It After Go's sync.Map Rewrite?" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Ever since Go 1.24 quietly replaced the internals of sync.Map with internal/sync.HashTrieMap, a fair question has come up: is xsync.Map still faster, or has the standard library caught up?</p>
-<p>The short answer is that the new sync.Map is a massive improvement over the old one, and it is genuinely good now. At the same time, xsync.Map is still noticeably faster across integer keys, string keys, and map sizes from 16 to 100,000 entries, uses 2.2x–3.2x less memory once populated, and offers an API that sync.Map still cannot match.</p>
-<p>I expanded xsync's comparison benchmarks on Go 1.27.5 - covering xsync.Map, sync.Map, and a sync.RWMutex-guarded built-in map - and documented the full results here. Here is the short version.</p>
-<p>Before Go 1.24, sync.Map used a two-map layout: an atomic read-only snapshot paired with a mutex-guarded dirty map. That worked well for read-mostly caches once warmed up, but fell apart under concurrent writes. In our old Go 1.19 benchmarks, sync.Map actually got slower as you added CPU cores on a 75% read / 25% write workload.</p>
-<p>Starting in Go 1.24, sync.Map wraps internal/sync.HashTrieMap[any, any] - a 16-way concurrent hash-trie originally built for Go 1.23's unique package. Reads walk the trie lock-free, writes lock individual trie nodes instead of a global dirty map, there is no warm-up promotion step anymore, and empty trie nodes are pruned right away on delete.</p>
-<p>In the new benchmarks, sync.Map scales nicely across cores even with concurrent writes, and starting from an empty map (NoWarmUp) performs almost identically to a pre-populated map (WarmUp). That alone is a huge win for Go's standard library.</p>
-<p>All benchmarks below were run on an AMD Ryzen 9 7900 (12 physical cores / 24 threads) with Go 1.27.5, 6 runs per case analyzed with benchstat (every speedup noted below has p = 0.002). Writes are split 50/50 between Store and Delete over uniform random keys.</p>
-<p>To avoid relying on xsync.Map's inline integer hasher (hashUint64), let's start with 46–49 byte string keys where xsync.Map hashes every lookup through maphash.Comparable (and stored keys use distinct backing arrays from lookup keys so equality checks cannot short-circuit on pointer identity).</p>
-<p>Across all 42 [string, int] cases (WarmUp and NoWarmUp, 1 to 24 CPUs), xsync.Map had a geomean of 5.72 ns/op (175M ops/s) versus 8.95 ns/op (112M ops/s) for sync.Map - 1.57x faster overall.</p>
-<p>Here is the warmed-up throughput at 1, 12, and 24 CPUs, alongside a plain sync.RWMutex + map[string]int baseline (higher is better):</p>
-<p>Notice how RWMutex+map actually beats sync.Map at 1 CPU (and allocates 0 B/op on steady-state overwrites), then immediately degrades at 2+ CPUs even on 100% reads as RLock/RUnlock bounce the shared reader counter across cores.</p>
-<p>On [int, int] keys (1,000 entries, 42 cases), where xsync.Map also uses its inline hashUint64 hasher and avoids interface boxing of integers >= 256, the gap widens further: geomean 3.95 ns/op (253M ops/s) vs. 7.45 ns/op (134M ops/s) (1.89x faster, ranging from 1.6x to 2.6x).</p>
-<p>On steady-state allocations at 75% reads, xsync.Map allocates 2–3 B/op on strings (1–2 B/op on ints) compared to 10 B/op on strings (8 B/op on ints) for sync.Map - roughly 3x–4x lower allocation pressure.</p>
-<p>Another fair question is whether WithPresize or a small L2-resident working set (1,000 keys) skews the numbers. Running both maps with natural growth from empty (no WithPresize) across 16, 1,000, and 100,000 string entries yields a 1.76x geomean speedup for xsync.Map across all 36 cases:</p>
-<p>Two interesting effects show up at the extremes:</p>
-<p>It is well known that sync.Map has a tiny empty footprint while xsync.Map allocates a minimum table upfront. What surprised me when measuring live retained heap bytes after GC (BenchmarkMapMemoryFootprint, natural growth, excluding caller-owned key slices) is how decisively that flips once a map actually holds data:</p>
-<p>For empty or tiny maps (0–16 entries), sync.Map wins hands down. Once you store 1,000+ entries, HashTrieMap's 152-byte indirect nodes, 48-byte entry[any, any] structs, and boxed interface values add up to 2.2x–3.2x more live heap than xsync.Map's flat buckets - along with more pointers for Go's GC to scan.</p>
-<p>One workload where sync.Map beats standard xsync.Map is parallel full-map iteration (Range, 1,000 string entries):</p>
-<p>Because xsync.Map.Range acquires per-bucket locks to guarantee at-most-once snapshots across concurrent mutations, parallel Range callers contend on those locks at 4–24 CPUs - making sync.Map.Range up to 5.6x faster at 12 CPUs. If your workload can tolerate revisiting a key that is concurrently deleted and re-inserted during a scan, lock-free xsync.Map.RangeRelaxed (or AllRelaxed) is 2.2x–2.6x faster than sync.Map.Range at every core count.</p>
-<p>Even if the two maps ran at the exact same speed, their APIs and trade-offs are quite different.</p>
-<p>Compile-time generics: No v.(MyType) boilerplate or runtime type-assertion panics.</p>
-<p>Atomic Compute: Update, delete, or cancel an entry atomically under the bucket lock - even for non-comparable value types like slices or structs containing slices, where sync.Map.CompareAndSwap panics. Compare incrementing a counter in xsync.Map:</p>
-<p>against the equivalent CAS retry loop in sync.Map:</p>
-<p>Handy primitives sync.Map does not have: LoadOrCompute (compute a missing value once under contention), DeleteMatching (atomic bulk eviction for caches), Size() (fast striped estimate without scanning the map), Go 1.23+ All()/AllRelaxed() iterators, ToPlainMap, Stats(), WithPresize, and WithGrowOnly.</p>
-<p>Where sync.Map shines (and why Go chose HashTrieMap over a resizing hash table like CLHT):</p>
-<p>Go's HashTrieMap was designed first for the unique package, which needed prompt shrinking as weak-pointer entries get GC'd, a usable zero value, and lock-free at-most-once iteration - all constraints where a hash-trie fits better than a resizing bucket array:</p>
-<p>You can find the full benchmark tables, reproduction commands, and feature-by-feature breakdown here.</p>
-<p>The Go 1.24 HashTrieMap swap is exactly the kind of quiet change that makes old benchmark conclusions stale. Re-measuring against the new internals instead of assuming xsync still wins is the right call.</p>
-<p>This small post continues the previous post dedicated to multithreaded query execution in databases with column-oriented storage format. This time we'll consider queries like the following:
-SELECT SearchPhrase
-FROM hits
-WHERE SearchPhrase IS NOT NULL...</p>
-<p>mmap is a controversial topic among the database community. The common belief is that it's no good for a database, but in my experience, it does a decent job for an analytical database, when you want to scan columns stored in a column-oriented format...</p>
-<p>Last time we discussed k-word CAS algorithm and came to the conclusion that seqlock-based atomic snapshots may be used as an alternative in situations when your writes are infrequent and single-writer limitation is acceptable, but you want the reader...</p>
-<p>A few months ago I went through Efficient Multi-word Compare and Swap paper, so here are a few thoughts on the algorithm. Long story short, I have mixed feelings about this k-word CAS algorithm. It focuses on nice properties of the CAS operation, suc...</p>
-<p>Random thoughts on concurrency, databases and distributed systems</p>
-<p>Core database engineer at QuestDB. Distributed systems gazer. Node.js contributor. Occasional tech blogger and speaker.</p>
-<p>© 2026 Random thoughts on concurrency, databases and distributed systems</p>
+                <p>When is the kernel/Docker getting meta-container support?</p>
+<p>Posted Dec 11, 2026 16:03 UTC (Fri)
+                               by ajmacleod (guest, #1729)
+                              [Link]</p>
+<p>The problem isn't HA, the problem is orjson. We here have a maintainer who pushes two new releases, over almost half a year, while aware of a critical security flaw. Without fixing the problem, mind you.</p>
+<p>Worthy of an LWN write-up of its own, methinks.</p>
+<p>Worthy of an LWN write-up of its own, methinks.</p>
+<p>Yeah, shutting off PRs and issues is definitely not a good look either. There has been no committer other than ijl since 2024, one of which declares that it fixes an issue number, so at one time issues were a thing...</p>
+<p>The maintainer might have a good personal reason to shut down things.
+Is there more actual information?</p>
+<p>Yes, it's a very big deal if a major project has problems.
+But I don't see evidence of "Entire project is suspect", yet.
+We as a community should offer help instead.</p>
+<p>Posted Dec 11, 2026 23:10 UTC (Fri)
+                               by rgmoore (✭ supporter ✭, #75)
+                              [Link] (1 responses)</p>
+<p>Yes, this. If the project had been completely abandoned - I'd have no issue with the maintainer - life happens.
+
+But if commits are done and even releases are made, and a huge vulnerability is ignored (without even a response a la "I don't have time for that now, but beware") then it makes the project untrustworthy. Doesn't mean the maintainer is malicious (and they probably aren't, just have skewed priorities), but it definitely means that the project is something to be avoided.</p>
+<p>But if commits are done and even releases are made, and a huge vulnerability is ignored (without even a response a la "I don't have time for that now, but beware") then it makes the project untrustworthy. Doesn't mean the maintainer is malicious (and they probably aren't, just have skewed priorities), but it definitely means that the project is something to be avoided.</p>
+<p>Posted Dec 11, 2026 23:47 UTC (Fri)
+                               by Cyberax (✭ supporter ✭, #52523)
+                              [Link]</p>
+<p>There were multiple commits since August and even two releases.
+
+Something is definitely not right, it might a mental health issue. Or it might be an account taken over by our friend Jia Tan.</p>
+<p>Something is definitely not right, it might a mental health issue. Or it might be an account taken over by our friend Jia Tan.</p>
+<p>The issue reporting has been turned off supposedly because it's more noise than signal (maybe true maybe not).
+
+Unfortunately, just to look at the GitHub page, there's nothing wrong with the project other than an odd inability to report or see issues. The open CVE doesn't show.
+
+The problem is that it's not hard to construct a malicious narrative and rather harder to construct a different one. Doesn't mean the maintainer is malicious, but it's suspicious.</p>
+<p>Unfortunately, just to look at the GitHub page, there's nothing wrong with the project other than an odd inability to report or see issues. The open CVE doesn't show.
+
+The problem is that it's not hard to construct a malicious narrative and rather harder to construct a different one. Doesn't mean the maintainer is malicious, but it's suspicious.</p>
+<p>The problem is that it's not hard to construct a malicious narrative and rather harder to construct a different one. Doesn't mean the maintainer is malicious, but it's suspicious.</p>
+<p>The issue reporting has been turned off supposedly because it's more noise than signal (maybe true maybe not).</p>
+<p>It's (too) easy to assert that your library is "fast and correct" (as the top of their README states) when you refuse to accept any evidence to the contrary. In fact, in the context of orjson the two are mutually exclusive — strings hash to the same value? well they must be equal then; it's certainly faster to not compare them anyway. Correct? not so much.</p>
+<p>Let's hope somebody sponsors a reasonable fork. NB: "Comparing" strings by their hash value is even less reasonable than not accepting bugs and/or corrections, IMHO.</p>
+<p>Why don't you sponsor a reasonable fork?
+Why don't you maintain a reasonable fork long term?</p>
+<p>Posted Dec 12, 2026 22:16 UTC (Sat)
+                               by Cyberax (✭ supporter ✭, #52523)
+                              [Link]</p>
+<p>There are good replacements like https://github.com/pydantic/jiter So meteorjson is really needed as a drop-in replacement while people migrate.</p>
+<p>Because I neither need orjson for any code I am responsible for, nor do I speak more than half a thimble of Rust.</p>
+<p>Others evidently do, else they (presumably) wouldn't use it. 🤷🏻‍♂️</p>
+<p>There is no obligation for the maintainer to fix these issues.</p>
+<p>Seriously. Real-World example: If you open a path through your garden for the public to use, no matter if it's a convenient shortcut or just because the garden is nice and you want to share it, it's your obligation to tend to the trees so that no dead branches will fall on peoples' heads. If within city limits, a sign stating that visitors are on their own and should look up while walking is rather unlikely to absolve you from that.</p>
+<p>You don't like to tend to trees and would rather prune your roses (which is essentially what the orjson maintainer did)? Fine. Shut the gates, then.</p>
+<p>Why should computer programs and/or libraries be treated differently?</p>
+<p>Because if the gates are shut, you can't use the walkway, even if you are careful, know about the risks and you are willing to take full responsibility by yourself.
+
+Because if the software is closed source just because further support is not possible, you gained nothing.
+Forking the project, fixing the problems and providing support becomes impossible.
+
+Publishing software without providing any support is a benefit on its own, even if the software contains known problems and even if the maintainer is non-cooperative.
+Punishing people who do not want to provide support hurts everyone.</p>
+<p>Because if the software is closed source just because further support is not possible, you gained nothing.
+Forking the project, fixing the problems and providing support becomes impossible.
+
+Publishing software without providing any support is a benefit on its own, even if the software contains known problems and even if the maintainer is non-cooperative.
+Punishing people who do not want to provide support hurts everyone.</p>
+<p>Publishing software without providing any support is a benefit on its own, even if the software contains known problems and even if the maintainer is non-cooperative.
+Punishing people who do not want to provide support hurts everyone.</p>
+<p>Sure, legislation like the CRA goes to great lengths to avoid people publishing open source software being required to provide support while being unpaid. But this is different: an open source maintainer is apparently knowingly publishing software with severe security vulnerabilities without any kind of warning. This is potentially negligent conduct and the exemptions in EU legislation probably won't apply, it will come down to how negligence is handled in national law.
+
+In civil law systems there isn't a tort of negligence as such, it falls under a more general "unlawfulness" and (e.g.) in Dutch law it is unlawful to "violate an unwritten standard of proper social conduct". I think the standard is being violated here, but I think absolute minimum requirement would be a notification on the GitHub repo that there is a known security vulnerability and the project should not be used in sensitive situations.
+
+We're not requiring opensource maintaners to do lots of unpaid work, but notifing people that your software has known vulnerabilities seems like a reasonable minimum.</p>
+<p>In civil law systems there isn't a tort of negligence as such, it falls under a more general "unlawfulness" and (e.g.) in Dutch law it is unlawful to "violate an unwritten standard of proper social conduct". I think the standard is being violated here, but I think absolute minimum requirement would be a notification on the GitHub repo that there is a known security vulnerability and the project should not be used in sensitive situations.
+
+We're not requiring opensource maintaners to do lots of unpaid work, but notifing people that your software has known vulnerabilities seems like a reasonable minimum.</p>
+<p>We're not requiring opensource maintaners to do lots of unpaid work, but notifing people that your software has known vulnerabilities seems like a reasonable minimum.</p>
+<p>but notifing people that your software has known vulnerabilities seems like a reasonable minimum.</p>
+<p>Such a requirement would just result in everybody annotating their repository as "WARNING DOES PROBABLY CONTAIN VULNERABILITIES yadda yadda" alongside with the usual warranty disclaimers.
+Me included.</p>
+<p>You cannot enforce anything from unpaid Open Source volunteers.</p>
+<p>And I think your interpretation of the CRA is wrong.
+As an upstream developer who doesn't even know you, I cannot know your threat model and I cannot know whether a bug is security relevant for you or not.
+You have to do that analysis.</p>
+<p>The mere existence of this LWN article (and all other sources) is enough evidence that a vulnerability is present.
+Cooperation from the maintainer is not required.</p>
+<p>So do that then. If orjson had done that then Home Assistant would have known not to use the library for decoding JWTs.
+
+Generally speaking though, a generic warning is not a replacement for a specific notification. Product liability law states a generic warning cannot make a defective product safe. Warnings disclaim responsibility, notifications prevent harm, not the same thing.
+
+I did note the CRA is not relevant here. You're right, I have to do the analysis, but the provider is responsible for providing sufficient information to make an informed decision. Orjson claims to be a "fast, correct JSON library [...] more correct than the standard library", which is apparently just not true.
+
+The question for me is: at what point do GitHub and PyPI bear responsibility for shipping known vulnerable software without indication. There are CVEs assigned, but neither show that.</p>
+<p>Generally speaking though, a generic warning is not a replacement for a specific notification. Product liability law states a generic warning cannot make a defective product safe. Warnings disclaim responsibility, notifications prevent harm, not the same thing.
+
+I did note the CRA is not relevant here. You're right, I have to do the analysis, but the provider is responsible for providing sufficient information to make an informed decision. Orjson claims to be a "fast, correct JSON library [...] more correct than the standard library", which is apparently just not true.
+
+The question for me is: at what point do GitHub and PyPI bear responsibility for shipping known vulnerable software without indication. There are CVEs assigned, but neither show that.</p>
+<p>I did note the CRA is not relevant here. You're right, I have to do the analysis, but the provider is responsible for providing sufficient information to make an informed decision. Orjson claims to be a "fast, correct JSON library [...] more correct than the standard library", which is apparently just not true.
+
+The question for me is: at what point do GitHub and PyPI bear responsibility for shipping known vulnerable software without indication. There are CVEs assigned, but neither show that.</p>
+<p>The question for me is: at what point do GitHub and PyPI bear responsibility for shipping known vulnerable software without indication. There are CVEs assigned, but neither show that.</p>
+<p>Sure, but for there to be product liability, there first has to be a "product".</p>
+<p>> Such a requirement would just result in everybody annotating their repository as "WARNING DOES PROBABLY CONTAIN VULNERABILITIES yadda yadda" alongside with the usual warranty disclaimers. Me included.
+
+And you'd be wasting your time. There's a qualitative difference between ignoring a problem you know exists, and warning about potential problems that might exist. And if it went to court, any common law judge is likely to say "probably contains vulnerabilities" is meaningless garbage.
+
+It's the difference between deliberately giving someone food that contains nuts, and a prominent notice saying "our kitchen contains nuts, we can't guarantee anything is nut-free". (The first sent a couple of local restaurateurs to jail for manslaughter here!)
+
+But as for the maintainer being liable under the CRA, it's quite clear and explicit he is NOT. Whoever is SELLING Home Assistant, the law is clear - the buck stops with them. If you're a reseller you need to make sure your supplier accepts responsibility. If you're the first link in the chain, the original SELLER, there is nowhere to hide, the buck stops with you. Which is, actually, a strong incentive for you to fork it if the maintainer is unresponsive. Don't forget - you have a legal obligation under the GPL to share your fixes with your customers, you have a legal obligation to share your fixes with upstream under the CRA, you DON'T have ANY legal obligation to share your fixes with your competitors. It would make sense, though ... see if your competitors will set up some sort of trust association, that pays a couple of people to maintain Home Assistant, and then all members of the trust have a direct link to people they are paying to maintain it.
+
+Cheers,
+Wol</p>
+<p>And you'd be wasting your time. There's a qualitative difference between ignoring a problem you know exists, and warning about potential problems that might exist. And if it went to court, any common law judge is likely to say "probably contains vulnerabilities" is meaningless garbage.
+
+It's the difference between deliberately giving someone food that contains nuts, and a prominent notice saying "our kitchen contains nuts, we can't guarantee anything is nut-free". (The first sent a couple of local restaurateurs to jail for manslaughter here!)
+
+But as for the maintainer being liable under the CRA, it's quite clear and explicit he is NOT. Whoever is SELLING Home Assistant, the law is clear - the buck stops with them. If you're a reseller you need to make sure your supplier accepts responsibility. If you're the first link in the chain, the original SELLER, there is nowhere to hide, the buck stops with you. Which is, actually, a strong incentive for you to fork it if the maintainer is unresponsive. Don't forget - you have a legal obligation under the GPL to share your fixes with your customers, you have a legal obligation to share your fixes with upstream under the CRA, you DON'T have ANY legal obligation to share your fixes with your competitors. It would make sense, though ... see if your competitors will set up some sort of trust association, that pays a couple of people to maintain Home Assistant, and then all members of the trust have a direct link to people they are paying to maintain it.
+
+Cheers,
+Wol</p>
+<p>It's the difference between deliberately giving someone food that contains nuts, and a prominent notice saying "our kitchen contains nuts, we can't guarantee anything is nut-free". (The first sent a couple of local restaurateurs to jail for manslaughter here!)
+
+But as for the maintainer being liable under the CRA, it's quite clear and explicit he is NOT. Whoever is SELLING Home Assistant, the law is clear - the buck stops with them. If you're a reseller you need to make sure your supplier accepts responsibility. If you're the first link in the chain, the original SELLER, there is nowhere to hide, the buck stops with you. Which is, actually, a strong incentive for you to fork it if the maintainer is unresponsive. Don't forget - you have a legal obligation under the GPL to share your fixes with your customers, you have a legal obligation to share your fixes with upstream under the CRA, you DON'T have ANY legal obligation to share your fixes with your competitors. It would make sense, though ... see if your competitors will set up some sort of trust association, that pays a couple of people to maintain Home Assistant, and then all members of the trust have a direct link to people they are paying to maintain it.
+
+Cheers,
+Wol</p>
+<p>But as for the maintainer being liable under the CRA, it's quite clear and explicit he is NOT. Whoever is SELLING Home Assistant, the law is clear - the buck stops with them. If you're a reseller you need to make sure your supplier accepts responsibility. If you're the first link in the chain, the original SELLER, there is nowhere to hide, the buck stops with you. Which is, actually, a strong incentive for you to fork it if the maintainer is unresponsive. Don't forget - you have a legal obligation under the GPL to share your fixes with your customers, you have a legal obligation to share your fixes with upstream under the CRA, you DON'T have ANY legal obligation to share your fixes with your competitors. It would make sense, though ... see if your competitors will set up some sort of trust association, that pays a couple of people to maintain Home Assistant, and then all members of the trust have a direct link to people they are paying to maintain it.
+
+Cheers,
+Wol</p>
+<p>Posted Dec 13, 2026 20:12 UTC (Sun)
+                               by rgmoore (✭ supporter ✭, #75)
+                              [Link]</p>
+<p>It's good to point out that the people reporting the bug asked the maintainer to provide a security model, which would have let them warn users that the software should only be used with trusted json.  The maintainer ignored that request and continued to provide the software without a security model.  In the analogy of the dangerous path, that's the equivalent of failing to warn people about the danger of falling branches after being warned about it.  That's a big deal, because proving that the person who maintains a dangerous situation has been warned of the danger is an important part of demonstrating liability.  You might be able to disclaim liability because a falling branch was an unforeseeable danger, but not if if there's evidence someone warned you about it.
+
+For those who don't know, this kind of analogy is important in common law countries like the USA.  One of the ways common law responds to new situations is to consider similar old situations the law has had a chance to deal with.  Drawing analogies between software bugs and physical dangers isn't just an exercise; it's exactly the way lawyers and judges will try to figure out legal liability unless/until the legislature steps in and writes laws explicitly dealing with the situation.</p>
+<p>For those who don't know, this kind of analogy is important in common law countries like the USA.  One of the ways common law responds to new situations is to consider similar old situations the law has had a chance to deal with.  Drawing analogies between software bugs and physical dangers isn't just an exercise; it's exactly the way lawyers and judges will try to figure out legal liability unless/until the legislature steps in and writes laws explicitly dealing with the situation.</p>
+<p>Sure, everything's different from everything else, but that's a tautology. The question is: is the difference material to the matter under discussion? obviously I argue that it's not.
+You make something, you give it away, it's your responsibility to make that thing in a way so it won't hurt its user (or somebody else) (given reasonable conditions). Real world, cyberspace, why should that matter?
+Forgive me for being blunt, but "it's just different" is reasoning I expect from a three-year-old.</p>
+<p>And you are obviously wrong, both morally and legally.</p>
+<p>Posted Dec 11, 2026 21:28 UTC (Fri)
+                               by rgmoore (✭ supporter ✭, #75)
+                              [Link]</p>
+<p>Seconded.  This sounds like something that could wind up generating a bunch of other security updates, so it would be good to have some kind of report about it.  At the very least a pointer to someone else's article about the topic when it comes out would be appreciated.</p>
+<p>Worthy of an LWN write-up of its own, methinks.</p>
+<p>Trail of Bits wrote a very good summary which explains the of the orjson vulnerability and the event timeline.</p>
+<p>... And I just saw that the parent article also linked to the same Trail of Bits summary.</p>
+<p>Copyright © 2026, Eklektix, Inc.
+            
+            Comments and public postings are copyrighted by their creators.
+            Linux  is a registered trademark of Linus Torvalds</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://puzpuzpuz.dev/is-xsync-map-still-worth-it-after-go-s-sync-map-rewrite" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://lwn.net/Articles/1113166/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

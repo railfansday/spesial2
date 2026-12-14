@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>We can do better than realloc</title>
+    <title>This Vitamin Deficiency Linked To Frequent Headaches</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9638.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,56 +15,37 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>We can do better than realloc</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-13</p>
+        <h1>This Vitamin Deficiency Linked To Frequent Headaches</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-14</p>
         
         <div class="article-body">
-            <img src="https://belkadan.com/blog/images/logo-large" alt="We can do better than realloc" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://www.spring.org.uk/images/headache-6.jpg" alt="This Vitamin Deficiency Linked To Frequent Headaches" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://belkadan.com/blog/images/logo-large" alt="We can do better than realloc" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://www.spring.org.uk/images/headache-6.jpg" alt="This Vitamin Deficiency Linked To Frequent Headaches" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Every time I think realloc might be the answer, I look up its behavior and shake my head. Baking the memcpy into the semantics is just so, so bad. - Doug Gregor</p>
-<p>The C and POSIX standards define a few functions for managing heap-allocated memory.</p>
-<p>This is all you really need—well, actually, aligned_alloc and free are all you really need—but it leaves two possibilities on the table:</p>
-<p>To address this, C and POSIX also specify one additional function1:</p>
-<p>realloc does have a number of problems, several around various edge cases:</p>
-<p>But the bigger problem is that if you wanted to use malloc+memcpy+free, you could have just done that, likely with greater knowledge of how much you actually want to memcpy. The reason people want to use realloc is because of that optimization path, where the allocation is updated in-place. And that is a useful optimization in a lot of cases!</p>
-<p>This post was prompted by me griping about Rust’s recently-stabilized Allocator API and someone else asking “what’s wrong with realloc?” None of this is novel, just accumulated insight from others over years working on compilers and low-level libraries. It’s probably been written up before, even, but this is my version; if you find others, send them to me and I’ll link them.</p>
-<p>When resizing a vector (Rust Vec, Swift Array, Zig ArrayList), realloc’s behavior is pretty close to ideal. But that isn’t always true; as a simple example, expanding a hashtable requires moving the items around to the positions appropriate for the new table size. In this case, the “memcpy” part of the realloc slow path is wasted work! Not only are some of the entries in the hashtable unoccupied, but if you already have an in-place post-realloc adjustment algorithm available, it works just as well as a cross-allocation adjustment algorithm.2 So a hashtable expand would ideally look something like this:</p>
-<p>Now, you might say this is a micro-optimization, and you wouldn’t be wrong. But data structures are exactly where micro-optimizations can make a real difference. Still, if that doesn’t convince you, there is a correctness argument to be made as well.</p>
-<p>The other consequence of realloc formally doing a new allocation is that…the contents of the allocation are no longer at the same address! Which wouldn’t matter so much except that pointers exist. Expanding an existing allocation would mean that existing objects would keep their addresses, and that means pointers to them don’t need to be updated or recreated.</p>
-<p>Now, this still has to be used carefully. Extending an allocation in-place can fail (e.g. if there’s already something immediately following the existing allocation!), but whatever reason you originally had for wanting to expand the allocation didn’t go away. But what you do about it might be different; in a rope data structure, for example, failure to extend an existing allocation could mean adding a new link in the chain rather than replacing an existing one. For a C++ vector containing types that are non-trivial to move, reallocating the buffer in a new place requires that custom code be run to move the objects rather than memcpy. (The most common reason for this is that the object is self-referential, i.e. it has a pointer referring to something within its own bounds.) As is, realloc cannot be used with such types, dropping that fast path on the floor. Basically, by doing less, we can make stronger guarantees, which in turn makes the API suitable for a broader set of use cases.</p>
-<p>As I mentioned above, none of this is new. People have known that expand is a better API for a long time, and consequently a lot of them have done something about it!</p>
-<p>Unfortunately, it’s not in the C standard, though it was proposed back in 2004. It’s not in POSIX either, since there doesn’t quite seem to be a common interface for it. And it’s not in Rust’s Allocator API, though it may get added in the future. And every time I see it, it’s just a little more frustrating that it’s not there.</p>
-<p>For Rust, they’re worried about the current compiler assumptions:</p>
-<p>Notably, in-place growing and/or shrinking without invalidating preexisting pointers (i.e. actually changing the size of the allocation in the abstract machine) needs proper support from LLVM which may not happen in the near future.</p>
-<p>This does make me wonder whether Clang, an LLVM-based C compiler, is doing the correct thing when interacting with C code that uses the expand/resize functions above. (If any LLVM folks know where this is tracked, I’ll link it here.)</p>
-<p>In any case, there are years of discussion around allocators in Rust, and I did not find the precise place where the in-place APIs were removed from the proposal, which were there in the past. (Nor did I look very hard, nor do I want you to use an LLM to look for me.) Don’t go shout at the Rust folks about this; they at least left space for adding it in the future, since it can have a trivial default implementation (“failed to resize”). If you do want to get involved here, go ask—in a friendly way—if there’s a way to help in one of their usual channels. A possible reference: “Support realloc without copying?” in the wg-allocators space.</p>
-<p>For the C standard, the problem as I understand it is mostly inertia. Anything new added to C means more work for the people who make C stdlibs, even with the “trivial default implementation”. And since it’s not available everywhere, it can’t be framed as “standardizing existing practice”. But since it’s not in the standard, general-purpose libraries and portable programs can’t use it, and the desire for it is invisible!</p>
-<p>So, Apple and glibc and musl and tcmalloc folks, maybe try to get this into your libraries? Break the cycle! Cite a 1% speedup somewhere, I don’t care. And then complain if Clang and GCC don’t handle it correctly—for once MSVC should be ahead of the curve here.</p>
-<p>Thanks to Doug for letting me quote him, and to JeanHeyd Meneide / ThePhD and several others for past discussions on realloc.</p>
-<p>Technically there’s another common extension mentioned in POSIX, reallocarray. This does the same overflow-checking multiplication that calloc does but otherwise behaves like realloc.</p>
-<p>There are also new heap management functions in C23, free_sized and free_aligned_sized, which behave like free but may be implemented more efficiently with the size/alignment of the allocation available. free_sized_aligned can only be used with aligned_alloc and free_sized must not be used with aligned_alloc. These likewise are not so relevant to our story. ↩︎</p>
-<p>Technically a cross-allocation adjustment algorithm is accessing twice as much memory and thus may be accessing twice as many cache lines, thus resulting in slower behavior than in-place. Someone who’s a better micro-optimizer than me may therefore choose to use a different access pattern for in-place vs cross-allocation post-realloc hashtable adjustment. ↩︎</p>
-<p>This entry was posted on
-			December
-			12,
-			
-				2026
-				and is filed under
-				Technical.
-			
-			
-			
-				Tags:
-				
-					C, 
-				
-					Rust</p>
-<p>Copyright © 2007-2026 Jordan Rose
--dealloc is powered by Jekyll/Shadowbox</p>
+                <p>The link was more pronounced among girls and teenagers.</p>
+<p>The link was more pronounced among girls and teenagers.</p>
+<p>Children and teenagers who report frequent or severe headaches tend to have lower vitamin D levels.</p>
+<p>The link was modest overall but stronger among girls and among teenagers.</p>
+<p>Body mass index, or BMI, accounted for about a fifth of the association in the researchers’ statistical model.</p>
+<p>One possibility is that vitamin D and body weight are both related to inflammation, which can affect how sensitive the nervous system is to pain.</p>
+<p>Another is that young people who get frequent headaches spend less time outdoors, where sunlight helps the skin produce vitamin D.</p>
+<p>The researchers analysed data collected between 2001 and 2004 as part of a US national health and nutrition survey.</p>
+<p>The final analysis included just over 5,000 children and teenagers aged six to 19 who had the measurements needed for the study.</p>
+<p>The researchers compared blood vitamin D levels with questionnaire reports of frequent or severe headaches, including migraines, in the previous year.</p>
+<p>Almost a quarter had experienced headaches that met the survey’s description.</p>
+<p>Because the survey grouped several types of headache together, it could not show whether the link was stronger for migraine.</p>
+<p>The researchers suggest that inflammation could make pain-sensing nerves more sensitive, making mild discomfort feel more intense.</p>
+<p>Low vitamin D and higher BMI can both occur alongside increased inflammation, which could help explain why the three measures were related.</p>
+<p>For example, a teenager who regularly misses outdoor activities because of headaches may get less sun.</p>
+<p>Diet is another possibility, since vitamin D can come from foods as well as sunlight.</p>
+<p>The survey gave researchers a snapshot, so it could not show whether lower vitamin D preceded the headaches or followed them.</p>
+<p>The study was published in the journal Medicine (Zhang et al., 2026).</p>
+<p>Psychologist, Jeremy Dean, PhD is the founder and author of PsyBlog. He holds a doctorate in psychology from University College London and two other advanced degrees in psychology. He has been writing about scientific research on PsyBlog since 2004.			
+View all posts by Dr Jeremy Dean</p>
+<p>Join the free PsyBlog mailing list. No spam, ever.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://belkadan.com/blog/2026/12/realloc/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.spring.org.uk/2026/11/headaches-vitamin.php" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

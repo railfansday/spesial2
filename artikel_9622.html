@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>180B Parameters, 32GB of RAM: Pushing MoE Inference to the Limit with Transformers</title>
+    <title>LLM Wiki Explained (2026): Karpathy&#x27;s Pattern, Google&#x27;s OKF, and When a Folder Beats RAG</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9622.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,176 +15,120 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>180B Parameters, 32GB of RAM: Pushing MoE Inference to the Limit with Transformers</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-13</p>
+        <h1>LLM Wiki Explained (2026): Karpathy&#x27;s Pattern, Google&#x27;s OKF, and When a Folder Beats RAG</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-14</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/moe-expert-streaming/thumbnail.png" alt="180B Parameters, 32GB of RAM: Pushing MoE Inference to the Limit with Transformers" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fwww.taskade.com%2Fstatic_images%2Fblog%2Fllm-wiki%2Fvannevar-bush-memex-desk-2026-11-12.jpg" alt="LLM Wiki Explained (2026): Karpathy&#x27;s Pattern, Google&#x27;s OKF, and When a Folder Beats RAG" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/moe-expert-streaming/thumbnail.png" alt="180B Parameters, 32GB of RAM: Pushing MoE Inference to the Limit with Transformers" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fwww.taskade.com%2Fstatic_images%2Fblog%2Fllm-wiki%2Fvannevar-bush-memex-desk-2026-11-12.jpg" alt="LLM Wiki Explained (2026): Karpathy's Pattern, Google's OKF, and When a Folder Beats RAG" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Streaming MoE experts directly from SSD gets within 6% of Strata on token generation.</p>
-<p>I've been trying to rely less on online models and run bigger ones locally.
-At home I have a PC with two RTX 4090s (let's call it Orthrus - the two-headed hound
-of Greek mythology), and for work I have a MacBook M5 with 32G of unified memory.</p>
-<p>Orthrus runs on Windows 11, because my kids play games all the time. I had a
-dual boot with Ubuntu, but their games ended up taking most of the two
-terabytes of disk.</p>
-<p>I am also a huge fan of RMD (rooms moving development): one hour in the kitchen
-sipping my coffee, two hours at my office desk, then the sofa. A fixed desktop
-tower is not for me.</p>
-<p>My first experiment was to run Qwen 3.8 27B with llama.app on Orthrus and use
-it from my laptop through pi. That model does the coding tasks, an online
-model like Opus does the orchestration, and the second RTX runs a FIM model for
-auto-completion in Neovim.</p>
-<p>When I talked about this on social networks, I got very strong feedback: use
-Strata with Qwen3.8-Flash-Next.</p>
-<p>Strata is an inference engine for MoE models like Qwen. Only the hot experts
-stay in VRAM, the rest goes to RAM, or even to disk. Experts are 90%+ of a MoE
-model's weights, so a 180B model like this one can run on a GPU with much less
-memory. Like my RTX 4090!</p>
-<p>It works on a laptop too, and I stumbled on
-this blog post doing
-exactly that: Qwen3.8-Flash-Next on a 32 GB Mac M4, faster than llama.cpp, at
-13.5 tok/s.</p>
-<p>That's too slow for how I use coding agents, but it's an interesting itch to
-scratch. A whole range of MoE models don't fit in a MacBook's unified memory and
-could run at a decent speed.</p>
-<p>Before committing to Strata, I looked at what llama.cpp, vLLM and Transformers
-do when a MoE model doesn't fit. Three questions matter: where do the experts
-live, where does the expert matmul run, and what moves on each token?</p>
-<p>llama.cpp maps the GGUF file with mmap and can keep the experts on the
-CPU (--cpu-moe, --n-cpu-moe N, -ot "exps=CPU", or --fit on to pick for
-you). Those experts are also computed on the CPU, so only the activations
-cross PCIe, never the weights. Great when the experts fit in RAM. When they
-don't, the page cache thrashes. A GPU expert cache (--moe-cache-mib) just
-landed, but it fragments the graph (2 splits per token become 50) and loses
-~10% even when everything fits.</p>
-<p>vLLM's --cpu-offload-gb N puts N GB of weights in pinned RAM, and kernels
-read them in place over PCIe. For a MoE layer, that's only the routed experts,
-but nothing is cached: a hot expert crosses PCIe again on every token, and
-there's no disk tier. By default the offloaded weights include dense layers,
-read on every token; --cpu-offload-params experts keeps it to the experts. That fits vLLM's big
-batches, which touch almost every expert anyway, less so one user on one GPU.</p>
-<p>Transformers offloads through Accelerate (device_map="auto",
-offload_folder), one module at a time: hooks copy its weights to the GPU
-before forward. For a MoE, that module is a layer's whole expert bank, so
-every token copies every expert of every offloaded layer to use 8 or 10 of them.
-No cache, no notion of routing. And on a Mac, CPU and GPU share the same memory,
-so "offload to CPU" frees nothing.</p>
-<p>I ran all of them on Qwen3.6-35B-A3B on one A10G (24 GB), with plenty of RAM,
-and Harry Mellor reran vLLM with better flags:</p>
-<p>Offloading only the experts doubles vLLM's speed, and FP8 helps on top (half
-the bytes per expert, more of the model on the GPU). vLLM's other offload
-backend, which copies groups of layers ahead of time, ran under 1 tok/s.</p>
-<p>If the experts fit in RAM, llama.cpp is hard to beat. If they don't, you have to
-stream only what the router picks, through a bounded cache, fast enough that the
-SSD is the bottleneck and not Python, ideally reusing the model's fast expert
-kernels. That's Qwen3.8-Flash-Next on a 32 GB Mac, and Transformers couldn't do
-it out of the box.</p>
-<p>Strata was already too slow for me on the laptop, and Transformers was not going
-to beat it anytime soon. But the Accelerate path was so far off that I wanted to
-try fixing offloading in Transformers itself, with the big model on my laptop as
-the target, knowing it would probably stay too slow for how I work.</p>
-<p>All of the code was built with AI: the Transformers PR, the model-specific
-package and the Metal kernels. My part was choosing what to try, reading the
-profiles, and deciding what to keep. Everything is in a Space:
-tarekziade/moe-expert-streaming.</p>
-<p>I started with OLMoE-1B-7B, which fits in memory, so I could compare every token
-with vanilla Transformers.</p>
-<p>First version: experts on disk, an LRU cache on the device, and a Python loop
-running one expert at a time. With every expert already cached, it did 10.1
-tok/s. Vanilla did ~32. The I/O was fine, my loop was not: vanilla uses
-grouped_mm, which runs all the experts of a layer in one kernel.</p>
-<p>The fix, and the key idea of this project, was to turn the cache into a slot
-pool: one preallocated device tensor shared by all layers, plus a per-layer
-table from expert id to slot. Remap the router's expert ids to slots and the
-pool looks like a regular expert bank, so grouped_mm runs on it as is. No
-custom expert matmul needed. That got it to 34.6 tok/s, against 38.1 for
-vanilla.</p>
-<p>I then turned the standalone loader into an option of from_pretrained, in
-huggingface/transformers#50717.
-To try it, install Transformers from that PR:</p>
-<p>Then, moving from OLMoE to the real target, Qwen3.8-Flash-Next:</p>
-<p>That repo
-holds the output of the project's
-conversion script:
-the dense weights, the experts quantized to 3 bits, and the n-gram table.</p>
-<p>Experts mapped to "disk" go through the streaming path instead of Accelerate's
-offload: the loader skips their tensors and MoE layers switch to an offloaded
-implementation. Misses are read by 8 I/O threads, one contiguous read per
-expert. The next two layers' routers run early on the current hidden states to
-guess which experts to prefetch. Experts can be quantized offline so reads are
-smaller. It works for MoE models with the standard experts layout.</p>
-<p>The API is still being discussed with the Transformers maintainers. The
-device_map form came out of that, and quantized experts will probably go
-through the per-layer quantization plan of
-#50245 rather than
-their own option.</p>
-<p>Qwen3.8-Flash-Next has 48 layers of 512 experts (10 active), 121 GB in FP8.
-Streaming them isn't enough: there's also a 51 GB n-gram embedding
-table that needs its own disk path. So:</p>
-<p>The conversion takes ~5 hours. After loading, it uses ~18 GiB, and a 6K prompt
-peaks at 25.4 GiB. That's about the limit: I have to close the browser, or macOS
-starts swapping.</p>
-<p>The model-specific bits (the n-gram table, Metal kernels) live in a small
-package, moe-expert-streaming,
-on top of the PR. The first version ran at about 10 tok/s.</p>
-<p>Then I installed Strata on the same M5, with the same prompts:</p>
-<p>Strata 0.1.60 used IQ3_XXS experts. Both ran greedy, with thinking, MTP and
-speculative drafts off, and 1,024-token prefill chunks. The full setup and raw
-results are on the Space's
-details page.</p>
-<p>I also tried vllm-metal, vLLM on
-Apple GPUs through MLX, which recently got expert offloading. It streams the
-routed experts from an MLX checkpoint through a bounded cache, like this
-project. But it can't run Qwen3.8-Flash-Next on 32 GB, for the n-gram reason
-above: only the experts are streamed, and the n-gram tables stay in memory.
-That's 32 GB in the MLX checkpoints on the Hub, before the ~5 GB of dense layers and any expert cache.</p>
-<p>Most of the time wasn't spent on experts. Here's what helped:</p>
-<p>Here's one MoE layer for one token, as it runs now:</p>
-<p>These are the final results after these optimizations on the same M5 with the same prompts:</p>
-<p>That's about 6% behind Strata on short decode, with slightly faster prefill,
-all through Transformers.</p>
-<p>Most of what's left is host round trips, ~10 ms per token. Waking up after a
-sync is only ~1 ms of that. The rest is the GPU running dry while Python queues
-the next layer. Strata queues the whole token's work up front, and the GPU waits
-on a Metal shared event at each layer while the host reads experts. PyTorch
-doesn't expose that. I tried to fake it with a kernel spinning on a flag the CPU
-writes, and the GPU took anywhere from a second to never to see the write. The
-real fix would be a native op on PyTorch's MPS stream, with a risk of hangs, so
-I haven't built it.</p>
-<p>It runs at ~14 tok/s, close to Strata, and it's still too slow for how I use
-coding agents. Orthrus keeps doing the real work.</p>
-<p>Transformers didn't beat Strata, and closing the last ~6% would take deeper
-changes in the stack, starting with control over that per-layer sync, which
-PyTorch doesn't give you today. The interesting part is how it got that
-close: streaming only the routed experts, a bounded cache that grouped_mm runs
-on as is, and a few targeted Metal kernels. There's no C++ extension in the
-project: just Python, Metal kernels compiled at runtime with
-torch.mps.compile_shader, and prebuilt kernels from the Hub.
-All the Metal kernels written for this experiment are now
-published on the Hub,
-and the project loads them from there.</p>
-<p>Beating Strata was never the only goal, though. Building this was a great way
-to learn how MoEs and LLMs work from a systems perspective: how sparse the
-routing really is, how much an expert cache buys you, where memory bandwidth
-goes per token, and how much time the host and the GPU spend waiting on each
-other. Transformers makes all of that easy to poke at, one module at a time.</p>
-<p>The generic expert streaming implementation is in
-huggingface/transformers#50717,
-and the benchmarks are in the Space.
-Feedback on the approach and the API is welcome.</p>
-<p>Thanks to Pedro, Lysandre and Arthur for their excellent feedback, and to Harry
-for helping test vLLM.</p>
-<p>Finally, thanks to Niko Veit for Strata.
-Strata set the bar for what's possible with expert streaming on consumer
-hardware, and having those numbers to chase is what pushed this work as far as
-it went.</p>
-<p>Generate text with Qwen3.8 using streamed experts</p>
-<p>Generate text with Qwen3.8 using streamed experts</p>
+                <p>Posted on Dec 14
+•
+Originally published at taskade.com</p>
+<p>On April 4, 2026, Andrej Karpathy posted a text file of about 2,000 words to GitHub and called it LLM Wiki. It contains no code. It describes a folder of plain text files that an AI model writes, links, and keeps current, and it argues that this folder is a better memory for an AI agent than the retrieval pipelines most teams built from 2021 to 2025.</p>
+<p>Sixty-nine days later, on June 12, Google Cloud published the Open Knowledge Format, which it describes as "an open specification that formalizes the LLM-wiki pattern into a portable, interoperable format." A personal note became a vendor standard in one quarter.</p>
+<p>This guide explains both from the primary sources: the gist, the specification, and the measurements. It also covers what most explainers leave out. The folder has limits, a field in a file is not a process, and retrieval is not dead.</p>
+<p>Photo: Vannevar Bush at his desk, U.S. Office for Emergency Management, Library of Congress via Wikimedia Commons, public domain.</p>
+<p>TL;DR: An LLM wiki is a folder of linked Markdown files that an AI agent writes and maintains. Karpathy says it works at about 100 sources and hundreds of pages. Google's Open Knowledge Format (June 12, 2026) makes the folder portable. RAG still wins for very large, live, or permissioned data. Build a knowledge base that agents maintain.</p>
+<p>An LLM wiki is a folder of linked Markdown files that a large language model writes and maintains on your behalf. You add sources and ask questions. The model reads each source once, updates every page that the source affects, and answers later questions from the finished pages. The knowledge is compiled one time and then kept current.</p>
+<p>That last sentence is the difference from retrieval-augmented generation (RAG). In a RAG system the model receives a new set of text fragments for each question and must connect them again. Karpathy's gist states the problem in one line: "the LLM is rediscovering knowledge from scratch on every question. There's no accumulation."</p>
+<p>His summary of the working arrangement is the most quoted sentence in the file:</p>
+<p>"Obsidian is the IDE; the LLM is the programmer; the wiki is the codebase."</p>
+<p>The division of labor is strict. The person does not write the wiki.</p>
+<p>Karpathy explains why the split works: "Humans abandon wikis because the maintenance burden grows faster than the value." A model does not get bored, and it can change 15 files in one pass.</p>
+<p>The LLM wiki is an 81-year-old idea that waited for a worker. Vannevar Bush described a personal knowledge store with linked trails in July 1945. Ward Cunningham built the first wiki in 1995. Both designs depended on people to do the filing, and people stopped. In 2026 the filing clerk is a language model.</p>
+<p>Karpathy names the ancestor himself. The gist says the idea "is related in spirit to Vannevar Bush's Memex (1945)" and adds the sentence that explains the whole pattern: "The part he couldn't solve was who does the maintenance. The LLM handles that."</p>
+<p>Two older traditions sit behind the same shape. Niklas Luhmann kept about 90,000 linked index cards in his Zettelkasten, and the modern second brain movement rebuilt that habit in apps such as Obsidian. Each one worked for the few people with the discipline to maintain it. The LLM wiki keeps the structure and removes the discipline requirement.</p>
+<p>Karpathy's LLM wiki has three layers and three operations. The layers are the raw sources, the wiki, and a schema file. The operations are ingest, query, and lint. Two special files, index.md and log.md, let the agent find pages and remember what it did. Nothing else is required.</p>
+<p>The schema file is the part people skip, and it is the part that matters most. The gist calls it "the key configuration file" and says it is "what makes the LLM a disciplined wiki maintainer rather than a generic chatbot." It is context engineering in its plainest form: a short, stable set of rules that the agent reads at the start of every session.</p>
+<p>The query step holds the idea that makes the wiki compound. Karpathy writes that "good answers can be filed back into the wiki as new pages." A comparison you asked for on Tuesday is a page the agent can read on Friday. In a chat window that work disappears. In a wiki it becomes part of the record.</p>
+<p>index.md is a catalog. Each page gets one line with a link and a short summary. The agent reads this file first on every question and then opens only the pages it needs. log.md is a diary. Every ingest, query, and lint pass adds a dated line. If each line starts with a fixed prefix, ordinary command-line tools can read the log.</p>
+<p>The index is the reason no vector database is needed at first. Karpathy states the limit with care: the index approach "works surprisingly well at moderate scale (~100 sources, ~hundreds of pages) and avoids the need for embedding-based RAG infrastructure."</p>
+<p>An LLM wiki folder has one directory for raw sources, one for the pages the agent writes, and one instruction file at the top. The gist is deliberately abstract and says the exact structure depends on your domain. The layout below is one working example for a competitor-research wiki.</p>
+<p>A page is ordinary Markdown with links to other pages. Nothing in it needs a special reader.</p>
+<p>The log uses one line per event, with a prefix that tools can search.</p>
+<p>The whole thing is a folder of text, so it works with tools that already exist. Karpathy points out that "the wiki is just a git repo of markdown files," which gives you "version history, branching, and collaboration for free." You can open it in Obsidian and look at the graph. You can zip it and give it to a different model next year.</p>
+<p>The Open Knowledge Format (OKF) is an open specification from Google Cloud that turns the LLM wiki into a portable file format. It was published on June 12, 2026, by Sam McVeety and Amir Hormati of the Data Cloud team, under the Apache 2.0 license. A bundle is a folder, each file is one concept, and one frontmatter field is required.</p>
+<p>The launch post links to Karpathy's gist and sums up the design in three short phrases: "Just markdown," "Just files," and "Just YAML frontmatter." The specification is short enough to read in one sitting. For every field and rule in it, see Open Knowledge Format explained.</p>
+<p>A concept file looks like this. It follows the example in the specification.</p>
+<p>OKF tells every tool that reads a bundle to accept imperfect input. The specification says consumers "MUST NOT reject a bundle because of" missing optional fields, unknown type values, unknown extra keys, broken cross-links, or missing index.md files. The first version of the specification gave the reason directly: "This permissive consumption model is intentional: OKF is meant to remain useful as bundles grow, get refactored, and are partially generated by agents."</p>
+<p>One detail is often reported wrong. The rule does not cover files that cannot be parsed. A concept file still needs a readable frontmatter block to conform.</p>
+<p>OKF describes one of Karpathy's three layers. It defines the wiki. It does not define the raw sources, the schema file, or the ingest, query, and lint operations. Its list of non-goals includes "Prescribing storage, serving, or query infrastructure."</p>
+<p>It also helps to know where the format comes from. The authors work on BigQuery and data analytics. The launch bundles describe BigQuery public datasets. The reference agent that writes bundles asks for a Gemini key, and the launch post says Google Cloud's Knowledge Catalog can ingest OKF and serve it to agents. The format is open and vendor-neutral on paper. The easiest path today runs through Google's products.</p>
+<p>OKF v0.2, announced on July 24, 2026, adds fields that record who wrote a concept, who checked it, and when it expires. The new keys are sources, generated, verified, status, and stale_after. The specification says why: a knowledge corpus is now "continuously written and maintained by agents," so a reader needs trust signals.</p>
+<p>Many explainers, including popular videos, describe v0.1 and say OKF has no freshness mechanism. That was true for six weeks.</p>
+<p>The reader derives a trust tier from the verified field. The specification calls these tiers "advisory signals, not access control."</p>
+<p>A page at any tier becomes stale when its stale_after instant passes. The diagram shows the longest path.</p>
+<p>The honest limit is still there. stale_after is a date in a file. Nothing in the format wakes up on that date, reads the source again, rewrites the page, and asks someone to verify it. A field is not a process. OKF v0.2 tells you which pages expired. Something else has to do the work, and that something is the subject of the team section below.</p>
+<p>RAG, long context, and the LLM wiki differ in when the thinking happens. RAG thinks at question time over fragments. Long context thinks at question time over everything. The LLM wiki thinks at write time and reads finished pages later. OKF is not a fourth approach. It is a file format for the wiki.</p>
+<p>A second table shows where each one fits.</p>
+<p>For the wider ladder that puts these next to agents and multi-agent systems, see LLM vs RAG vs AI agent vs agentic AI. For the choice between retrieval and training, see fine-tuning vs RAG.</p>
+<p>A folder beats RAG for many agent tasks because current models are good at building their own context. An agent that can read an index, search text, and open files finds what it needs more reliably than a pipeline that picks fragments before the model sees the question. Four independent sources point the same way.</p>
+<p>The coding agents. Cherny's statement about Claude Code is the clearest: early versions used RAG and a local vector database, and agentic search "generally works better." Thariq Shihipar, then an engineer on the same team, went further in a 2026 talk. He said that RAG for context search is "maybe an anti-pattern" for coding agents and that current models read and write memory well through files.</p>
+<p>The benchmark. In August 2025, Letta gave an agent only simple file tools (text search, file search, and open) and tested it on the LoCoMo memory benchmark. The filesystem agent scored 74.0%. Letta compared that with the 68.5% that Mem0 had reported for its best graph-memory variant.</p>
+<p>Read that chart with care. It is one benchmark, run by a vendor, on conversation memory, and Letta's file search tool is itself semantic. The result does not prove that files always win or that search is useless. It shows that a specialized memory system did not beat the plainest design.</p>
+<p>The retrieval vendor's own advice. Anthropic's Contextual Retrieval post reported that adding context to each chunk cut retrieval failures by 49%, and by 67% with reranking. The same post says that if your knowledge base is under 200,000 tokens, about 500 pages, you can skip retrieval and put all of it in the prompt.</p>
+<p>The author of the pattern. Karpathy's claim is the most modest of the four. He says the index file works "at moderate scale" and avoids embedding infrastructure. He does not say retrieval is obsolete.</p>
+<p>The reason behind all four is the same. The model changed. A 2023 model needed someone to choose its reading for it. A 2026 model can read a table of contents and make that choice. Scaffolding that helped the older model now gets in the way, which is the argument behind thinner agent harnesses.</p>
+<p>RAG still wins when the collection is too large to list in an index, when the data changes faster than an agent can rewrite pages, when each user may see different documents, or when the question is an exact lookup. The LLM wiki does not remove these cases. Many production systems use both.</p>
+<p>The irony is worth noting. The tool Karpathy suggests for a wiki that outgrows its index is qmd, a local search engine with "hybrid BM25/vector search and LLM re-ranking." A large LLM wiki brings retrieval back. The difference is the position: search becomes a tool the agent calls over clean, linked pages, and it stops being a pipeline that runs before the agent thinks. The history of RAG calls this shift agentic retrieval.</p>
+<p>An LLM wiki costs more tokens per question than RAG and far fewer than loading every source. Its real saving is that synthesis is paid for once. The worked example below uses stated assumptions, so you can replace the numbers with your own. It counts tokens, since prices per token change every few months.</p>
+<p>Assumptions. 100 sources of 5,000 words each. A token is about three quarters of an English word, a common rule of thumb (newer tokenizers can produce more). The wiki has 300 pages of 600 words. Each index line is 25 words. A RAG chunk is 800 tokens.</p>
+<p>Two results stand out. Against long context, the wiki pays back its whole ingest cost after about 6 questions. Against RAG, the wiki never wins on tokens per question. It reads more.</p>
+<p>What you get for those extra tokens is the quality of what the model reads. RAG gives the model five fragments and asks it to work out how they connect. The wiki gives it five pages where the connections, the contradictions, and the summary are already written. For a lookup, that work is wasted. For a question that crosses ten documents, it is the answer.</p>
+<p>The index is also the part that sets the size limit. Its length grows with every page, and the agent reads it before every answer.</p>
+<p>At 300 pages the index is a small cost. At 10,000 pages it is larger than many whole prompts, and reading it before every question makes no sense. That curve is the practical reason for the limit in the next section. For more on what fits in a prompt, see the history of the context window.</p>
+<p>An LLM wiki with only an index file works to roughly 100 sources and a few hundred pages. That figure is Karpathy's own. Past it, the wiki needs search over its pages. Past a few thousand pages, it needs sub-indexes and a retrieval tool. No primary source supports a hard ceiling, and claims of one exact limit are guesses.</p>
+<p>OKF's per-directory index.md is a direct answer to this growth. The agent reads the top index, picks a folder, reads that folder's index, and opens one file. Each step is short. Agent skill files use the same idea: a model sees a short description first and loads the full file only when it needs it. An agent harness calls this progressive disclosure.</p>
+<p>One public field report matches Karpathy's number. Michael Tuszynski ran the pattern at scale and wrote in August 2026 that lint drift became a problem at about 300 pages, and that the index stopped fitting once the wiki passed roughly 100,000 tokens beside his session logs and archives. He added a Postgres vector index over the whole corpus. That is the last row of the table, reached in practice.</p>
+<p>Size is not the only limit. A wiki written by one person about one subject stays coherent for a long time. A wiki written by five agents for forty people about a whole company meets other problems first.</p>
+<p>An LLM wiki fails in ways that a RAG system does not. The main risk is that the model writes a wrong claim into a page, and every later answer treats that page as fact. A stale database looks like ignorance. A stale wiki looks like confident misinformation. Seven failure modes account for most problems.</p>
+<p>The feature that makes the wiki compound, filing answers back as pages, is the same feature that spreads an error. The defense is the first layer. Because raw sources are never edited, any page can be rebuilt from them. Karpathy stays involved for this reason. He writes that he prefers "to ingest sources one at a time and stay involved," and to read each summary as it is written.</p>
+<p>The topic moved fast, and several claims that circulate do not match the primary sources.</p>
+<p>The one field that OKF requires, type, is a free-form label, and the specification says type values "are not registered centrally." Two teams can write valid bundles that no shared agent can combine, because one calls a thing a "table" and the other a "relational asset." A shared list of types and rules, which is an ontology, fixes this.</p>
+<p>OKF standardizes the container. It says nothing about the meaning inside. That is a reasonable choice for a version 0 format, and it moves the hard problem to the people who write the bundles.</p>
+<p>The problem is old and well understood. Frank Coyle of UC Berkeley made the case in a 2026 talk on agents and ontologies: a probabilistic model needs a formal description of the domain to check its output against. A line from Frank Coyle's talk sums it up: "Pydantic at the door, ontology at the ledger." Type checks catch malformed input. Domain rules catch a second refund on one order.</p>
+<p>A field example comes from a company that had to solve it. The founders of Lassie, which automates billing for dental offices, told a16z that they had to "build an ontology to make sure that everybody in this whole ecosystem is on the same page about an insurance claim," because each system they connect to defines a claim in a slightly different way.</p>
+<p>The practical rule follows from this table. Be forgiving when you read and strict when you write. Reading a messy page costs a retry. Writing a wrong fact into the record costs every answer after it. The full argument is in why AI agents need an ontology, and the graph version is in knowledge graphs for AI agents.</p>
+<p>A team can share one LLM wiki when someone owns the upkeep. Karpathy lists the business case in his gist: "an internal wiki maintained by LLMs, fed by Slack threads, meeting transcripts, project documents, customer calls." He adds a caution in the same line: "Possibly with humans in the loop reviewing updates."</p>
+<p>The design assumes one owner. A reader who went through all 1,061 comments on the gist put it this way: "Almost every architecture decision in the gist assumes a single human with a single agent." The same review notes that "plain markdown has no answer to permissions."</p>
+<p>The single-owner version works because the owner is the scheduler. Karpathy opens the folder, adds a source, and asks for a lint pass. On a team, that job belongs to nobody. The wiki then goes stale for the same reason every company wiki went stale before 2026. The model made upkeep cheap. It did not make upkeep happen.</p>
+<p>The missing piece is a runner: something that starts the agent without a person asking. The Claude Code team shows what that looks like. In a 2026 talk, Boris Cherny said the team runs 20 to 30 scheduled routines a day that maintain its own code, including one that removes dead code and one that merges duplicate abstractions. A wiki needs the same thing: a weekly routine that reads stale_after, rebuilds the expired pages from the raw sources, and asks a named person to verify them.</p>
+<p>This is where a folder on one laptop stops being enough. A team wiki needs storage, an agent, a schedule, roles, and a review step in one place. You can assemble those from a git host, a coding agent, and a job scheduler. You can also use a workspace that already has them, which is the design behind the workspace as a runtime.</p>
+<p>LLM wiki tools fall into four groups: a plain folder with a coding agent, a note app with plugins, a packaged open-source project, and a team workspace with agents built in. The pattern needs no special software, so the choice depends on who will use it and who will keep it running.</p>
+<p>Community interest is real and easy to measure. On November 12, 2026, the gist had more than 5,000 stars, qmd had about 31,100, llm_wiki about 21,600, and Google's OKF repository about 1,500. The Hacker News thread on the gist reached 296 points.</p>
+<p>A fair note on the last row. Taskade does not read or write OKF bundles, and it does not store your knowledge as files in a folder you own. It takes the other route to the same goal. Projects are the pages, AI agents use those projects as knowledge, and automations run the upkeep on a schedule. If a plain folder under version control is what you need, the first three rows are the right choice. For a wider comparison of products, see the best AI wiki tools.</p>
+<p>You can build a working LLM wiki in an afternoon with a folder, a schema file, and any coding agent. Start with five sources on one topic. Ingest them one at a time and read what the agent writes. The habit of checking each summary matters more than the tool.</p>
+<p>Give each page a review date in its frontmatter from day one. It costs nothing now, and it is the field a scheduled job needs later.</p>
+<p>The same loop works without files or a command line. In Taskade the parts map one to one.</p>
+<p>Automations run on every plan, and agent work uses AI credits, which come with paid plans. Pro is $10 per month, billed annually. You can also start from a working example in the Taskade App Factory and change it. The three parts together are what Taskade calls Workspace DNA.</p>
+<p>Whichever path you choose, the test is the same. Add a sixth source that contradicts one of the first five. A working wiki finds the contradiction and records it on the page. A pile of notes does not.</p>
+<p>The LLM wiki moves retrieval from the center of the design to the edge. Vector search remains useful for large collections. What ended in 2026 is the assumption that every AI memory project starts with an embedding pipeline. The new default for small and medium collections is plain text that an agent reads.</p>
+<p>Memory became a writing problem. From 2021 to 2025 the question was how to retrieve the right fragment. In 2026 the question is how to write knowledge down so that a model can use it: what the pages are, how they link, who checks them. That is closer to editing than to search engineering, and it is why agent memory discussions now sound like library science.</p>
+<p>The format became portable. A folder of Markdown has no vendor. You can read it with any model, move it between tools, and keep it for ten years. OKF adds a shared shape on top. This matters for the same reason MCP matters: MCP standardizes how an agent reaches a tool, and a knowledge bundle standardizes what the agent reads when it gets there.</p>
+<p>The record became the asset. Models improve every few months, and instructions written for one model are often deleted for the next. The pages that describe your customers, your products, and your decisions do not expire with the model. In a year when software teams delete most of their scaffolding at each model release, the written record is the part that keeps its value.</p>
+<p>An LLM wiki is a folder of linked Markdown files that a language model writes and maintains for you. Andrej Karpathy published the pattern on April 4, 2026. You supply sources and questions. The model reads each source once, updates the pages it affects, and answers later questions from the finished pages.</p>
+<p>An LLM wiki is better when questions need synthesis across many documents and the collection is small enough to index in plain text, which Karpathy puts at about 100 sources and hundreds of pages. RAG is better for very large or fast-changing collections, per-user permissions, and exact lookups. Many production systems use both.</p>
+<p>No. Retrieval-augmented generation is still the right tool for millions of documents, live data, and strict access control. What changed in 2026 is the default for small and medium collections: an agent that reads a plain-text index and opens files often beats an embedding pipeline, and retrieval became one tool the agent can choose.</p>
+<p>The Open Knowledge Format is an open specification from Google Cloud, published on June 12, 2026, that turns the LLM wiki pattern into a portable format. A bundle is a folder, each Markdown file is one concept, the file path is the concept ID, and the only required frontmatter field is type. The license is Apache 2.0.</p>
+<p>No. OKF standardizes the wiki layer only: the folder, the files, and the frontmatter. Karpathy's pattern also includes the raw sources, a schema file that tells the agent how to work, and three operations (ingest, query, lint). OKF leaves storage, search, and upkeep to whoever uses the bundle.</p>
+<p>No. The OKF specification lists storage, serving, and query infrastructure as non-goals, so a large bundle can still be embedded and searched. Google's launch post does not mention RAG or vector databases. OKF defines how knowledge is written down. It does not define how an agent finds the right file.</p>
+<p>No, not at a moderate size. In Karpathy's pattern the agent reads a plain-text index.md file first and then opens the pages it needs. He writes that this works at about 100 sources and hundreds of pages. Beyond that he suggests adding a local search tool, which can include vector search.</p>
+<p>Karpathy's own figure is about 100 sources and hundreds of pages with an index file alone. Past that size the index becomes too long to read before every answer, so you add search over the pages. For tens of thousands of documents, a retrieval pipeline or a hybrid design is the practical choice.</p>
+<p>Yes, but a shared wiki needs three things a personal one can skip: an owner for each page, a scheduled job that checks pages for stale claims, and rules for who can change what. Without them a shared wiki goes stale, because nobody is responsible for running the upkeep.</p>
+<p>NotebookLM answers from the sources you upload each time you ask, which is retrieval at question time. An LLM wiki compiles the sources into linked pages once and keeps those pages current, so later answers start from finished synthesis. Karpathy names NotebookLM as an example of the retrieve-every-time approach.</p>
+<p>Vannevar Bush described the memex in 1945 and could not say who would keep it in order. Ward Cunningham gave everyone an edit button in 1995, and most company wikis still went stale. The LLM wiki is the same structure with the missing worker added.</p>
+<p>The format is the easy part. A folder, a file per idea, links, an index, and a log. Google wrote that down in a short specification, and it will not be the last one. The hard parts are the ones no format carries: what your types mean, who checks a page, and what makes the upkeep run on Monday morning when nobody remembers to ask.</p>
+<p>That is the loop Taskade is built around. Projects hold what the team knows. Agents read and write it. Automations keep it moving. Memory, Intelligence, Execution. ▲ ■ ●</p>
+<p>Build a knowledge base that agents maintain →</p>
+<p>Built with Taskade — AI agents, automations, and apps in one workspace.</p>
+<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
+<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
+<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
+<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/moe-expert-streaming" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/taskade/llm-wiki-explained-2026-karpathys-pattern-googles-okf-and-when-a-folder-beats-rag-1c4m" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

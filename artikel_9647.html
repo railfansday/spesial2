@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Token Pooling-Aware Training for Multi-Vector Embedding Models</title>
+    <title>What Happens When You Throw the Same Ball on 12 Different Worlds?</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9647.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,74 +15,43 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Token Pooling-Aware Training for Multi-Vector Embedding Models</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-13</p>
+        <h1>What Happens When You Throw the Same Ball on 12 Different Worlds?</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-14</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/train-sentence-transformers/st-hf-thumbnail.png" alt="Token Pooling-Aware Training for Multi-Vector Embedding Models" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://hackernoon.imgix.net/images/1796911510417_g1tirk9.png" alt="What Happens When You Throw the Same Ball on 12 Different Worlds?" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/train-sentence-transformers/st-hf-thumbnail.png" alt="Token Pooling-Aware Training for Multi-Vector Embedding Models" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://hackernoon.imgix.net/images/1796911510417_g1tirk9.png" alt="What Happens When You Throw the Same Ball on 12 Different Worlds?" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Multi-vector embedding models give each query token its own opportunity to find a match in a document. This makes them wonderfully expressive for search, but those document vectors add up quickly. A corpus with millions of documents can contain hundreds of millions of vectors!</p>
-<p>Token pooling makes these representations smaller by merging similar token vectors. The more aggressively I compress them, however, the easier it becomes to lose something useful. Pooling-aware training teaches the encoder to preserve the information that matters when its vectors are merged, helping you retrieve better from the same storage budget.</p>
-<p>In this post, I'll explain how pooling works, train a model for compressed retrieval with Sentence Transformers, and explore the resulting quality and storage tradeoff. With pool_factor=4, my normally trained model retains 94.6% of its unpooled NanoBEIR nDCG@10, with a 4x reduction in document vectors. Token pooling-aware training raises that retention to 97.8% at the same storage budget! Let's see how.</p>
-<p>This post builds on pooling-aware training studied in Stefan Josef's Learn to Pool and LightOn's pooling regularization study, which also explores targeted training and adaptive budgets. Here, I'll focus on understanding the method and putting it to work with a short, reproducible Sentence Transformers example.</p>
-<p>Pooling-aware training improves retrieval quality at the same vector budget. Details below.</p>
-<p>A single-vector embedding model compresses an entire document into one vector. Multi-vector models such as ColBERT instead keep a collection of contextual token vectors, allowing different parts of a query to match different parts of a document.</p>
-<p>For example, a query about a laptop with a long battery life can find evidence about the laptop in one part of a document and battery endurance in another. With MaxSim scoring, each query vector selects its best matching document vector, and those scores are added together:</p>
-<p>MaxSim⁡(Q,D)=∑q∈Qmax⁡d∈Dq⊤d
-\operatorname{MaxSim}(Q, D) = \sum_{q \in Q} \max_{d \in D} q^\top d
-MaxSim(Q,D)=q∈Q∑​d∈Dmax​q⊤d</p>
-<p>Even with the 2-bit or 4-bit residual quantization supported by Fast-PLAID, storing hundreds of vectors per document adds up. At 4 bits per residual coordinate, 200 vectors of 128 dimensions require 12.8 KB of quantized residuals per document, or 12.8 GB across a million documents. Pooling each document to 50 vectors reduces that to 3.2 GB, at the same dimensionality and precision.</p>
-<p>The useful observation is that many document vectors can be similar. Several tokens might describe closely related concepts, creating an opportunity to represent them together.</p>
-<p>HierarchicalTokenPooling groups similar token embeddings using Ward hierarchical clustering. Starting with one group per token vector, it repeatedly merges the two groups that cause the smallest increase in how spread out the vectors are within their groups. This spread is measured by the sum of squared distances from each vector to its group's mean, so Ward's method favors compact groups of similar vectors.</p>
-<p>These merges build a hierarchy of progressively larger groups, letting us choose a level of compression that fits our budget. We then represent each group by its mean and normalize the resulting vectors again, ready for MaxSim scoring.</p>
-<p>You can make compression proportional to document length:</p>
-<p>With pool_factor=4, documents retain approximately one quarter of their original vectors, so longer documents can keep proportionally more capacity. By default, the first token is protected from merging and pooling applies only to document embeddings, leaving query embeddings unchanged.</p>
-<p>HierarchicalTokenPooling offers three alternative controls:</p>
-<p>This distinction matters when document lengths vary. With pool_factor=4, a longer document can retain approximately one quarter of its vectors, allowing its representation to grow with its content. With distance_threshold, the vector count can grow when more distinct embeddings need to be preserved.</p>
-<p>Adaptive pooling uses a shared distance threshold to merge similar embeddings more aggressively while preserving more vectors for documents with distinct content. It can be used with any multi-vector model, including one trained without a pooling-aware objective.</p>
-<p>Rather than choosing a threshold manually, you can calibrate it for a target average vector count. Given a representative sample of your corpus in calibration_documents:</p>
-<p>Calibration only needs document embeddings and returns a threshold you can reuse when indexing. The target is an average, so individual documents can receive more or fewer than 16 vectors. The achieved average can also change on another corpus.</p>
-<p>Pooling can already be useful on an ordinary multi-vector model. The difficulty appears when a document contains a distinction that matters for retrieval, but merging its vectors makes that distinction harder to recover. The original training objective never required the model to work with these compressed representations. But, you can teach it to do exactly that.</p>
-<p>If you've used Matryoshka embeddings, the training principle will feel familiar. Matryoshka applies a retrieval objective at several embedding widths, teaching smaller prefixes to remain useful. Pooling-aware training applies the objective to representations with fewer token vectors.</p>
-<p>For my example, each training batch contributes two losses:</p>
-<p>L=12Lunpooled+12Lpooled
-\mathcal{L} = \tfrac{1}{2}\mathcal{L}_{\mathrm{unpooled}} + \tfrac{1}{2}\mathcal{L}_{\mathrm{pooled}}
-L=21​Lunpooled​+21​Lpooled​</p>
-<p>The first term teaches the model to retrieve with its full representations. The second teaches it to arrange its token embeddings so that useful matches survive pooling. Both objectives update the same encoder, giving it feedback about retrieval before and after compression.</p>
-<p>Ward clustering makes discrete decisions about which tokens belong together. During training, HierarchicalTokenPooling uses a straight-through estimator to pass gradients from pooled vectors back to their member tokens, without differentiating the cluster assignments. The encoder can then learn from retrieval errors made with its pooled representations.</p>
-<p>MultiVectorTokenPoolingLoss wraps an existing multi-vector retrieval loss and applies it using your chosen poolers:</p>
-<p>CachedMultiVectorMultipleNegativesRankingLoss supplies the retrieval objective. It teaches each query to score its relevant document above the negative documents in the batch. By default, it uses model.similarity, using the model's similarity setting (MaxSim in this example) and kernel settings. A model configured with similarity_fn_name="meanmaxsim" would also use MeanMaxSim during training.</p>
-<p>Gradient caching allows the encoder to process small mini-batches while retaining a larger set of in-batch negatives. My training script uses mini-batches of 64 with a training batch size of 256.</p>
-<p>MultiVectorTokenPoolingLoss adds the compression objective. Here, None means that one variant uses the original embeddings, while pooling supplies the factor-4 variant. The two weights average their losses. Pooling variants reuse the computed token embeddings, so each additional pooler adds clustering and scoring work without requiring a separate encoder pass for that variant.</p>
-<p>The poolers can also be custom BaseTokenPooling implementations that preserve gradients through their input embeddings. You can adapt the training objective to the representation you want to deploy.</p>
-<p>Replace the factor-4 pooler with your chosen deployment configuration, or include several poolers and choose weights for their losses.</p>
-<p>The complete training script includes the dataset, trainer, validation loss, and small retrieval evaluations during training. From a checkout of the repository, run both variants locally with uv:</p>
-<p>The script declares its training and kernel dependencies, so uv installs them for you. Compatible kernels are enabled automatically.</p>
-<p>You can also train on a cloud GPU with Hugging Face Jobs. Install the CLI and log in with a token that can run Jobs and upload models:</p>
-<p>This runs the pooling-aware variant on an A10G GPU with a four-hour time limit. Passing HF_TOKEN as a secret lets the script upload the trained model to your Hub account when training finishes. To run the ordinary-loss baseline as well, repeat the command with --baseline after the script URL.</p>
-<p>You can accelerate MaxSim scoring, Ward clustering, and supported backbone operations with kernels. Install the training and kernel dependencies:</p>
-<p>In the training example above, replace the model and pooler initialization before constructing the loss:</p>
-<p>Hierarchical poolers inherit the model's kernel settings by default, so you only need to enable kernels on the model.</p>
-<p>Sentence Transformers selects compatible kernels for your setup and uses the existing implementation wherever a replacement isn't available. For example, the default MaxSim kernel scores queries against documents without building the full token similarity matrix in memory, but it does require CUDA and Triton.</p>
-<p>The default Ward clustering kernel considerably speeds up hierarchical clustering by running on CUDA instead of the CPU. We're talking about 30-150x faster than SciPy depending on the setting.</p>
-<p>Let's load the pooling-aware model and retrieve with compressed document embeddings. Kernel settings aren't saved with the model, so add use_kernels=True when loading if you'd like to use them for inference too:</p>
-<p>The pooler compresses the document embeddings after the encoder's forward pipeline, reducing the total from 58 vectors to 16 while leaving query embeddings unchanged. Mars still receives the highest similarity score, followed by Jupiter and Venus, so the ranking is preserved despite storing far fewer document vectors.</p>
-<p>You can change pool_factor at inference to explore a different storage budget with the same trained model. For repeated use, you can also pass token_pooling=pooling when initializing MultiVectorEncoder to make it the runtime default. The pooler's tasks still control which inputs are compressed (e.g. only documents).</p>
-<p>To investigate, I trained two models from answerdotai/ModernBERT-base, each with a fresh 128-dimensional token projection:</p>
-<p>Both runs use one epoch over the same 120,000 MS MARCO triplets, seed 42, and matching initialization and optimization settings. The training token cap is 300, and short queries are expanded to at least 32 token positions to provide additional contextual query vectors. Only the loss differs between the two experiments, and I didn't run a hyperparameter search.</p>
-<p>I evaluated both models on NanoBEIR@13, reporting mean nDCG@10 (%). The figure compares ordinary and pooling-aware training with pool factors of 2, 3, 4, and 6, alongside unpooled retrieval. The table also includes fixed caps and adaptive thresholds, showing how the training benefits transfer to other pooling settings.</p>
-<p>For adaptive pooling, I calibrated a separate threshold for each encoder and NanoBEIR corpus, using its unpooled document embeddings to match the average vector counts under caps of 64, 32, and 16. Short documents bring those averages below their respective caps.</p>
-<p>At the trained pool_factor=4, nDCG@10 improves from 49.03 to 51.23, while storing 74.8% fewer document vectors than unpooled retrieval. This increases score retention from 94.6% to 97.8%, where retention is the pooled mean nDCG@10 divided by each model's own unpooled mean. Unpooled retrieval also improves, from 51.84 to 52.39.</p>
-<p>The gains extend to fixed caps and adaptive pooling, even though training used only the full representation and proportional pooling. At an average of 29.58 vectors per document, adaptive pooling retains 97.3% of the pooling-aware model's unpooled score while storing 84.7% fewer document vectors. The normally trained model retains 93.3% at the same budget.</p>
-<p>If index size is your main concern, I would reach for these options in this order:</p>
-<p>If the model's default dimensionality is larger than 128, I would consider Matryoshka truncation and fine-tuning earlier as well. These approaches can be combined, so evaluate the resulting index size and retrieval quality with your search engine and corpus.</p>
-<p>MultiVectorMatryoshkaLoss trains token embeddings to remain useful after truncation. You can wrap it with MultiVectorTokenPoolingLoss to train for both smaller dimensions and fewer document vectors, reusing the encoder's embeddings across the compression settings.</p>
-<p>Try the complete training example, choose a budget that matters for your application, and compare it with a matched ordinary-loss run. The accompanying evaluation script measures unpooled retrieval, caps of 64, 32, 16, 8, and 4 vectors, and pool factors of 2 through 6, so you can plot the quality and storage tradeoff for your own model.</p>
-<p>With a few extra lines in the training objective, a smaller document representation becomes something the model actively learns to use. That opens up an exciting amount of room to make multi-vector retrieval more practical!</p>
+                <p>Design engineer, AI product engineer and founder of Lunar Computing. I build products and write about the decisions underneath them.</p>
+<p>Design engineer, AI product engineer and founder of Lunar Computing. I build products and write about the decisions underneath them.</p>
+<p>Design engineer, AI product engineer and founder of Lunar Computing. I build products and write about the decisions underneath them.</p>
+<p>Two balls leave the ground together, at the same speed and the same angle. One lands in under two seconds and stops. The other is still climbing.</p>
+<p>Nothing about the throw is different. The first ball is on Earth and the second is on the Moon, and the only number that changed between them is the downward acceleration. The gravity room is built to keep everything else fixed so that you can see that one change clearly: the same launch, the same clock and the same metre scale on both axes, across twelve planets, moons and dwarf planets.</p>
+<p>Interactive: leave the Moon selected with Selected + Earth, press ▶ Play, then drag Scrub elapsed time back to the moment Earth's ball lands.</p>
+<p>The view starts paused at the default launch: 12.0 m/s at 45°. Three readouts sit above the chart for the selected world: Gravity, Range and Flight time. For the Moon they read 1.6 m/s², 90.0 m and 10.61 s. Switch to Earth and they become 9.8 m/s², 14.7 m and 1.73 s.</p>
+<p>When Earth's ball reaches the ground it stays at its endpoint. The clock keeps running for the Moon's ball, which needs the rest of its ten and a half seconds. Leaving the landed ball in place is a small decision with a large effect: a short flight and a long one remain comparable at every moment, instead of one curve disappearing.</p>
+<p>Hover over the chart to inspect the selected arc: the tooltip gives the time, Distance, Height and Vertical speed, or says the ball is At the reference plane. Tapping the chart moves the shared clock to that point. With the chart focused, the arrow keys step by 0.1 s (1 s with Shift), Home and End jump to the start and end of the comparison, Space or Enter plays and pauses, and Escape clears the inspection.</p>
+<p>Below the chart, Compare all 12 worlds numerically opens a table with gravity, range and flight time for every world at the current launch.</p>
+<p>Choose Rocky planets + selected with the Moon still selected. That is five worlds, but only four arcs. Mercury and Mars both use 3.7 m/s² in this model, so their paths coincide. At the default launch each gives 38.9 m in 4.59 s.</p>
+<p>That overlap is a useful check on the drawing. Two very different planets, one curve: the comparison is responding only to the acceleration it was given.</p>
+<p>At the other extremes, Jupiter's 23.1 m/s² gives a range of 6.2 m and a flight of 0.73 s. Pluto's 0.62 m/s² gives 232.3 m and 27.37 s. In All 12 worlds, Pluto sets the size of the plot and the length of the shared clock.</p>
+<p>The model uses the exact no-drag solution for a projectile under constant downward acceleration, as set out in NASA Glenn's ballistic flight equations:</p>
+<p>flight time = (vy₀ + √(vy₀² + 2 g h₀)) / g</p>
+<p>The launch height h₀ is zero here. Because the solution is analytic, any point on the clock can be calculated directly, which is why scrubbing backwards is as reliable as playing forwards.</p>
+<p>The chart fits whatever set of worlds you are comparing, but it never gives two curves different scales. Height and distance share one metre scale, and every ball shares one elapsed time. Playback changes how quickly you watch; it never changes the physics.</p>
+<p>Most values come from the NASA Planetary Fact Sheet, metric version, revised 18 March 2025. Europa (1.31), Titan (1.35) and Pluto (0.62 m/s²) come from NASA's Solar System Small Worlds Fact Sheet.</p>
+<p>Two details are easy to miss. First, NASA's fact sheet notes define the planetary values as equatorial effective gravity, which includes the local reduction caused by rotation. The model uses those effective values as given; it does not calculate rotation separately.</p>
+<p>Second, Pluto's sources disagree. The Small Worlds sheet and the detailed Pluto fact sheet both give 0.62, while the metric summary lists 0.7. The model uses 0.62, and the interface says so in its notes rather than quietly rounding one into the other.</p>
+<p>Jupiter, Saturn, Uranus and Neptune are marked with a dagger in the table. Their values refer to a reference level of 1 bar in the atmosphere. There is no solid surface there. Select one and the note under the controls says the baseline is an imaginary reference plane.</p>
+<p>So the Jupiter arc is not a throw from the ground. It is the same vacuum calculation run at a level of the atmosphere, with an invented floor to stop the ball. That makes it a fair comparison of the acceleration, and nothing more.</p>
+<p>These omissions are what make the comparison clean, and they are also why it should not be read as a forecast of a real throw on Venus or Titan. The view isolates gravity because that is the only variable it is designed to explain.</p>
+<p>The world module's tests cover the trajectory equations independently, ground contact, SI units, all twelve sourced gravity values and their reference levels, and the common clock before and after landing. They also check that the all-world view's domain is calculated across every compared world, which is how Pluto ends up setting it. Those checks support the numbers inside the model's stated assumptions. They do not add air or terrain to it.</p>
+<p>Try one last comparison. Select Pluto, choose All 12 worlds and press ▶ Play. Every other ball lands before Pluto's reaches the top of its arc. It is the same throw.</p>
+<p>The Physics Behind Balloon Bonanza: Making Balloons Feel Real Without Buoyancy</p>
+<p>Design engineer, AI product engineer and founder of Lunar Computing. I build products and write about the decisions underneath them.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/token-pooling" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://hackernoon.com/what-happens-when-you-throw-the-same-ball-on-12-different-worlds?source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Why your fine-tuning job takes longer than the FLOPs say</title>
+    <title>3 Lessons I Learned as a PM in Egress Security and What the Hype Gets Wrong</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9618.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,47 +15,64 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Why your fine-tuning job takes longer than the FLOPs say</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-13</p>
+        <h1>3 Lessons I Learned as a PM in Egress Security and What the Hype Gets Wrong</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-14</p>
         
         <div class="article-body">
-            <img src="https://cdn-uploads.huggingface.co/production/uploads/6a725daa5ca641a21ab61956/J6DIf4Len_31Tj-CQlQXY.png" alt="Why your fine-tuning job takes longer than the FLOPs say" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://hackernoon.imgix.net/images/yRa75SjKh2WVUUgaZBIGLFnIUAS2-w283buh.jpeg" alt="3 Lessons I Learned as a PM in Egress Security and What the Hype Gets Wrong" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://cdn-uploads.huggingface.co/production/uploads/6a725daa5ca641a21ab61956/J6DIf4Len_31Tj-CQlQXY.png" alt="Why your fine-tuning job takes longer than the FLOPs say" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://hackernoon.imgix.net/images/yRa75SjKh2WVUUgaZBIGLFnIUAS2-w283buh.jpeg" alt="3 Lessons I Learned as a PM in Egress Security and What the Hype Gets Wrong" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Predicting end-to-end fine-tuning time on shared GPU clusters, from 272 production runs.</p>
-<p>Our paper is now on arXiv: Predicting End-to-End Fine-Tuning Time for Generative Language Models · Paper page: huggingface.co/papers/2612.02766</p>
-<p>GPUs are among the most expensive and scarcest resources in AI today. Anyone running a shared cluster has to decide, every day, which jobs go on which GPUs and in what order. That plan is only as good as the estimate of how long each job will take. When a job finishes hours early, GPUs sit idle until the next one is dispatched. When it runs hours late, everything queued behind it slips, experiments wait and delivery dates move.</p>
-<p>Better duration estimates turn this into planning instead of guesswork: what runs, when, and on how many GPUs, with less idle capacity in between. Yet the estimate most teams use is a back-of-the-envelope FLOP calculation. It says nine hours, and the job finishes the next afternoon.</p>
-<p>We wanted to know how far off that math really is, and whether we could do better before a job is even dispatched. So we took 272 real supervised fine-tuning (SFT) jobs from our production pool of NVIDIA H200 GPUs, about 7,382 GPU-hours in total, and compared analytical estimates against learned predictors.</p>
-<p>The short version: the usual FLOP-based estimate explains little of what we observed (R² = 0.31, MAE 12.41 h). A CatBoost regressor that only sees information available before dispatch reaches R² = 0.98, with a mean absolute error of 1.71 h and a median error of 0.51 h in 5-fold cross-validation. The gap comes from two things a closed-form estimate cannot do. The regressor sees more training-specific signals, such as evaluation cadence, checkpoint policy, per-GPU load and fine-tuning regime, and it learns the nonlinear interactions between them from past runs.</p>
-<p>For a dense Transformer, training costs roughly 6·P·D floating-point operations, where P is the parameter count and D the number of training tokens. Divide that by what your GPUs can deliver and you get a training-loop time:</p>
-<p>Here N_GPU is the number of GPUs, FLOPS_peak is the peak throughput of one GPU from its spec sheet, and MFU (Model FLOPs Utilization) is the fraction of that peak the training actually achieves. Real jobs never run at peak because of memory traffic, communication and kernel inefficiencies, so MFU typically sits somewhere between 30% and 60%, and the right value for a given job is not known in advance.</p>
-<p>This is a good description of the optimization loop. A job is more than its loop, though. Before the first step there is environment setup, model download and loading, and tokenization. During training there are periodic evaluations and checkpoint uploads. At the end, the final model goes to object storage. On a multi-tenant cluster, all of it competes with other jobs for network and storage I/O.</p>
-<p>These overheads depend on configuration, and they do not scale neatly with workload or GPU count. Two jobs with the same nominal compute can finish hours apart.</p>
-<p>To keep the comparison fair, the FLOP baseline we test counts the scheduled evaluation tokens as well as the training tokens, and we sweep MFU over a wide range.</p>
-<p>We treat end-to-end duration as a supervised regression problem. Given a feature vector built from the job configuration and model metadata, predict the wall-clock time between the moment the job gets its GPUs and the moment it is done. Queue time is excluded.</p>
-<p>We compared Linear Regression, Ridge, XGBoost and CatBoost. Feature selection combined correlation filtering, mutual information and permutation importance across 18 candidate feature sets, followed by a grid search with MAE as the criterion. The final CatBoost model uses 24 features.</p>
-<p>Distribution of end-to-end duration across the 272 runs. Mean 23.43 h, median 15.29 h.</p>
-<p>All numbers come from stratified 5-fold cross-validation. The first four rows are analytical and involve no fitting.</p>
-<p>No single MFU value fixes the FLOP baseline. We swept MFU from 0.25 to 0.65. The best setting, 30%, still leaves a mean error above 12 hours on jobs that last 23 hours on average.</p>
-<p>A more detailed analytical model does not close the gap. As a second baseline we took Calculon (Isaev et al., SC '23), an analytical performance model for LLM training from prior work. It builds an explicit layer graph and accounts for compute, memory traffic and inter-device communication. We extended the public implementation to cover LoRA, grouped-query attention, fused attention, bfloat16 and SwiGLU. Its estimates still correspond to a median of only 11% of the observed wall-clock time. That says nothing against Calculon as a step-level tool, which is what it was designed for. It shows how much of a production job happens outside the optimization step.</p>
-<p>Linear models help, and then stall. Ridge brings MAE down to 7.23 h. The relationship between configuration and duration is not well captured by a purely linear model.</p>
-<p>Gradient boosting does the heavy lifting. CatBoost and XGBoost land within one standard deviation of each other on every metric. We carry CatBoost forward because it has the lowest mean error across the board.</p>
-<p>CatBoost's feature importance concentrates in a handful of features. Model and workload variables are there, as expected, but so are evaluation and checkpoint variables. num_eval_data, the total number of samples processed in evaluation over the life of the job, ranks first, followed by num_trainable_params, batch_eval_size_percent, num_all_params and num_gpus*batch_train_percent, with num_params_saved close behind. SHAP values tell the same story: high evaluation volume consistently pushes the predicted time up, while trainable parameter count has a nonlinear effect that only becomes large for the biggest models.</p>
-<p>Mean feature importance of the CatBoost model across folds (PredictionValuesChange).</p>
-<p>Feature importance is not a causal claim. Still, the pattern lines up with how a job is actually spent. How often you evaluate, how large the evaluation set is and how many checkpoints you persist all shape the wall-clock time, alongside model and dataset scale. These are choices people often make by habit when writing a training config.</p>
-<p>One caveat on reading the plots: larger GPU allocations show positive contributions to predicted time. In our data, bigger allocations go with bigger jobs, so num_gpus acts partly as a proxy for job scale. It does not mean adding GPUs makes a job slower.</p>
-<p>Looking at all 272 out-of-fold predictions, the median absolute error is 0.51 h. 80% of predictions are within 2.20 h and 90% are within 4.31 h. Broken down by job duration:</p>
-<p>Up to 60 hours, the median error stays at about one hour or less. The long tail is where the model struggles, and with only 13 runs above 60 hours we read that as a data limitation.</p>
-<p>Out-of-fold absolute error against real duration, colored by duration range. Errors stay low up to 60 h and widen in the sparse tail.</p>
-<p>More data should still help. On a fixed 20% holdout, MAE drops from 1.63 h to 1.50 h when going from 85% to 100% of the training partition, with no clear plateau.</p>
-<p>In practice, the predictor gives a scheduler a duration it can plan around before a job starts: which jobs to run together, when GPUs will free up, and whether a run will finish in time for its deadline.</p>
-<p>What does transfer is the method: overhead-aware features, multicollinearity-aware selection and the comparison protocol. The full paper will report the feature formulas, the selection procedure, the search spaces and the final hyperparameters in full, so the pipeline can be rebuilt on any execution-log dataset with a similar structure.</p>
-<p>Next on our list: hardware-specific descriptors and validation on other GPU types, transfer learning for configurations with few observations, other training objectives, and more data on long runs.</p>
-<p>The full paper is coming to arXiv soon. Follow the Dharma-AI organization on Hugging Face to be notified when it is out, and leave your questions in the comments below. We would like to hear how you estimate job duration on your own clusters.</p>
+                <p>Product manager curious about the networks and security behind modern tech. I write to learn, share, and contribute about cloud networking.</p>
+<p>Product manager curious about the networks and security behind modern tech. I write to learn, share, and contribute about cloud networking.</p>
+<p>Product manager curious about the networks and security behind modern tech. I write to learn, share, and contribute about cloud networking.</p>
+<p>Every few months, egress security gets a new pitch. First: “Inspect every TLS connection.” Then: “Zero trust for outbound traffic.” Now: “AI agents need their own firewall.”</p>
+<p>I’m a product manager working on egress security for cloud networks. My work spans NAT, firewalls, and egress proxies. I spend a lot of time with the teams responsible for making these controls work in production. What I hear is usually quieter than the pitch: teams want to know which workload is talking to which destination and whether it should be.</p>
+<p>If you’re a product manager or technical PM working on security or networking products, these lessons may be useful. The customer examples are anonymized and reflect patterns I’ve heard in my own work. The references at the end support the technical context; they don’t establish how common these priorities are.</p>
+<p>The pitch for TLS inspection is simple: decrypt traffic and you can see what’s happening. In practice, decrypting traffic can be an operationally expensive and invasive control. It may require customers to distribute a trusted certificate authority, and apps that use certificate pinning can break.</p>
+<p>Decryption can also add latency and create sensitive data-handling obligations.</p>
+<p>In conversations with customers who asked about inspection, many first wanted something simpler: visibility into which domains their workloads were contacting and a way to block destinations that didn’t belong.</p>
+<p>When customers prioritized their needs, selective decryption often came later. Some didn’t want a middlebox reading their traffic at all. Others wanted decryption for a narrow set of flows, while some were already using domain filtering without decryption.</p>
+<p>Many teams need the guest list before they need the pat-down.</p>
+<p>For some TLS connections, a network control can use the Server Name Indication (SNI) field to identify the requested hostname without decrypting the application payload. But SNI is a signal, not proof of workload identity or destination intent.</p>
+<p>Encrypted Client Hello (ECH), now standardized in RFC 9849, can encrypt SNI and other ClientHello fields. ECH does not hide every clue DNS queries and IP addresses may still reveal information,but it changes what a passive network observer can see.</p>
+<p>That’s a reason to plan for the visibility needs of different architectures, including explicit proxies. It isn’t, by itself, a reason to decrypt every connection.</p>
+<p>The lesson for me as a PM was to separate the outcome from the mechanism. “We need TLS inspection” was often a proposed mechanism. The outcome was “I need to know and control where my traffic goes.” Asking about that outcome changed the order of work: visibility first, then domain controls, then decryption for the specific flows where a control needs to inspect content.</p>
+<p>For years, a common answer to “only our service should call this partner API” has been an IP allowlist. You give the partner your egress IP, they add it to a firewall, and everyone moves on.</p>
+<p>That works until many workloads share the same address. A NAT gateway can put hundreds of workloads behind one IP. The partner sees the building’s return address, not which tenant sent the letter. Containers and autoscaling can also make addresses short-lived, while overlapping address ranges across clouds can make them ambiguous.</p>
+<p>In customer conversations, the question often came back to who made the call, not which IP it came from.</p>
+<p>NIST’s cloud-native zero-trust guidance describes moving beyond trust based on network location toward policies based on application and service identity. SPIFFE’s X.509-SVID standard defines one way to represent a SPIFFE workload identity in a certificate.</p>
+<p>A shared cloud role can identify a class of workload without identifying which specific workload made a call. And identity doesn’t grant permission on its own. A certificate can help answer “who is calling?” An authorization policy still needs to answer “may it go there?”</p>
+<p>Identity-based policy can move teams beyond rules like “10.0.4.0/24 can call 203.0.113.10” toward rules that express intent, such as “the payments workload can call the card network.”</p>
+<p>Dedicated egress IPs can be a useful short-term control because they separate traffic from other tenants. But product features that add more IP-based rules don’t necessarily get customers closer to workload-level policy.</p>
+<p>Hype loves a complete picture: every workload verified, every connection inspected, every destination checked and logged. It makes a good architecture slide. It can make a poor first release.</p>
+<p>On one feature I worked on, the full design had two parts. It was tempting to build both because the complete story was easier to explain. Even reviewers pictured different versions of the feature. To clarify the decision, I went back to the customer conversations and put the asks on a simple 2×2: which direction the traffic flowed, and whether the workload knew the control was there. Then I counted the customer requests in each cell.</p>
+<p>Most of the demand landed in one cell. One cell turned out to be impossible by protocol design; another overlapped with products customers already had. We built for the strongest supported demand first and documented why the rest could wait.</p>
+<p>Then came the humbling part. In roadmap sessions, the loudest customers called identity-based policy a must-have.</p>
+<p>Later, in launch-readiness conversations, several large customers said it wasn’t what stood between them and production. Their blockers were infrastructure-as-code support, a missing field in logs, log filtering to control cost, and compatibility with security tools they already used.</p>
+<p>In roadmap sessions, customers talk like architects. In launch calls, they talk like plumbers. Both are telling the truth. A PM has to solve the immediate operational blockers without losing sight of the longer-term architecture.</p>
+<p>See which domains each workload calls, and block destinations that don’t belong.</p>
+<p>Policies tied to workloads, with deployment through infrastructure as code.</p>
+<p>For some customers, yes. For others, logs, automation, and integration are the nearer-term blockers.</p>
+<p>A monitor mode and a preview of what a new rule will block.</p>
+<p>Filterable logs that don’t make the logging bill grow faster than the firewall bill.</p>
+<p>Controls that don’t require developers to reconfigure every client.</p>
+<p>Pricing customers can predict as traffic grows.</p>
+<p>Least-privilege access, task-scoped controls, and logs showing which agent acted for whom.</p>
+<p>The right-hand column may not make a keynote. It can decide whether customers turn a feature on.</p>
+<p>AI agents can change outbound traffic patterns. Depending on how an agent is designed, it may select tools dynamically and contact different services from task to task. A prompt injection or unsafe tool choice can also cause an agent to take an action its owner didn’t intend.</p>
+<p>OWASP’s guidance on agentic tool misuse describes risks such as data exfiltration and workflow hijacking when agents use legitimate tools in unintended ways. Its recommendations include least-privilege access, egress controls, and logging.</p>
+<p>Where I part ways with some of the hype is the idea that agents automatically need an entirely new security stack.</p>
+<p>An agent is a workload, but one that may act on behalf of a person.</p>
+<p>That adds useful questions for policy and audit:</p>
+<p>That doesn’t mean every agent needs full TLS decryption. It means identity, task-scoped access, and auditability matter. Several teams have asked for allowlist entries that expire an idea that can fit tasks where access should end when the job does.</p>
+<p>Content inspection may still be appropriate where a control needs to read the payload, such as data-loss prevention for uploads.</p>
+<p>For a PM, an agent-security roadmap can start with identity, scoped permissions, outbound controls, and useful logs not automatically with a new box in the traffic path.</p>
+<p>None of this is as exciting as the next big pitch. In my experience, though, it’s what keeps outbound traffic boring and boring is exactly what you want from egress security.</p>
+<p>A good egress control is like a good referee: when everyone is talking about it, something probably went wrong. If you’ve lived through your own egress hype cycle, I’d like to hear what survived contact with production.</p>
+<p>Product manager curious about the networks and security behind modern tech. I write to learn, share, and contribute about cloud networking.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/Dharma-AI/predicting-fine-tuning-time" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://hackernoon.com/3-lessons-i-learned-as-a-pm-in-egress-security-and-what-the-hype-gets-wrong?source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
