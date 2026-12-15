@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fix &quot;Address Already in Use&quot; on Linux (Port Conflicts)</title>
+    <title>How to Evaluate a Text-to-Speech API: A 12-Criterion Scorecard With a Test for Each</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9604.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,52 +15,94 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Fix &quot;Address Already in Use&quot; on Linux (Port Conflicts)</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-14</p>
+        <h1>How to Evaluate a Text-to-Speech API: A 12-Criterion Scorecard With a Test for Each</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-15</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fps42doxlrqkm8jxm7i47.png" alt="Fix &quot;Address Already in Use&quot; on Linux (Port Conflicts)" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://hackernoon.imgix.net/images/yInti7CnmZMjybXOCRsTVUOcMel2-x883b1o.jpeg" alt="How to Evaluate a Text-to-Speech API: A 12-Criterion Scorecard With a Test for Each" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fps42doxlrqkm8jxm7i47.png" alt="Fix "Address Already in Use" on Linux (Port Conflicts)" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://hackernoon.imgix.net/images/yInti7CnmZMjybXOCRsTVUOcMel2-x883b1o.jpeg" alt="How to Evaluate a Text-to-Speech API: A 12-Criterion Scorecard With a Test for Each" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Posted on Dec 14
-•
-Originally published at devopsness.com</p>
-<p>"Address already in use" means another socket already owns that port. Find the owner with sudo ss -ltnp 'sport = :8080' (or sudo lsof -i :8080), then either kill the stale PID or start your server on another port. If nothing is listening and bind() still fails, a TIME_WAIT socket is in the way: set SO_REUSEADDR before binding.</p>
-<p>Verified against:
-ss from iproute2 (man page snapshot of August 2026), socket(7) and tcp(7) from Linux man-pages 6.19, against the man7.org manual pages and the Node.js 26 errors docs. Checked October 2026.</p>
-<p>Node calls this EADDRINUSE, Python raises OSError: [Errno 98], Go prints the line above, and uvicorn reports [Errno 98] error while attempting to bind on address. Same kernel error underneath: bind(2) returned EADDRINUSE.</p>
-<p>A listening socket is a tuple: protocol, local address, local port. The kernel lets exactly one listening socket own a given host:port combination for a protocol at a time (unless every socket opted into SO_REUSEPORT). When your process asks to bind() to 0.0.0.0:8080 and something already holds that tuple, the kernel refuses. It is not a firewall, not DNS, and usually not permissions. Something is already listening, or a recently closed socket is still holding the port.</p>
-<p>Two questions get you to a fix: what owns the port, and do you want that thing gone or do you want a different port.</p>
-<p>ss is the modern tool. -l listening, -t TCP, -n numeric, -p show the process:</p>
-<p>PID 4821, an old node process, still holds 8080. Run ss with sudo, otherwise the Process column comes back empty for sockets you do not own. For UDP services (DNS, syslog, game servers), swap -t for -u.</p>
-<p>lsof gives the same answer plus the user, and fuser is the quickest when you just want the PID:</p>
-<p>If the PID belongs to systemd itself, the port is socket-activated: a .socket unit owns it and will keep re-opening it. Find it with systemctl list-sockets | grep 8080 and stop the socket unit, not the service.</p>
-<p>On Windows the equivalent is netstat -ano | findstr :8080, then taskkill /PID 4821 /F.</p>
-<p>If the process is a stale copy of your own service, kill it:</p>
-<p>fuser -k 8080/tcp does the same. Be deliberate here: on a shared box that PID might be someone else's database. Confirm the command name before you signal anything. If the process comes straight back with a new PID, a supervisor (systemd, pm2, Docker's restart policy) is respawning it; stop it through that supervisor instead.</p>
-<p>If the port legitimately belongs to another service, do not fight it. Change your own port: PORT=8081 ./myserver, or uvicorn main:app --port 8001.</p>
-<p>You stop your server, immediately restart it, and get address already in use even though ss -ltn shows nothing listening. What you will see instead is a socket in TIME_WAIT:</p>
-<p>When a TCP connection closes, the side that closed first keeps the socket in TIME_WAIT so straggling packets from the old connection die out. On Linux that window is roughly a minute and is fixed in the kernel, not exposed as a sysctl. During it the kernel, by default, refuses to bind a fresh listening socket to the same address and port.</p>
-<p>The wrong fix is to wait, or to tune tcp_fin_timeout: tcp(7) documents that setting as how long to wait for a final FIN, which is a different state. The right fix lives in your code: set SO_REUSEADDR on the listening socket before you bind. Per socket(7), it lets a socket bind "except when there is an active listening socket" on that address.</p>
-<p>Most frameworks set this for you. Python's http.server (allow_reuse_address = True), Go's net.Listen, Node's net, and asyncio-based servers like uvicorn all enable it, which is why you rarely hit TIME_WAIT in those. If you wrote the socket code by hand and skipped it, this is your bug.</p>
-<p>SO_REUSEPORT is different: it lets multiple sockets bind the same port at once so several workers can each accept connections, with the kernel spreading load across them. socket(7) says it must be set on every socket, including the first, and all of them must share the same effective UID. Reach for it when you want that behavior, not as a TIME_WAIT workaround.</p>
-<p>Wildcard collisions. 0.0.0.0 means every interface on this host; 127.0.0.1 means loopback only. A socket bound to 0.0.0.0:8080 covers 127.0.0.1:8080 too, so a second process trying 127.0.0.1:8080 collides with it. When ss shows 0.0.0.0:8080 and you thought you only bound loopback, that wildcard bind is the thing in your way.</p>
-<p>Privileged ports. Binding under 1024 as a normal user fails with EACCES. Rather than run the whole service as root, grant just the bind capability:</p>
-<p>For interpreted apps, listen high (8080) and let a reverse proxy handle 80.</p>
-<p>Docker. docker run -p 8080:80 nginx fails with "port is already allocated", and Compose prints failed to bind host port 0.0.0.0:8080/tcp: address already in use. Same root cause, one layer up. Use ss -ltnp on the host plus docker ps to spot the container; the full walkthrough is in Docker port already allocated.</p>
-<p>None of this applies inside a container's own network namespace: ss on the host will not show a port a container bound internally, so run it with docker exec or nsenter. It also does not explain intermittent failures on outbound connections under heavy load; that is ephemeral port exhaustion, a different problem with different fixes. And on macOS, ss and fuser do not exist; use lsof -nP -iTCP:8080 -sTCP:LISTEN.</p>
-<p>nc -l 8080 fails when another listener, often a previous nc you backgrounded or left in another terminal, still holds the port. Run sudo ss -ltnp 'sport = :8080', kill the PID it prints, and retry. If the port must stay with its current owner, listen on a free one instead. Netcat cannot share a port that has an active listener.</p>
-<p>Uvicorn binds 127.0.0.1:8000 by default, so the usual cause is a second uvicorn still running: a forgotten terminal, a crashed --reload session that left a worker behind, or a container publishing 8000. Find it with sudo lsof -i :8000, kill that PID, or start on another port with uvicorn main:app --port 8001.</p>
-<p>sudo kill $(sudo lsof -t -i :8080) sends SIGTERM to every process holding 8080; sudo fuser -k 8080/tcp does the same in one command. Check the process name with ss -ltnp first, because on a shared host that PID might be a database or another team's service. Use kill -9 only if SIGTERM is ignored.</p>
-<p>Run sudo ss -ltnp 'sport = :PORT' first, every time. If the owner is a stale copy of your own service, kill it and restart. If it belongs to something real, move your service to another port instead of fighting for it. If nothing is listening but you still can't bind, fix TIME_WAIT with SO_REUSEADDR in the code rather than sleeping through the timer. Most of these are a forgotten background process, and ss finds it in seconds. For the broader toolkit, see our Linux troubleshooting guide.</p>
-<p>Originally published at devopsness.com, where the article is kept up to date.</p>
-<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
-<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
-<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
-<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
+                <p>AssemblyAI builds advanced speech language models that power next-generation voice AI applications.</p>
+<p>AssemblyAI builds advanced speech language models that power next-generation voice AI applications.</p>
+<p>AssemblyAI builds advanced speech language models that power next-generation voice AI applications.</p>
+<p>Most teams pick a text-to-speech API by pasting a sentence into five demo pages and choosing the voice they like. Then the agent goes live, reads an order number as a seven-digit sum, talks over a caller for two seconds, and the invoice shows up in a unit nobody modeled.</p>
+<p>A demo page tells you how a voice sounds on a clean sentence through good speakers. It can't tell you how fast the first audio arrives from your region, whether "B7X-29Q" survives, or what a million characters will cost once cloning and regions are added.</p>
+<p>This guide is a scorecard for teams building conversational products: voice agents, phone agents, live translation and in-app voice. It has 12 criteria. Each one comes with a definition, the reason it matters and a test you can run yourself in an afternoon. It isn't a ranking of vendors. Where a vendor is named, the fact comes from that vendor's own documentation or pricing page as of December 14, 2026.</p>
+<p>To evaluate a TTS API, first clear the yes/no gates (features you can't ship without), then score each remaining vendor on these 12 criteria using your own scripts:</p>
+<p>A gate is a requirement where "no" ends the evaluation. Scoring a vendor that fails a gate wastes a week. Write yours down first. These six come up most often:</p>
+<p>If your product is narration, audiobooks or character voices, weight the first gate heavily and treat the rest of this card as secondary. It's written for conversation.</p>
+<p>Client-side median and P95, from your region</p>
+<p>100% on confirmation codes and phone numbers</p>
+<p>Pass rate on symbols, currency, markdown, mixed scripts</p>
+<p>Languages on the exact model, entity reading per language</p>
+<p>Sample length, consent flow, price, portability</p>
+<p>Per-word start and end times while streaming</p>
+<p>Shared key, billing, region and support for STT and TTS</p>
+<p>Give each criterion a weight from 0 to 5 for your product, score vendors 0 to 5, and multiply. The weights matter more than the scores, and there's a starting set further down.</p>
+<p>Definition: the time from sending text to receiving the first playable audio bytes. Time to first byte can be a different measurement if the first bytes are a header or encoder silence.</p>
+<p>Why it matters: in a conversation, every millisecond before the first audio is silence the user hears after they stop talking, and it stacks on top of speech recognition and the LLM.</p>
+<p>How to test it: measure from the client, in the region you'll deploy in, on a connection that's already open. Run at least 20 requests, discard the first (it pays the connection setup) and report median and P95. Published numbers measure different things. ElevenLabs' model page lists Flash v2.5 at about 100 ms and notes the figure excludes application and network latency. AssemblyAI's launch post for AssemblyAI-TTS-1.1 cites an independent Speko test from US East with a 60 ms median to first audio byte, ahead of Cartesia Sonic 3.6 (130 ms), ElevenLabs Flash v2.5 (143 ms) and Deepgram Aura-2 (147 ms), and says about 90 ms in production. None of those numbers is your network. The script below gets you yours.</p>
+<p>Definition: whether the audio says what the text says, scored on the tokens that carry the transaction: phone numbers, amounts, dates, names, email addresses and codes.</p>
+<p>Why it matters: a voice agent mostly speaks entities. One wrong digit in a confirmation code is a failed call, and a naturalness score won't show it.</p>
+<p>How to test it: run a round trip. Synthesize each line, transcribe the audio with a pinned speech-to-text model, normalize both sides and check that the entity survived. Report a pass rate per entity type, then listen to every failure, because numbers, emails and names can be transcribed correctly and still be read with the wrong grouping. For reference, AssemblyAI reports a word error rate of 1.3% on Seed-TTS (263 clips) and 1.1% on LibriSpeech (49 clips) for AssemblyAI-TTS-1.1, measured by transcribing each clip with its own speech-to-text model. Those are read-speech sets, and your order IDs are a harder test, so build the set from your logs.</p>
+<p>Definition: what the model does with input that isn't clean prose: $1,284.50, 3–5 p.m., ≥, URLs, stray markdown from an LLM, an English brand name inside a Spanish sentence.</p>
+<p>Why it matters: LLM output is messy by default. A model that skips, spells out or invents words on odd input fails in ways that don't appear in a demo.</p>
+<p>How to test it: collect 50 real LLM replies with symbols in them and run the same round trip as test 2, then add a listening pass for skipped and repeated words. Speko's benchmark scores this as "robustness" (numbers, currency and symbols read correctly). The TTS-1.1 launch post reports 0.78 on that test, ahead of Google Gemini 3.8 Flash TTS, Inworld TTS-2 Flash and xAI Grok TTS.</p>
+<p>Definition: how the voice handles the way people talk in a dialogue: short replies, hesitations, restarts, a sentence cut off by an interruption and resumed.</p>
+<p>Why it matters: a voice tuned for narration reads "Um, let me check that. One sec." like a headline. Callers hear the mismatch within two turns.</p>
+<p>How to test it: don't rate single polished sentences. Take 20 real agent turns, including fillers and false starts, and run a blind A/B against your current voice at the audio quality your users hear. Then test barge-in: start a long reply, cancel it mid-sentence and time how long audio keeps arriving. AssemblyAI's guide to evaluating TTS for voice agents covers the listening-test method (MOS, comparison scores, sample sizes) in depth.</p>
+<p>Definition: whether the API returns G.711 μ-law or A-law at 8 kHz directly.</p>
+<p>Why it matters: Twilio's Media Streams docs say the payload "must be encoded audio/x-mulaw with a sample rate of 8000." If the API only returns 24 kHz PCM or MP3, you resample and encode on every chunk, which adds code, CPU and a place for artifacts. OpenAI's speech endpoint, for instance, lists MP3, Opus, AAC, FLAC, WAV and 24 kHz PCM.</p>
+<p>How to test it: request 8 kHz μ-law and play it through a real call. Then rerun tests 2 and 4 on that audio. Sibilants live above 4 kHz, so "S" and "F" in a spelled-out email are where phone audio breaks first. AssemblyAI's HTTP and WebSocket APIs take encoding: pcm_mulaw or pcm_alaw with sample_rate: 8000, per the HTTP API reference.</p>
+<p>Definition: the languages a specific model speaks, and how well it reads entities in each.</p>
+<p>Why it matters: the headline count is a gate. The quality behind it varies by language, especially for dates, currency and phone-number grouping, and it matters most in live translation.</p>
+<p>How to test it: translate your entity test set and rerun test 2 per language with a native speaker reviewing failures. Check whether you set the language or the model guesses it. AssemblyAI-TTS-1.1 speaks 25 languages (the six from AssemblyAI-TTS-1 plus 19 more, including Japanese, Mandarin, Hindi, Arabic and Korean), with a language parameter you set to match the text and voices tagged per language.</p>
+<p>Definition: whether generated audio carries an inaudible, machine-detectable mark, and whether you can check a clip against it.</p>
+<p>Why it matters: synthetic speech leaves your system. Security teams ask how you'd prove a clip did or didn't come from your agent, and some regulations, including the EU AI Act, are moving toward machine-readable marking of AI-generated audio.</p>
+<p>How to test it: ask three questions. Is every clip marked, including cloned voices and streamed audio? Can it be turned off? Is there a detection endpoint you can call? Then verify: send a generated clip and a human recording and compare the answers. AssemblyAI-TTS-1.1 watermarks every clip in every output format, the mark can't be disabled, and checks through its watermark endpoint are free.</p>
+<p>Definition: creating a custom voice from a recording of a consenting speaker.</p>
+<p>Why it matters: a brand voice is often a launch requirement. The differences are in sample length, consent handling, price and what happens to the voice across regions.</p>
+<p>How to test it: clone the same speaker on each vendor and rerun tests 1, 2 and 4 on the clone, since cloned voices can be slower or less accurate than library voices. Read the consent terms. In AssemblyAI's cloned voices documentation, a clone takes 10 to 30 seconds of speech, requires a consent attestation that's renewed every 60 days, belongs to the data zone it was created in and is billed at the same rate as library voices. On Cartesia's pricing page, instant cloning starts on the Pro plan and professional cloning on Startup.</p>
+<p>Definition: a start and end time for each spoken word, delivered alongside streamed audio.</p>
+<p>Why it matters: when a caller interrupts, your LLM context should contain what was heard, which is less than what was generated. Word-level timing is how you find the cut point. It also drives captions in in-app voice.</p>
+<p>How to test it: interrupt a reply at a known moment and compare the last timestamped word with a recording. Check whether timings delay the audio.</p>
+<p>Definition: whether you can compute next month's bill from one number you control.</p>
+<p>Why it matters: TTS is billed per character, per credit, per minute or per token depending on the vendor, and features can change the rate. A price that looks low on the pricing page can be hard to forecast.</p>
+<p>How to test it: pull a week of agent transcripts, count characters per agent minute, and price 1M characters on each vendor with every feature you need switched on.</p>
+<p>Nothing: cloning, all 25 languages, EU processing and watermarking are included</p>
+<p>$30 (Aura-2), $45 (Flux TTS), pay as you go</p>
+<p>Per 1K characters; self-serve plans deduct credits at a plan-specific rate</p>
+<p>$40 (Flash, v4 Turbo), $80 (v4, Multilingual v2)</p>
+<p>Credits, 1 per character, inside a monthly plan</p>
+<p>$38 to $65 per 1M overage credits, by plan</p>
+<p>Plan tier; 2 to 15 concurrent TTS requests on self-serve plans</p>
+<p>Prices are from each vendor's pricing page on December 14, 2026. At 600 characters per agent minute, $15 per 1M characters is $0.009 per minute. A breakdown of how TTS APIs bill goes further into the units.</p>
+<p>Also check what limits growth. A plan capped at 15 concurrent requests has no room for a sixteenth simultaneous call. AssemblyAI counts new WebSocket sessions per minute (5 on a free plan, 200 on a paid plan to start, per its limits page) and doesn't count sessions that are already open.</p>
+<p>Definition: the region where your text and audio are processed and stored.</p>
+<p>Why it matters: agent replies contain names, balances and addresses. EU customers will ask where that text goes, and distance to the endpoint also adds latency.</p>
+<p>How to test it: find the regional endpoint, confirm its price, and rerun test 1 against it. AssemblyAI documents a US endpoint and an EU endpoint (N. Virginia and Stockholm) at the same price, with account and usage data stored in the US.</p>
+<p>Definition: whether the same provider supplies the speech-to-text your agent listens with.</p>
+<p>Why it matters: two vendors means two contracts, two security reviews, two regions to align and two support queues when a call goes wrong.</p>
+<p>How to test it: list what's shared: API key, invoice, data zone, SDK, support. With AssemblyAI the speech layer is AssemblyAI-STT-3.7-Realtime-Agent for input and AssemblyAI-TTS-1.1 for output on one key, and you bring your own orchestrator (LiveKit, Pipecat, Vapi or custom code) and LLM.</p>
+<p>This script measures client-side time to first audio against AssemblyAI's Text-to-Speech API, prints the server's own timing so you can see how much is network, then round-trips three entity lines through speech-to-text. Verified against the AssemblyAI docs, not executed. Swap the URL and body to point it at any other vendor's streaming HTTP endpoint.</p>
+<p>Two notes. The matcher is deliberately crude: it strips punctuation and looks for the entity, so a transcript that spells a number as words fails and needs a human look. And a conversation belongs on a WebSocket session held open for the call, so once HTTP numbers look right, repeat the timing from Generate to the first Audio frame as the latency docs describe, including cancel on barge-in.</p>
+<p>Want to hear the voices before writing code? Try AssemblyAI-TTS-1.1 in the playground.</p>
+<p>The same scores produce different winners for different products. These starting weights (0 to 5) are a judgment call, so adjust them:</p>
+<p>Two rules keep the exercise honest. Set weights and pass bars before you run any test, so a favorite voice can't bend them. And treat any failed hard bar (a wrong digit in a confirmation code, audio that keeps playing after a cancel) as a disqualifier that no total can offset.</p>
+<p>AssemblyAI's Text-to-Speech API is built for conversation. On the card above, AssemblyAI-TTS-1.1 is strongest on criteria 1, 2, 3, 5, 7, 10 and 12: about 90 ms to first audio in production, low word error rates on round-trip tests, native μ-law and A-law, a watermark on every clip, and one flat rate of $15 per 1M characters that covers cloning, thousands of voices, all 25 languages and EU processing. It has instant cloning and word timestamps.</p>
+<p>It won't pass the gates for teams that need SSML, emotion tags, speed or volume parameters, pronunciation dictionaries or a self-hosted deployment. Score those gates first.</p>
+<p>Whichever vendors make your shortlist, run the card on your own scripts, at your own audio quality, from your own region. The $50 in free credits on a new AssemblyAI account cover both the text-to-speech and the speech-to-text calls in the script above: sign up here.</p>
+<p>Evaluate a text-to-speech API in two passes: clear yes/no gates such as required languages, data region, telephony format and markup control, then score the remaining vendors on measurable criteria using your own scripts. For conversational products the heaviest criteria are usually time to first audio, correctness on digits and names, and cost per million characters.</p>
+<p>There's no universal threshold: a good time to first audio is one that keeps the full turn (speech recognition, LLM and speech synthesis together) inside the response time your users accept. Vendor figures often exclude network and application latency, so compare your own median and P95 from the region you deploy in.</p>
+<p>Run a round-trip test: synthesize each line, transcribe the audio with a pinned speech-to-text model, normalize both sides and check that the phone number, amount, code or name survived. Report pass rates per entity type and listen to every failure, since grouping and pacing errors don't always show up in a transcript.</p>
+<p>Look for a single formula that turns characters into dollars with every feature you need switched on. Vendors bill per character, per credit, per minute or per token, and model choice, plan tier, cloning and region can change the rate.</p>
+<p>You need SSML or pronunciation dictionaries only if your scripts require forced pronunciations, fixed pauses or explicit speed and emotion control that plain text can't produce. Many conversational models read plain LLM output without markup, and some, including AssemblyAI-TTS-1.1, don't accept SSML at all.</p>
+<p>AssemblyAI-TTS-1.1 is built for conversational use: about 90 ms to first audio in production, native 8 kHz μ-law and A-law output, word timestamps, instant voice cloning, 25 languages and a watermark on every clip, at $15 per 1M characters. It has no SSML, emotion tags, speed or volume control, pronunciation dictionaries or self-hosted option.</p>
+<p>8 of the Best TTS APIs for Voice Agents in 2026, Evaluated for Real-World Phone Calls</p>
+<p>AssemblyAI builds advanced speech language models that power next-generation voice AI applications.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/kiril_urbonas_a66499a89ad/fix-address-already-in-use-on-linux-port-conflicts-98m" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://hackernoon.com/how-to-evaluate-a-text-to-speech-api-a-12-criterion-scorecard-with-a-test-for-each?source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

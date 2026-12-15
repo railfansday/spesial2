@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kite</title>
+    <title>I turned SDL&#x27;s controller database into a 96 KB lookup table for the browser</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9597.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,24 +15,47 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Kite</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-14</p>
+        <h1>I turned SDL&#x27;s controller database into a 96 KB lookup table for the browser</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-15</p>
         
         <div class="article-body">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F9x54kgjysd7kjk51saif.png" alt="I turned SDL&#x27;s controller database into a 96 KB lookup table for the browser" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F9x54kgjysd7kjk51saif.png" alt="I turned SDL's controller database into a 96 KB lookup table for the browser" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p><p>
-            A calm, private, sidebar-first browser for Mac
-          </p>
-          <p>
-            <a href="https://www.producthunt.com/products/kite-14?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
-            |
-            <a href="https://www.producthunt.com/r/p/1357246?app_id=339">Link</a>
-          </p></p>
+                <p>The Gamepad API has two tiers of controller. Tier one: pads the browser recognises, which arrive with mapping: "standard" and buttons in a documented order. Tier two: everything else, which arrives with mapping: "" and buttons in whatever order the device's firmware felt like.</p>
+<p>Tier two is where the bug reports come from. Someone buys a GameSir or an 8BitDo, pairs it over Bluetooth, opens a web page that draws their controller, presses X, and Y lights up.</p>
+<p>The same six presses on a GameSir G7 Pro: A, B, X, Y, LB, RB. Left, the raw report. X lights Y's slot, Y lights a bumper, and the bumpers light the triggers. Right, with the pad's row from the table.</p>
+<p>Native games solved this years ago with a community file: SDL_GameControllerDB, a plain-text list of thousands of controllers and how their raw inputs map to a logical pad. Games built on SDL read it, which is a large share of what runs on a PC. Browsers carry their own internal lists, and a pad missing from those is handed to the page raw.</p>
+<p>So I borrowed the long list. This post is the build script, the format, and the three places where the database's idea of a controller doesn't line up with the browser's.</p>
+<p>A GUID, a name, then logical:physical pairs. x:b3 says the logical X button is raw button 3. lefttrigger:a4 says the left trigger is raw axis 4. platform: matters because the same pad reports differently on each OS.</p>
+<p>SDL keys on a 32-character GUID. A web page gets an id string:</p>
+<p>The common ground is the USB vendor and product ID. They're inside the SDL GUID too, as little-endian 16-bit values at fixed offsets:</p>
+<p>Bytes 4-5 are the vendor, bytes 8-9 the product, each byte-swapped. On the page side, two regexes pull the same pair out of either id format:</p>
+<p>The script skips GUIDs it can't trust: anything not 32 characters, anything whose vendor is 0000, and anything whose bytes 6-7 aren't zero (those are a different GUID scheme where the offsets mean something else).</p>
+<p>The standard gamepad is an array: slot 0 is the bottom face button, slot 12 is D-pad up. SDL uses names. The bridge is one ordered list, and its order is the mapping:</p>
+<p>For each standard slot, write down the raw button index, or -1 if SDL says that input isn't a button. The G7 Pro's macOS row becomes:</p>
+<p>Read it as "slot 2 (X) comes from raw button 3; slot 3 (Y) from raw 4". Raw buttons 2 and 5 appear nowhere, and on the real pad they do nothing. The four -1s are the D-pad, which on this pad is a hat switch on an axis and is decoded separately at run time.</p>
+<p>SDL rows also describe sticks (leftx:a0), triggers as axes, hats (dpup:h0.1) and inverted axes. I take none of that, on purpose.</p>
+<p>SDL's axis numbers are SDL's. They come from its own enumeration of the HID descriptor, and I have no guarantee that Chromium numbers the same axes the same way. Buttons are safer ground: both enumerate buttons in usage order. So the table carries buttons only, and the page works out sticks and triggers itself by watching where each axis rests (the subject of an earlier post in this series).</p>
+<p>One axis fact does survive, reduced to a single bit:</p>
+<p>I don't use SDL's axis numbers, only whether left comes after right. An ordering is far more likely to hold across enumerations than an absolute index. That trailing 1 in the G7 row above is this flag.</p>
+<p>Many rows list triggers only as axes. But the same pad often also reports them as buttons, and a browser may deliver only the button. If another platform's row for the same pad has the same button order and does list trigger buttons, borrow them:</p>
+<p>The same check is the safety: I only trust a donor whose ten other buttons agree exactly, which means the two platforms are seeing the same HID report.</p>
+<p>The whole thing is 50 lines of Node with no dependencies. It writes one JSON object keyed by vid:pid, each with up to three platform rows (w, m, l). My current build has 966 controllers in 98,609 bytes before compression.</p>
+<p>The page doesn't ship it up front. Most visitors have a pad the browser already maps, so the table is fetched the first time a raw, non-Sony pad shows up:</p>
+<p>Note the fallback chain. If there's no row for this OS, another OS's row is a better guess than nothing.</p>
+<p>I checked the G7 Pro row against the physical controller, button by button, in Chrome on a Mac. The buttons matched. The triggers were mirrored until the swap flag existed, which is why it exists. And the guide button never reaches the page at all on macOS, because the OS keeps it.</p>
+<p>That's one pad out of 966. I have not verified the other 965, and I'd be lying if I called the table "tested". What I have is a test for the mechanism, a fixture for the one pad I measured, and a calibrator for when the table is wrong: the user presses fourteen buttons in order, and their answers override the table.</p>
+<p>That last part is the real design decision. A community database gets most people a correct overlay with zero effort. It can't be the final authority, because the browser and SDL are different observers of the same hardware. So the order of trust is: the user's calibration, then the table, then the raw report.</p>
+<p>SDL_GameControllerDB is under the zlib licence, which permits this. The build script says where the data came from in its first comment, and so does this post.</p>
+<p>If you have a pad that lights the wrong buttons on a web page, the studio shows what the table makes of it, and the calibrator is on the free account.</p>
+<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
+<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
+<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
+<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.producthunt.com/products/kite-14" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/fancy39_9841cbc02f99f729c/i-turned-sdls-controller-database-into-a-96-kb-lookup-table-for-the-browser-2kbc" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

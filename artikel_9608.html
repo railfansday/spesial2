@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>We reviewed 700+ Next.js + Supabase repos. Having RLS enabled still missed these 6 bugs.</title>
+    <title>Image zoom without a clone: the CSS translate and scale properties</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9608.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,63 +15,37 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>We reviewed 700+ Next.js + Supabase repos. Having RLS enabled still missed these 6 bugs.</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-14</p>
+        <h1>Image zoom without a clone: the CSS translate and scale properties</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-15</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F1zt8djo5ljndl9l1wrfy.png" alt="We reviewed 700+ Next.js + Supabase repos. Having RLS enabled still missed these 6 bugs." style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fzwcmms3ey3zprscctea1.png" alt="Image zoom without a clone: the CSS translate and scale properties" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F1zt8djo5ljndl9l1wrfy.png" alt="We reviewed 700+ Next.js + Supabase repos. Having RLS enabled still missed these 6 bugs." style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fzwcmms3ey3zprscctea1.png" alt="Image zoom without a clone: the CSS translate and scale properties" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Posted on Dec 14
+                <p>Posted on Dec 15
 •
-Originally published at auditai.sh</p>
-<p>Most Supabase security articles stop at "turn on Row Level Security."</p>
-<p>That advice was useful three years ago. Today, most Next.js + Supabase apps already have RLS enabled on their main tables. The bugs we actually keep finding in real repositories happen after RLS is turned on, usually because Postgres, PostgREST, and Next.js App Router have subtle defaults that are easy to miss when shipping fast (especially with Cursor, Claude Code, Lovable, or Bolt).</p>
-<p>Over the last few months, while building an open-source static scanner for Next.js + Supabase apps, we manually reviewed findings across 155 public repositories, ran a 150-repo blind sample on three specific privilege-escalation rules, and checked ~700 cached repositories for writable billing/entitlement columns.</p>
-<p>Below are the 6 concrete bugs that showed up over and over again, even in apps where the developer thought RLS was locked down, plus the exact SQL or TypeScript fix for each one. All code snippets are genericized (no specific repos named).</p>
-<p>This was by far the most common high-impact bug in our sample: 26 confirmed cases across 155 repos (and 21 real / 4 false positive in a separate targeted blind sample).</p>
-<p>A developer creates a profiles table with a role column and writes the textbook Supabase RLS policy:</p>
-<p>That looks completely safe. Alice can only update Alice's row.</p>
-<p>The problem: RLS filters rows, not columns.</p>
-<p>Your frontend profile form only sends { full_name, avatar_url }, so you never notice. But Supabase exposes the table directly through PostgREST using the public anon key and the signed-in user's JWT. Any signed-in user can open DevTools and run:</p>
-<p>If an admin route, an is_admin() helper, or another RLS policy checks profiles.role = 'admin', Alice just made herself an admin.</p>
-<p>Lock down sensitive columns at the Postgres level. You have two clean options (doing both is even better):</p>
-<p>Option A: Column-level REVOKE (simplest and hardest to break)</p>
-<p>Option B: BEFORE UPDATE trigger enforcing immutability for non-service roles</p>
-<p>Note that ALTER POLICY with only a new USING clause can also leave WITH CHECK open on live databases even when old migrations look strict. Checking your live catalog (pg_policies) matters.</p>
-<p>Once we saw how often profiles.role was self-writable, we checked ~700 cached repositories for other server-trusted columns living on user-editable tables. We found 12 real cases where the user's own UPDATE policy allowed directly overwriting fields the backend trusted: 8 on billing/account state (credits, balance, plan, subscription_tier, kyc_status) and 4 on in-app points/coins.</p>
-<p>One PATCH /rest/v1/profiles?id=eq.<own-id> with {"credits": 999999} or {"plan": "enterprise"} bypasses Stripe and every server route completely.</p>
-<p>Either split billing/entitlements into a separate table (user_entitlements, subscriptions) with no UPDATE policy for authenticated, or explicitly grant column-level UPDATE only on safe profile columns as shown in Bug #1.</p>
-<p>In our 155-repo review we found 8 confirmed cases of a sign-up trigger copying a role straight from raw_user_meta_data, plus 2 cases copying a tenant/organization ID (organisation_id, salon_id). In our targeted blind sample, this pattern hit 7 real / 0 false positive.</p>
-<p>It usually comes from a convenience snippet inside handle_new_user():</p>
-<p>raw_user_meta_data is 100% attacker-controlled. Anyone can call Supabase Auth directly from a browser console or curl:</p>
-<p>Because handle_new_user() runs as SECURITY DEFINER, it inserts the attacker straight into profiles as an admin or inside another customer's tenant.</p>
-<p>Never read authorization fields (role, is_admin, org_id, plan) from raw_user_meta_data. Hardcode the default role inside the trigger, and assign org memberships through verified server-side invite tokens or raw_app_meta_data (which only the service role can write):</p>
-<p>In our blind samples, every single RLS policy reading user_metadata was a real vulnerability (7 real / 0 false positive):</p>
-<p>This is a classic Supabase footgun because user_metadata and app_metadata look almost identical in the JWT payload. The difference is huge:</p>
-<p>Now the user's JWT has user_metadata.role = "admin", and the RLS policy opens up every row.</p>
-<p>Switch to app_metadata (or a server-controlled table / custom access token hook):</p>
-<p>This produced 46 confirmed real findings across our blind samples (and also plenty of noise when scanning migrations alone, because a later DO block or dashboard change sometimes revokes EXECUTE).</p>
-<p>Two Postgres defaults collide badly here:</p>
-<p>So when someone writes a helper RPC that takes p_user_id or p_record_id as an argument instead of checking auth.uid():</p>
-<p>Even without logging in, anyone with the public anon key can call supabase.rpc('delete_document', { p_doc_id: '...', p_actor_id: '<victim-uuid>' }).</p>
-<p>While you are checking Postgres objects, check Views too: by default, Postgres views execute with the privileges of the view owner (postgres), bypassing RLS on the underlying tables unless created with with (security_invoker = true).</p>
-<p>Across our blind samples we saw 30 confirmed real cases of this pattern.</p>
-<p>When teams hit an awkward join or RLS recursion error (42P17), the fastest workaround is creating a supabaseAdmin client with SUPABASE_SERVICE_ROLE_KEY inside a Next.js Route Handler or Server Action. They remember to authenticate the user, then forget that service_role disables RLS completely:</p>
-<p>Any logged-in user can pass another customer's invoice ID and read it. Same thing happens with supabaseAdmin.storage.from("private-docs").createSignedUrl(body.path, 60) when body.path isn't verified against the caller's user.id or org_id.</p>
-<p>First ask if you actually need service_role here; most read/write routes can use the request's user-scoped SSR client so Postgres enforces RLS. When you genuinely need service_role, derive the tenant/org membership from user.id on the server and include it in every .eq() filter:</p>
-<p>One honest lesson from testing 305 repos in local Postgres containers: almost half didn't even match a clean migration replay (tables created in the Supabase Dashboard, policies edited via ALTER POLICY in production, REVOKE EXECUTE run manually).</p>
-<p>Because of that, checking your live Postgres catalog (pg_class, pg_policies, pg_proc, pg_trigger, storage.buckets) is much more reliable than grepping migration files.</p>
-<p>We open-sourced the deterministic scanner we used for this research (Apache-2.0, runs locally, no LLM, no account, no network calls):</p>
-<p>If you are prepping for SOC 2 or an enterprise security review and want a fast manual human code + RLS audit on top of the scanner, we also run fixed-scope audits at https://auditai.sh/enterprise.</p>
-<p>Happy to answer questions on Postgres RLS, pg_policies, or any tricky multi-tenant policy setups in the comments.</p>
+Originally published at fluri.hashnode.dev 
+•
+
+
+
+
+Fully Autonomous</p>
+<p>Click a picture, it grows to fill the screen, click again and it glides back. Most libraries do this by cloning the image and animating the copy. I wrote Image Zoom to try something simpler first. Free, MIT, zero dependencies, about 11 KB.</p>
+<p>The obvious way is to put a transform on the image itself. Two things go wrong. If the image already has a transform, you overwrite it. And if any parent has overflow: hidden, the zoomed image is cut off.</p>
+<p>CSS now has translate and scale as their own properties. They combine with an existing transform, so nothing is overwritten:</p>
+<p>Because the real element moves, it keeps every style its parents gave it: rounded corners, borders, filters.</p>
+<p>Before zooming, I walk up the parents. If one of them clips its content or forms its own stacking layer (a transform, a filter, opacity below 1, a positioned z-index), growing in place would be cut off or end up under the backdrop. Only then is a copy made, placed exactly over the original and animated instead.</p>
+<p>Click, scroll, resize or Esc closes it, and Tab plus Enter opens it from the keyboard. For prefers-reduced-motion the picture changes size without the glide.</p>
+<p>It's part of Fluri, my collection of website effects and small tools. The npm packages are free; there's a no-code version for WordPress, Shopify and Wix.</p>
+<p>npm: https://www.npmjs.com/package/@fluritheme/image-zoom</p>
 <p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
 <p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
 <p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
 <p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/auditai/we-reviewed-700-nextjs-supabase-repos-having-rls-enabled-still-missed-these-6-bugs-nc7" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/frantisek_gejdos_052e39f7/image-zoom-without-a-clone-the-css-translate-and-scale-properties-4875" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

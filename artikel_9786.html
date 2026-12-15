@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Optimizing Top-K Per Group Queries in Apache DataFusion</title>
+    <title>Pro-Iran Adversary Builds Attack Platform to Target US Water Systems</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9786.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,141 +15,55 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Optimizing Top-K Per Group Queries in Apache DataFusion</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-14</p>
+        <h1>Pro-Iran Adversary Builds Attack Platform to Target US Water Systems</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-15</p>
         
         <div class="article-body">
+            <img src="https://eu-images.contentstack.com/v3/assets/blt6d90778a997de1cd/blte29bce22d81d4bda/6b0ed5643e773292e5ce84b3/Water(1800)_roibu_Alamy.jpg?disable=upscale&amp;width=1200&amp;height=630&amp;fit=crop" alt="Pro-Iran Adversary Builds Attack Platform to Target US Water Systems" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://eu-images.contentstack.com/v3/assets/blt6d90778a997de1cd/blte29bce22d81d4bda/6b0ed5643e773292e5ce84b3/Water(1800)_roibu_Alamy.jpg?disable=upscale&width=1200&height=630&fit=crop" alt="Pro-Iran Adversary Builds Attack Platform to Target US Water Systems" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Posted on: Fri 11 December 2026 by Vadim Lazuk, Andrew Lamb (InfluxData)</p>
-<p>On a 10-million-row benchmark, DataFusion's partitioned Top-K operator found
-the top two rows per group 3.08Ã to 5.32Ã faster than the sort-based plan.
-Benchmark results from PR #27197</p>
-<p>Figure 1. Speedup for Top-K queries using ROW_NUMBER()
-as the number of window partitions grows from 100 to 100,000.
-See the performance section for more details.</p>
-<p>To answer a query like âfind the three highest-revenue products in each category,â
-the engine must rank the rows within each category and
-return the top three rows in each category, discarding the rest. In SQL,
-this can be written using the ROW_NUMBER() window function and a
-filter:</p>
-<p>For example, the table shows which rows the filter keeps for two window
-partitions, category = 'books' and category = 'magazines'.</p>
-<p>A key observation is that only the top 3 rows for each window partition are
-needed. Quickly deciding which rows to
-discard, similarly to the Top-K optimization, can significantly improve
-performance for such queries.</p>
-<p>DataFusion optimizes sort-based window functions
-using techniques described in Cao et al. (VLDB 2012) for
-sort elimination and Leis et al. (VLDB 2015, Â§3.3)
-for inter-partition parallelism.
-The data is first repartitioned by hashing the PARTITION BY
-keys, so all rows for a given window partition reach the same execution partition.1
-Each execution partition independently sorts its rows by the
-PARTITION BY keys followed by the ORDER BY keys2
-and then evaluates the window function within each window partition.</p>
-<p>The plan for the query above is shown below.</p>
-<p>Figure 2. The plan uses RepartitionExec to hash the rows by category into
-execution partitions. These can sort their rows in parallel by
-(category ASC, revenue DESC), so the rows for each category are grouped
-together and ordered by descending revenue. ROW_NUMBER() starts at
-1 for each category, and the filter keeps its first three rows.</p>
-<p>Many operators in this plan do work that is discarded:</p>
-<p>So for example, if the input has N = 10 million rows, 1,000 window partitions, and
-K = 3, the plan sorts and numbers 10 million rows but keeps only 3,000.3</p>
-<p>While wasteful for this example, the generic plan works for arbitrary sort based window functions and performs well as it
-1) reuses DataFusion's fast concurrent repartitioning and sorting
-2) avoids sorting entirely with pre-sorted inputs as
-   described in a previous post, and
-3) works for arbitrary sized inputs thanks to external sort.</p>
-<p>To speed up this type of query, DataFusion now includes a specialized operator called
-PartitionedTopKExec. With the new operator, the plan becomes:</p>
-<p>Figure 3: The optimized plan first reads and repartitions the unsorted data 
-and then feeds it directly into PartitionedTopKExec which internally
-keeps track of surviving rows in each window partition, 
-assigning row numbers as it generates output (#26133).4</p>
-<p>The input for our example might arrive with the 10,000 books interleaved
-with magazine sales as follows:</p>
-<p>The PartitionedTopKExec operator uses a heap to track the current top values
-for each window partition:</p>
-<p>Figure 4 Keeping the books heap updated as unsorted rows arrive. 
-The heap starts with the
-values 100, 200, and 250. When 300 arrives, the smallest current
-value (100) is evicted. When the next value (150), arrives, it is discarded
-because it is smaller than the current root (200). Once the input is exhausted, the
-operator emits the book revenues and row_number in descending order: 300
-(rn = 1), 250 (rn = 2), and 200 (rn = 3). Note the magazines heap is
-updated in the same way.</p>
-<p>If you appreciate more formal analysis, you will recognize this approach is
-significantly better from an algorithmic complexity perspective:5</p>
-<p>This optimization is enabled by default in DataFusion 57.8
-You can enable it in versions 55 and 56 with the following setting:</p>
-<p>The optimization applies when the ranking function is ROW_NUMBER, RANK, or
-DENSE_RANK, the window has a PARTITION BY clause, and the filter compares
-the rank column to an integer literal.9
-Other window queries continue to use the
-default sort-based plan.</p>
-<p>We measured the performance improvement using DataFusionâs modified H2O window
-benchmark. Each query uses ROW_NUMBER() to find the two largest v2 values
-per group in 10 million row Parquet input file. With the optimization enabled,
-performance is better in all cases. Note that the results for RANK() and
-DENSE_RANK() are similar.</p>
-<p>Table 1. Median runtimes for ROW_NUMBER() queries over five runs on an
-M4 Max with the optimization disabled and enabled. See the benchmark SQL
-and results from PR #27197 for details.</p>
-<p>This feature was largely implemented by @SubhamSinghal across a long series of
-PRs, with reviews from @2010YOUY01 and @kosiew. @jayzhan211 drove
-the memory optimizations, and further contributions came from
-@saadtajwar, @stuhood, @viirya, and @zhuqi-lucas.</p>
-<p>The original feature request was filed in 2023 (#6899), and we have collected a
-list of further Top-K optimizations for window partitions 
-to work on.
-If you want to help, try running your queries on DataFusion 56 using
-datafusion.optimizer.enable_window_topn = true and tell us how it goes. If you
-see a regression, please report it.</p>
-<p>As always, we invite you to learn more by visiting the DataFusion project page, and join the
-conversation on GitHub or
-Slack or Discord.</p>
-<p>This example illustrates how DataFusion parallelizes the evaluation of arbitrary
-window functions. In this plan, RepartitionExec hashes the 100 categories into 16
-execution partitions. Each execution partition sorts its own rows and evaluates
-ROW_NUMBER() separately for each window partition it contains.</p>
-<p>Read the resulting plan from bottom to top.</p>
-<p>Using the same setup as in Appendix 1, enable the optimization and rerun the
-same EXPLAIN query.</p>
-<p>1 Database systems group, partition, and
-shard data for different purposes, so overlap in terminology is almost inevitable.
-In this post, we use the term window partition to mean the set of rows with the same SQL PARTITION BY values.
-In our example, all books form one window partition and all magazines form another.
-We use the term execution partition to mean a stream of data that a DataFusion operator can
-process independently. The target_partitions setting
-controls how many execution partitions DataFusion aims to use. For example,
-on a 16-core machine, the default target is 16 execution partitions.</p>
-<p>2 When a query has multiple window
-functions, the planner finds the minimum number of sort operations
-required, including recognizing when one window's sort key is a prefix of another's
-to reuse the same ordering.</p>
-<p>3 In this post, we use N
-to mean the number of input rows, P the number of window partitions,
-and K the number of rows requested per window partition (3 in the example query).</p>
-<p>4 The new operator can be used for
-ROW_NUMBER, RANK, and DENSE_RANK, though the bookkeeping for each differs
-slightly.</p>
-<p>5 However, as in any database system, turning a
-better algorithm into faster queries takes careful engineering.</p>
-<p>6 An in-memory sort keeps all N input rows.</p>
-<p>7 For ROW_NUMBER(), the operator retains
-up to K rows for each of the P window partitions.</p>
-<p>8 In DataFusion 55 and 56, the
-optimization is off by default because it may be slower for some queries.</p>
-<p>9 The optimizer rule in
-window_topn.rs defines the exact conditions for this optimization.</p>
-<p>Copyright 2026, The Apache Software Foundation, Licensed under the Apache License, Version 2.0.
-          Apache® and the Apache logo are trademarks of The Apache Software Foundation.</p>
+                <p>CyberAv3ngers has shifted attack operations from defacements of industrial displays to taking control of OT systems running PLCs from various vendors.</p>
+<p>A pro-Iranian cyber-threat group has spent 18 months building out a comprehensive industrial-control infrastructure that could reach exposed programmable logic controllers (PLCs) across multiple vendors, as part of its persistent targeting of US water and wastewater systems.</p>
+<p>The group, known as CyberAv3ngers, with suspected links to Iran, has shifted its operations from more obvious defacements of industrial displays to hands-on activity capable of altering control logic and interfering with operators' view of physical processes, according to new research. Palo Alto Networks Unit 42's OT Threat Research Lab (in partnership with Siemens ProductCERT) found that the group has built out infrastructure for the campaign in stages, from early 2025 through July 2026, with some older infrastructure dating back to January 2024. Unit 42 tracks the group as TGR-STA-1128, which is also known as Storm-0784.</p>
+<p>Related:International Police Take Down Chaos Ransomware, Arrest 4</p>
+<p>"Unlike earlier TGR-STA-1128 operations, recent threat activity marks a significant escalation from late-2023 opportunistic attacks that posted splash-screen defacements of OT systems with an ideological message," Unit 42 researchers wrote in the post. "The actor now employs a methodical, multivendor campaign targeting Internet-exposed devices across major manufacturers."</p>
+<p>This poses an increased threat to already vulnerable OT systems and potentially the water supply across the US, giving attackers more control over the systems themselves and thus more ability to create disruption, Eliran Almog, CEO of aviation cybersecurity company CYVIATION, tells Dark Reading.</p>
+<p>"A defacement changes what an operator sees on a screen," he says. "Manipulating a programmable logic controller, or PLC, can change what the equipment actually does. If attackers also interfere with alarms or readings, operators may lose the ability to tell whether the process is running safely. That's a materially different risk, but it doesn't mean every intrusion caused physical damage or affected water quality."</p>
+<p>The campaign's incremental buildout went "from a single-vendor footprint into multivendor industrial control system tooling" infrastructure over time using a consistent set of servers leased from European virtual private server (VPS) providers to stage and operate the campaign. This demonstrates how CyberAv3ngers is setting itself up in advance to prepare for future attacks without having to develop capabilities from scratch every time.</p>
+<p>The build-out began between January and June 2025, when CyberAv3ngers deployed its first infrastructure cluster in the Netherlands across four waves. In August of this year, it changed remote desktop protocol (RDP) access across eight hosts, followed by a coordinated scanning operation in November that generated 4,423 connections from nine IP addresses targeting 16 organizations. The initial cluster was rebuilt in December, with nine new self-signed RDP certificates, as the group began developing a second cluster linked by a bridge system.</p>
+<p>Related:Attackers Target .NET Developers With Poisoned Job Assessments</p>
+<p>Over time, CyberAv3ngers also developed a dedicated engineering workstation on which it progressively installed industrial capabilities, including an OPC-UA discovery server; administration and ISO-TSAP transport capabilities; EtherNet/IP capabilities and associated licensing software; and a SCADA gateway.</p>
+<p>Overall, the group's "systematic capability expansion demonstrates a strategic effort to target critical infrastructure regardless of the underlying vendor ecosystem," according to Unit 42.</p>
+<p>Indeed, building out this comprehensive infrastructure gives the group an adversarial advantage, because its malicious activity blends with typical traffic an OT system might encounter, observes Seemant Sehgal, CEO of AI penetration testing firm Breachlock. "They stood up cloned Windows workstations running legitimate engineering software, pointed them at PLCs that were reachable from the internet, and spoke native CIP (Common Industrial Protocol), so the traffic looks like an engineer doing a normal day's work," he tells Dark Reading.</p>
+<p>Related:Africa Retakes Top Spot as Most Attacked Region, Led by Nigeria Surge</p>
+<p>Iran has been linked to a series of multistate water system attacks against ill-secured, Internet-facing PLCs that occurred in August, as well as earlier attacks that occurred in 2023 and 2024.</p>
+<p>Unit 42 and Siemens researchers recently observed a TGR-STA-1128 OT intrusion campaign in the US water and wastewater systems and the UK energy sector that follows a similar pattern in how it targets exposed industrial controllers.</p>
+<p>"The attacker then leverages the network misconfiguration that left the PLCs open to the Internet to complete their actions on objectives," Unit 42 wrote in the report.</p>
+<p>Once connected, the actor can perform the following malicious activities: extract device project files; modify and delete the project logic, including add-on instructions (AOIs); and manipulate the values presented on HMI as well as supervisory control and data acquisition (SCADA) displays.</p>
+<p>The observation of this specific attack led to the discovery of the infrastructure that can now target and take control of exposed PLCs from multiple manufacturers. This is a move away from previous attacks that focused on "opportunistic attacks that posted splash-screen defacements of OT systems with an ideological message," according to Unit 42.</p>
+<p>This transition to a multi-vendor, persistent threat model also signals that defenders can no longer rely on perimeter-based defense or single-vendor awareness, according to Unit 42. "The adversary's strategy of pre-positioning infrastructure (leasing VPS clusters months in advance) and cloning master disk images demonstrates a level of operational discipline that mirrors state-backed intelligence operations," the researchers wrote.</p>
+<p>Indeed, as attackers get more organized in their targeting of critical infrastructure, and nation-states like Iran support kinetic warfare with cyber activities, it's becoming increasingly important for organizations in the sector to mitigate the risk, according to Unit 42. With water and wastewater systems under persistent attack for several years now, promoting mitigation and resilience in the sector should be top of mind, researchers noted.</p>
+<p>Organizations can do this in a number of ways. One is to adopt a defense-in-depth strategy, which includes eliminating direct Internet exposure of OT assets — a key security gap, observes Breachlock's Sehgal.</p>
+<p>"Every water and energy operator should be able to say today which of their controllers answer to the public internet, because the attacker already has that list and has had it for a while," he tells Dark Reading.</p>
+<p>In systems where remote maintenance is necessary, this should be routed through a managed access point with individual accounts, multifactor authentication (MFA), and session logging, CYVIATION's Almog advises. He also recommends that administrators be "alert on unexpected changes to controller programs, operating settings or alarm configurations."</p>
+<p>Other ways to mitigate risk from attacks on critical infrastructure are to implement vendor-recommended security controls and configurations, including CIP security, where supported, to help protect industrial communications and restrict unauthorized access, according to Unit 42. Network administrators also should enforce zero-trust micro-segmentation using device ID and deploy network-layer virtual patching for legacy PLCs and human-machine interfaces (HMIs).</p>
+<p>Elizabeth Montalbano is freelance writer, editor, and journalist with 30 years of professional experience and a master's degree from Arizona State University. Her areas of expertise include enterprise technology, cybersecurity, business, and culture. During her long career, Elizabeth has lived and worked as a full-time journalist in Phoenix, San Francisco, and New York City. She specializes in news coverage and analysis, using her years of experience to look at the current state of cybersecurity with a critical gaze. She currently resides in a village on the southwest coast of Portugal, where in her free time she enjoys surfing, hiking with her dogs, growing plants, and playing and performing as a singer and musician.</p>
+<p>US Government Agencies Hit by AI-Driven NemesIIS Attacks</p>
+<p>StormBamboo Uses Nepali Disaster to Phish Tibetans</p>
+<p>Shai-Hulud Returns, This Time Targeting AI Agents</p>
+<p>Assume Your Encryption Will Be Broken. Start With the Network, Not the Inventory.</p>
+<p>US Government Agencies Hit by AI-Driven NemesIIS Attacks</p>
+<p>StormBamboo Uses Nepali Disaster to Phish Tibetans</p>
+<p>Shai-Hulud Returns, This Time Targeting AI Agents</p>
+<p>Assume Your Encryption Will Be Broken. Start With the Network, Not the Inventory.</p>
+<p>Check out the Black Hat USA 2026 Conference Guide for coverage and intel from — and about — the show!</p>
+<p>Black Hat Asia | Marina Bay Sands, Singapore</p>
+<p>Want more Dark Reading stories in your Google search results?</p>
+<p>Couldn’t make it to Las Vegas for Black Hat USA? We tracked the developments that matter most.</p>
+<p>Copyright © 2026 TechTarget, Inc. d/b/a Informa TechTarget. This website is owned and operated by Informa TechTarget, part of a global network that informs, influences and connects the world’s technology buyers and sellers. All copyright resides with them. Informa PLC’s registered office is 5 Howick Place, London SW1P 1WG. Registered in England and Wales. TechTarget, Inc.’s registered office is 275 Grove St. Newton, MA 02466.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://datafusion.apache.org/blog/2026/12/11/topk-per-partition/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.darkreading.com/threat-intelligence/iran-adversary-attack-us-water-systems" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Google Antigravity CLI: 287 GB written in ~3.5h for a 25 MB background task log</title>
+    <title>How TARSBOT Is Moving Embodied AI From Demonstrations to Factory Floors</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_3168.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,75 +15,44 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Google Antigravity CLI: 287 GB written in ~3.5h for a 25 MB background task log</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-14</p>
+        <h1>How TARSBOT Is Moving Embodied AI From Demonstrations to Factory Floors</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-15</p>
         
         <div class="article-body">
-            <img src="https://opengraph.githubassets.com/f766b63238e7fb75a137012accd65e2b885e3f9cf59cf2cc9740e0efecc1d8c1/google-antigravity/antigravity-cli/issues/1641" alt="Google Antigravity CLI: 287 GB written in ~3.5h for a 25 MB background task log" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://spectrum.ieee.org/media-library/humanoid-robots-with-multi-jointed-arms-assembling-components-in-a-high-tech-factory.png?id=68721547&amp;width=1200&amp;height=600&amp;coordinates=0%2C106%2C0%2C107" alt="How TARSBOT Is Moving Embodied AI From Demonstrations to Factory Floors" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://opengraph.githubassets.com/f766b63238e7fb75a137012accd65e2b885e3f9cf59cf2cc9740e0efecc1d8c1/google-antigravity/antigravity-cli/issues/1641" alt="Google Antigravity CLI: 287 GB written in ~3.5h for a 25 MB background task log" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://spectrum.ieee.org/media-library/humanoid-robots-with-multi-jointed-arms-assembling-components-in-a-high-tech-factory.png?id=68721547&width=1200&height=600&coordinates=0%2C106%2C0%2C107" alt="How TARSBOT Is Moving Embodied AI From Demonstrations to Factory Floors" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Version: Antigravity CLI 1.5.11, Linux x86_64, model Orchestrator (Carbon).</p>
-<p>What happens
-A run_command step went to the background (WaitMsBeforeAsync 5000) and never ended: a test runner that redraws its status block once a second. The model turn ended a minute later (last model call 21:01:40), so nothing cancelled or read the task. From then on, the agy process truncated and rewrote the task's whole output file ~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/tasks/task-107.log about once a second. The file grew by ~1 KB/s, to 25 MB.</p>
-<p>Expected
-Appending the new output to the task log, not rewriting it whole. Ideally also stopping or flagging an orphaned background task once its turn has ended.</p>
-<p>Related: #1486 (WAL write amplification). Google AI forum thread discuss.ai.google.dev/t/178195, « language_server causes extreme disk writes when terminal commands emit frequent \r progress updates »: 573 GB written for a 38.9 MB task log (237,806 carriage-return updates). That thread puts the cause in SQLite payload rewrites and only suspects the log; here the log rewrite is measured as the main source, and the WAL as secondary.</p>
-<p>Still present in agy 1.5.23 on macOS (arm64), and not only for orphaned background tasks: an ordinary command that streams output for about a minute and then exits shows the same pattern.</p>
-<p>Measured with proc_pid_rusage (physical bytes written by the agy process) while one command streamed ~9.6 MB of output over ~70 s:</p>
-<p>The same command run through two other coding-agent CLIs on the same machine wrote roughly 1× its output.</p>
-<p>Because each rewrite costs the current log size, total writes grow with the square of a noisy command's run time. A dev server printing ~1 KB/s writes ~6.5 GB in its first hour and ~400 GB over 8 hours.</p>
-<p>+1 to appending new output to the task log instead of truncating and rewriting it. Until that lands, a setting to cap or disable task-log persistence would help.</p>
-<p>Still reproduces on Antigravity CLI (agy) / Language Server 1.5.30 (Linux / Termux aarch64).</p>
-<p>Emitted 200 KB of stdout once, then printed 8 bytes/sec for 5 seconds (40 bytes of new output total):</p>
-<p>Controlled repro (isolating LogProgress from the WAL amplification in #1486):</p>
-<p>Once the log reached 4,080,036 bytes it grew by only +6 bytes per ~2.2 s interval (the trickle), but write_bytes kept rising at the full log size per second:</p>
-<p>Steady-state slope is 3.9–4.1 MB/s ≈ log size × 1/s — exactly one full-file rewrite per second while output changes. Append-only writes would predict ~2 B/s during the trickle phase.</p>
-<p>Confirmed still reproducible on Windows 11 x64 with agy.exe 1.5.30 (running in agy acp mode).</p>
-<p>Ran a background task that emitted a single 512 KB burst (512 lines of 1024 bytes), then printed one ~45-byte line per second for 6 seconds (final .system_generated/tasks/task-*.log size: 525 KB). Sampled Win32_Process.WriteTransferCount on the parent agy.exe process on each 1-second tick:</p>
-<p>(Note: on Windows, WriteTransferCount counts file + pipe/IPC writes combined, which matches rewriting the full 525 KB task-*.log on each 1-second progress tick alongside conversation DB/WAL and ACP stream writes.)</p>
-<p>Append only newly produced bytes (FILE_APPEND_DATA / O_APPEND) to task-*.log instead of truncating and rewriting the full accumulated buffer every second, and ideally enforce a configurable max task-log size cap so long-running or verbose commands cannot cause quadratic SSD write amplification.</p>
-<p>Device-level numbers for this, since the Linux figures above are all /proc/<pid>/io: the rewrites do reach the disk. cancelled_write_bytes stays at 0, and only filesystem compression reduces what lands on flash.</p>
-<p>Setup: agy 1.5.30, Linux 7.3.8 x86_64, btrfs (compress=zstd:1) on dm-crypt on NVMe. Same shape as the repro above: headless agy -p starts a background command that prints a 4.04 MB burst (40,000 lines of 101 bytes), then B\n once a second for 20 s. Every 0.25 s I sampled:</p>
-<p>Trickle window (the log is already 4.08 MB and gains 60 bytes over the whole window):</p>
-<p>Whole run plus the 75 s after agy exited, net of the idle floor:</p>
-<p>The control is a script that truncates and rewrites the same 4.08 MB compressible file once a second for 22 s, with no fsync. Its cancelled_write_bytes is also 0, so btrfs writes out every rewrite on its own; agy does not need to fsync for this to cost real writes.</p>
-<p>The log itself was the same inode throughout and only ever grew by those 60 bytes.</p>
-<p>Confirming as the original reporter that this is still actively reproducing in daily use on agy 1.5.30 (Linux x86_64, ext4 on NVMe), nearly a month after the initial report.</p>
-<p>This is a serious SSD wear issue, not just a minor performance bug:</p>
-<p>Because agy currently offers no configuration option or flag to cap, disable, or redirect task-log persistence, users running agy daily have no built-in way to protect their SSD TBW health from this bug. Switching task logs to append-only (O_APPEND) should be prioritized given the direct physical hardware wear impact.</p>
-<p>Still reproducible on macOS (Apple Silicon, arm64) in agy 1.5.27 (agy acp mode), and the exact same implementation is still present in Antigravity.app 2.40.0 (language_server).</p>
-<p>Ran a background task emitting a 1 MB initial burst, followed by 7 ticks of +50 KB every ~1.2 s (+350 KB net growth, same inode throughout):</p>
-<p>For 350 KB of incremental output across 7 ticks, agy triggered 8,588 KB of physical disk writes (24.5×) and 12,624 KB of logical writes (36×), matching a 1:1 full-file rewrite on every tick.</p>
-<p>Inspecting google3/third_party/gemini_coder/framework/task/task.(*taskImpl).LogProgress in both binaries shows the identical 544-byte routine:</p>
-<p>Neither branch uses incremental O_APPEND writes.</p>
-<p>Confirmed still reproducing on Windows 11 Pro x64 (Build 26200, NTFS) with Antigravity Desktop 2.40.0 (version file 44.9.1, standalone language_server.exe 230,495,896 B, built 2026-12-11, launched with --standalone --override_ide_name antigravity --subclient_type hub --override_ide_version 2.40.0).</p>
-<p>Ran a background run_command (WaitMsBeforeAsync=500) that slept 1.2 s (to ensure backgrounding), emitted a single 2,097,152 B (2.00 MiB, 2048 × 1024 B) burst to stdout, waited 2 s, then emitted TICK_1..TICK_6 (8 B each = 48 B total) every 1.5 s. Sampled language_server.exe WriteTransferCount / WriteOperationCount, active conversation .db-wal size, and task-*.log size on each tick:</p>
-<p>Watching %USERPROFILE%\.gemini\antigravity\brain\<cid> during a second 1,048,576 B burst + 3 × 8 B ticks confirmed:</p>
-<p>Scanning %USERPROFILE%\.gemini\antigravity\brain\*\.system_generated\tasks\task-*.log: 1,109 brain dirs, 11,481 task logs (352.84 MB total), with 27 logs ≥ 1 MB and 11 logs ≥ 5 MB (peak 32.55 MB). Any daemon or verbose build/search that ticks 1/sec at those sizes immediately sustains tens of GB/hour of SSD writes on NTFS.</p>
-<p>I can confirm that this issue is still reproducible on Antigravity CLI 1.5.30 during normal usage on macOS.</p>
-<p>This was observed during a real background command. No synthetic workload or stress test was used.</p>
-<p>The CLI repeatedly opens the same background task log with O_TRUNC and writes the entire accumulated output again.</p>
-<p>Notably, the initial 134-byte output was written twice, approximately 10 ms apart, with no net increase in file size.</p>
-<p>The T flag indicates O_TRUNC. The append flag is absent. Starting offsets were inferred from the fresh truncate-mode opens followed by writes without intervening seeks.</p>
-<p>The file retained the same inode throughout observation. SHA-256 prefix verification confirmed that previously accumulated content was preserved across updates.</p>
-<p>Process-wide disk write counters also increased by 4 KiB around each of the two incremental output updates. These counters include other process activity and should not be interpreted as exclusively attributable to the task log.</p>
-<p>Repeatedly rewriting accumulated output can cause quadratic write amplification under frequent incremental updates, particularly for long-running background commands.</p>
-<p>This confirms that the issue persists on macOS with CLI 1.5.30, even with relatively small logs and ordinary background tasks.</p>
-<p>Adding kernel-level detail on why LogProgress forces physical SSD writes on Linux even without calling fsync, which may help prioritize the fix:</p>
-<p>Mechanism on Linux (verified on agy 1.5.30, Linux 6.8):
-LogProgress reads the existing task log, appends new output in memory, and writes via local.(*FS).WriteFile, which opens the file with O_WRONLY|O_CREAT|O_TRUNC, writes the full buffer, and closes it without fsync.</p>
-<p>Normally the Linux page cache would coalesce repeated non-fsync rewrites over the dirty-expiry window, but truncate-to-zero followed by close() triggers explicit flush-on-close heuristics on major Linux filesystems:</p>
-<p>Because each 1-second progress tick both truncates to 0 and closes the descriptor, every tick defeats page-cache coalescing and pushes a full-file write toward flash.</p>
-<p>Fix: Open task-*.log with O_APPEND and write only the new delta bytes (or keep an append descriptor open for the lifetime of the task) rather than truncating and rewriting the full file on every tick.</p>
-<p>@haofan Please fix this. This is very bad, and nothing has been done for a month.</p>
-<p>Inspecting the call path for task-%d.log (third_party/oneharness/internal/agentexecutor/core_execution.go:96) reveals two compounding defects — one in the caller and one in LogProgress itself:</p>
-<p>Confirming this issue is still reproducible on the latest agy 1.5.30 + antigravity-hub-server language_server 2.40.0 (Linux x64, Hub mode).</p>
-<p>On the same language_server (2.40.0) instance after only 6h 54m of normal uptime, /proc/<pid>/io already showed:</p>
-<p>Any long-running background task (dev servers, watchers, log tails) whose task-*.log grows to tens of MB causes sustained tens-of-MB/s physical SSD wear on every small output tick. Please prioritize switching task-*.log persistence to append-only incremental writes.</p>
-<p>Being forced to use agy / agy acp for the sub is more bitter now that we know it degrades user hardware. I hope that this incident and the amount of people flocking to Codex for Astra + no restrictions will lead to policy changes. 🙏</p>
+                <p>TARSBOT and Aptiv bring embodied AI robots to real production lines</p>
+<p>TARS Robotics is a leading embodied AI company centered on physical-world AI and general-purpose robotics.</p>
+<p>TARSBOT and Aptiv are collaborating to deploy embodied AI robots in real industrial environments. The first batch has already entered operation in real production-line environments at an Aptiv smart factory.</p>
+<p>This article is brought to you by TARSBOT.</p>
+<p>For the past few years, embodied AI has often been discussed through high-profile demonstrations: humanoid robots performing on the stage, dexterous hands manipulating objects, or an embodied AI model learning household tasks. However, a more consequential transition is now underway elsewhere: on real production lines.</p>
+<p>TARSBOT contends that embodied intelligence will not mature merely by attaching a large language model (LLM) to a robot. Industrial deployment requires a different kind of foundation model — one trained for the physical world, not only for the information world. Based on this conviction, the team led by Dr. Ding Wenchao, co-founder and Chief Scientist of TARSBOT, developed AWE, or AI World Engine, TARSBOT’s general-purpose foundation model for embodied AI.</p>
+<p>This transition is also becoming commercial. TARSBOT and Aptiv are collaborating to deploy embodied AI robots in real industrial environments. Under their agreement, Aptiv expects to complete the deployment of 100-unit TARSBOT A-Series industrial embodied AI robots by the end of this year. These robots will cover 8 manufacturing process categories and 33 application scenarios, including flexible assembly, coordinated inspection, and production management. The first batch has already entered operation in real production-line environments at an Aptiv smart factory.</p>
+<p>For embodied AI, intelligence cannot be separated from interaction. A trustworthy robot must perceive, decide, move, touch, and recover from error within a continuous perception–decision–action loop. This makes physical intelligence fundamentally different from information intelligence: it must learn not only representations of the world, but also the consequences of acting within it.</p>
+<p>A physical-world foundation model must therefore be constructed differently. It should be trained on large-scale records of interactions among humans, robots, tools, materials, and environments. It must natively integrate multiple modalities: vision, language, touch, proprioception, action, and eventually audio and other sensory streams. In this sense, AWE is designed not merely to “understand” the world, but to model how actions change it.</p>
+<p>Physical intelligence is fundamentally different from information intelligence: it must learn not only representations of the world, but also the consequences of acting within it.</p>
+<p>The objective is to create a general-purpose physical agent: a model that can observe a situation, infer intent, reason about constraints, select actions, and continuously self-correct through feedback. That means training on the full loop of perception, decision-making, motion, contact, and outcome. It also requires moving beyond the common approach of adapting an existing language model into a robot controller. For embodied AI, the model architecture itself must reflect physical interaction.</p>
+<p>This is why TARSBOT believes native training is essential. With sufficient real-world interaction data, it becomes possible to rethink the model’s internal mechanisms rather than inherit all assumptions of models built primarily for text. Attention, memory, temporal abstraction, uncertainty estimation, and control interfaces all need to be reconsidered for closed-loop physical work.</p>
+<p>Factories are among the most suitable environments for developing this capability. They provide high-value tasks, structured but diverse environments, measurable outcomes, and repeatable processes. They also expose robots to the practical difficulties that simulations often miss: deformable materials, line-speed pressure, lighting changes, and human collaboration.</p>
+<p>China’s manufacturing ecosystem is especially important for this phase of embodied AI. It offers a dense array of real-world production scenarios, suppliers, engineering talent, and rapid iteration cycles. TARSBOT and Aptiv plan to leverage these manufacturing environments to connect robotic systems with operational applications and establish a scalable industrial reference for expanding embodied AI across additional scenarios.</p>
+<p>TARSBOT has also reached cooperation agreements with several industrial customers, and expects deployments of its industrial embodied AI robots approaching 10,000-unit scale by 2027.</p>
+<p>“As data and pretraining improve, evaluation may become the central bottleneck for embodied AI,” said Dr. Ding Wenchao.</p>
+<p>For language models, evaluation is imperfect but relatively mature, with public and internal benchmarks, user-feedback loops, and large-scale A/B testing. For embodied AI, evaluation is considerably harder. Public benchmarks are often small, narrow, tied to specific setups, and vulnerable to overfitting. A robot may perform well on a benchmark object set yet fail when material properties, lighting, or task sequencing change.</p>
+<p>The field also needs gold-standard benchmarks for evaluating embodied foundation models. These standards should evaluate not only task success, but also robustness, recovery, safety, sample efficiency, generalization, and the ability to improve from feedback.</p>
+<p>“As data and pretraining improve, evaluation may become the central bottleneck for embodied AI.” —Dr. Ding Wenchao, co-founder and Chief Scientist of TARSBOT</p>
+<p>TARSBOT expects evaluation to mature in stages.</p>
+<p>The first stage involves richer real-world task testing across industrial scenarios, where success criteria are tied to production outcomes rather than demonstration performance.</p>
+<p>The second stage is self-generative evaluation. If an embodied model includes a world model capable of predicting physical interaction, that model may also help evaluate candidate policies, detect likely failures, and generate difficult test cases. Such an evaluator will not be perfect — it may hallucinate or miss rare events — but with appropriate data and training loops, it could become an increasingly objective tool for accelerating model iteration.</p>
+<p>The final stage is a physical sandbox: large-scale, safety-bounded evaluation directly on deployed machines across real production environments. In this stage, the model’s capabilities can be tested against live operational variation, with guardrails that prevent unsafe behavior. This will likely become possible only when robots are deployed at scale and the data, monitoring, and feedback infrastructure are mature.</p>
+<p>TARSBOT expects to launch a solution centered on evaluation and standards by the end of 2026, to support more systematic testing of embodied AI models in real-world industrial settings.</p>
+<p>The future of embodied AI will not be determined by a single impressive demo. It will be decided by whether robots can perform economically useful work, reliably, repeatedly, and safely, while improving through real-world deployment.</p>
+<p>Commercialization and model development must proceed together. Real factories generate the data that foundation models need. Better models expand the range of tasks robots can perform. Better evaluation converts deployment feedback into faster iteration.</p>
+<p>Embodied AI is beginning to cross from the information world into the physical world. The next generation of foundation models will not merely answer questions. They will perceive, act, adapt, and create value in the real economy. AWE represents TARSBOT’s effort to build that bridge—from real-world applications to global deployment.</p>
+<p>TARSBOT develops industrial robots and AI models for physical tasks. Its AI World Engine (AWE) is a foundation model designed to help robots perceive, act and adapt in real-world environments.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://github.com/google-antigravity/antigravity-cli/issues/1641" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://spectrum.ieee.org/tarsbot-embodied-ai-factory-robots" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

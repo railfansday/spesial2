@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Egyptian and Nigerian English join the Open ASR Leaderboard</title>
+    <title>RUSTSEC-2026-0675: ecdsa: P-521 prehash signing reuses the RFC 6979 nonce and discloses the private key</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9818.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,26 +15,54 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Egyptian and Nigerian English join the Open ASR Leaderboard</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-14</p>
+        <h1>RUSTSEC-2026-0675: ecdsa: P-521 prehash signing reuses the RFC 6979 nonce and discloses the private key</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-15</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/open-asr-leaderboard-liva/thumbnail.png" alt="Egyptian and Nigerian English join the Open ASR Leaderboard" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/open-asr-leaderboard-liva/thumbnail.png" alt="Egyptian and Nigerian English join the Open ASR Leaderboard" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>A few months ago, we added private data to the Open ASR Leaderboard: 11 splits from Appen and DataOceanAI covering scripted and conversational speech from five accents (blog). The community response was great, with many highlighting the importance of held-out sets for trustworthy evaluations. Since then, we added one more private split for Indian-accented English with Voice Arena (blog).</p>
-<p>We’re excited to announce a new collaboration with Liva AI to add even more private data with two new accents: Egyptian 🇪🇬 and Nigerian 🇳🇬.</p>
-<p>This is part of our continued effort to improve representation in ASR evals (more accents and more languages) and to improve trust (new private data to minimize benchmaxxing, and new data providers). We’re excited to see the community continuing to push ASR performance for the world 🤗</p>
-<p>With these new accents, we can now present a richer breakdown of accents, based on Kachru’s Three Circles (kudos to Hume AI for this idea in their leaderboard). The Open ASR Leaderboard will now report:</p>
-<p>As more accents join, we’ll split the Outer and Expanding Circles.</p>
-<p>Liva AI collects multimodal interaction data through consumer products used by real people. Because Liva owns both the collection environment and distribution, it can design products around specific model gaps across domains, industries, languages, modalities, and interaction types. This gives it access to natural, high-context behavior that emerges through real product use, rather than artificially elicited or task-based interactions.</p>
-<p>Explore ASR model rankings and performance breakdowns</p>
-<p>Explore and compare speech‑to‑text model performance</p>
-<p>Explore ASR model rankings and performance breakdowns</p>
-<p>Explore and compare speech‑to‑text model performance</p>
+                <p>P-521 prehash signing reuses the RFC 6979 nonce and discloses the private key</p>
+<p>ecdsa 0.17.0 converts a prehash to the message scalar $z$ with the wrong bit
+window. For a curve whose order is not a whole number of bytes — in practice
+only NIST P-521, with a 521-bit order over 66-byte field elements — the
+conversion bytes2scalar keeps the low 521 bits of the first 66 bytes of
+the prehash:</p>
+<p>FIPS 186-5 / SEC1 4.1.3 / RFC 6979 bits2int keep the leftmost 521 bits,
+i.e. the top 521 bits of the 528-bit value. The rfc6979 crate itself
+implements bits2int correctly, so within one signature the nonce $k$ is
+derived from the leftmost 521 bits while the signed scalar $z$ comes from the
+low 521 bits.</p>
+<p>The two windows agree on bits 7..520 and differ on bits 0..6 and 521..527.
+Consequently, two distinct 66-byte prehashes that agree in their leftmost 521
+bits (they differ only in the low 7 bits of the 528-bit value, i.e. the low
+seven bits of the last byte) produce the same deterministic nonce $k$ but
+different message scalars $z_1 \neq z_2$:</p>
+<p>$$r = (kG)_x, \qquad s_i = k^{-1}(z_i + r d)$$</p>
+<p>Two such signatures share $r$ and differ in $s$, so</p>
+<p>$$k = \frac{z_1 - z_2}{s_1 - s_2}, \qquad d = \frac{s_1 k - z_1}{r} \pmod n$$</p>
+<p>An attacker who can get one 66-byte (or longer) prehash of their choosing
+signed under a P-521 key, and who knows any earlier signature by the same key
+over a 66-byte prehash, can choose the new prehash to match the earlier one's
+leftmost 521 bits and differ in the low seven bits of the last byte. The nonce
+repeats, $z$ differs, and the private key is recovered from the two public
+signatures. No search is needed when the prehash is supplied directly; if only
+the message is chosen, the attacker grinds the last byte (1 in 128).</p>
+<p>The same defect breaks interoperability: signatures over such prehashes do not
+verify in conforming implementations (and vice versa), because they sign a
+different integer than the one the standard specifies.</p>
+<p>All uses of ecdsa 0.17.0-rc.23 through 0.17.0 (both yanked) with a curve
+whose order has order.bits() % 8 != 0, and a prehash of 66 bytes or more.
+In practice that is p521 0.14.0, which depends on ecdsa ^0.17.</p>
+<p>p521 0.14.0 is covered by
+RUSTSEC-2026-0662;
+this advisory records the crate that contains the defect, which also reaches
+third-party EcdsaCurve implementations with a non-byte-aligned order.</p>
+<p>Advisory available under CC0-1.0
+    license.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/open-asr-leaderboard-liva" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://rustsec.org/advisories/RUSTSEC-2026-0675.html" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

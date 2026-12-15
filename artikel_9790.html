@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Poor man’s dynamic derivations</title>
+    <title>Proofpoint&#x27;s Varonis Bet Hinges on Taming AI Agents</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9790.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,67 +15,56 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Poor man’s dynamic derivations</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-14</p>
+        <h1>Proofpoint&#x27;s Varonis Bet Hinges on Taming AI Agents</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-15</p>
         
         <div class="article-body">
+            <img src="https://eu-images.contentstack.com/v3/assets/blt6d90778a997de1cd/blt634b295db59f5c55/6ae0fd3853ec236cfd97d242/Email_flood-juststock-GettyImages-2156140935.jpg?disable=upscale&amp;width=1200&amp;height=630&amp;fit=crop" alt="Proofpoint&#x27;s Varonis Bet Hinges on Taming AI Agents" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://eu-images.contentstack.com/v3/assets/blt6d90778a997de1cd/blt634b295db59f5c55/6ae0fd3853ec236cfd97d242/Email_flood-juststock-GettyImages-2156140935.jpg?disable=upscale&width=1200&height=630&fit=crop" alt="Proofpoint's Varonis Bet Hinges on Taming AI Agents" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Traditional Nix is all about derivations: pure functions from inputs to outputs. We refer to such systems as Applicative build systems, following the Build Systems à la Carte paper: you can compose derivations, but you cannot have the structure of the build graph depend on the results of builds.1</p>
-<p>1 Technically the paper classifies Nix as a Monadic build system with import-from-derivation, but in practice it behaves as an Applicative build system since Nixpkgs disables that feature.</p>
-<p>What if you need the build graph to depend on the results of running a program? What if we want a Monadic build system, where the structure of the build graph can be determined dynamically?</p>
-<p>The new experimental dynamic derivations feature allows the structure of the build graph to depend on the results of running a program. If I don’t want to wait for that feature to mature, what else can I do?</p>
-<p>Nix has always had import-from-derivation (IFD) as a way to run a program during evaluation and use its output as an input to other derivations. The downside is that it pauses the evaluator to run the build, so it is forbidden in Nixpkgs.</p>
-<p>Can we cheat and run a program during evaluation, without tripping the IFD restriction for a build?</p>
-<p>Turns out there is a way to bypass the import-from-derivation limitation and yet still run a program during evaluation, capturing its output as an input to other derivations: builtins.exec.2</p>
-<p>2 builtins.exec requires the allow-unsafe-native-code-during-evaluation setting to be enabled.</p>
-<p>It was never really a solution to import-from-derivation because you cannot control the determinism of the program being run: if it produces different outputs on different runs, the evaluation will not be reproducible.</p>
-<p>A fork of Nix, Determinate Nix, added support for WebAssembly to run programs deterministically during evaluation, builtins.wasm, but it’s clunky and slow, and the programs must be available as WebAssembly modules.</p>
-<p>Wouldn’t it be great if we could run a “normal” program during evaluation, at near native speed, capture its output, and still have reproducible builds?</p>
-<p>💡 Rewind is a deterministic VM. The CPU model, the clock, the kernel’s randomness and the thread schedule are inputs that the command line pins, so the same command gives the same run. If we run a program inside Rewind, we are guaranteed to get the same output every time, making the evaluation reproducible.</p>
-<p>What is our new pure exec executing though? If we provide any derivation as input, it may run the complete build of that derivation during evaluation via import-from-derivation, which is exactly what we want to avoid.</p>
-<p>We can already execute builtins.fetchurl or builtins.fetchGit during evaluation, because a fetch is not a build. The same holds for a store path. If we give Nix a store path, Nix substitutes the path and its closure from a binary cache during evaluation, without import-from-derivation.</p>
-<p>As long as you know the store paths of the inputs, and they are available from a binary cache, you can use them without triggering a build.</p>
-<p>If we can skip the build and directly fetch the outputs we need, we have bypassed any import-from-derivation limitation.</p>
-<p>Okay well that sounds great as long as you know the store paths of the inputs and they are available from a binary cache.</p>
-<p>How feasible is it to always know the store paths of the inputs in advance?</p>
-<p>Thankfully, we have access to the nixpkgs-multiverse, which indexes over 320,000 package versions, and for any package Hydra built, it includes the store path of the fast-mode outputs.</p>
-<p>Tip
-You can browse the complete multiverse at nixmultiverse.com.
-Anything that has a store path listed can be fetched directly from the binary cache and booted in trynix.dev directly
-in the browser!</p>
-<p>The multiverse makes the appendContext call for us: the string it returns already carries its store path as context.</p>
-<p>This makes our loophole considerably effective, as we can now reliably obtain the store paths of Hydra-built packages without having to evaluate Nixpkgs itself.</p>
-<p>If anything is missing from the multiverse, you can always provide your own binary cache as well. Rewind for instance is not available in Nixpkgs, so for my demo, I fetched it from Cachix, with rewindvm.cachix.org added as a substituter.3</p>
-<p>3 builtins.fetchClosure works similarly and you can set the cache for it but requires the fetch-closure experimental feature.</p>
-<p>The function below is the whole mechanism.</p>
-<p>We now can run programs during evaluation even with --option allow-import-from-derivation false set.</p>
-<p>Wait… Why bother with the VM if builtins.exec already runs programs? Determinism!</p>
-<p>Here is an example that dedups package names with a Python set and prints them.</p>
-<p>Python randomizes string hashes for every process, so the set comes out in a different order each time.</p>
-<p>Nothing changed between those evaluations, but the derivation changed. As a result, everything downstream of it rebuilds. 💥</p>
-<p>With Rewind the hash seed is deterministic, so the order is fixed.</p>
-<p>Now that we have a safe way to avoid import-from-derivation but still run programs during evaluation, let’s look at two simple examples where this can be useful.</p>
-<p>cabal2nix is used to generate Nix package definitions for arbitrary Haskell packages using import-from-derivation via callCabal2nix, as a result it is banned in Nixpkgs.</p>
-<p>We can then however pull cabal2nix from the multiverse and now we are free to run it during evaluation, with Rewind to make it reproducible, without hitting the import-from-derivation restriction.</p>
-<p>Okay but that is a single derivation. What if we need to generate multiple derivations dynamically, based on the output of a program?</p>
-<p>I previously wrote MakeNix, a tool that uses gcc -MM to generate dependency information for C files and then produces Nix expressions based on that output. It was intended to be used with dynamic derivations.</p>
-<p>We can accomplish the same thing without dynamic derivations and without import-from-derivation.</p>
-<p>These are only two examples. The ideas are endless now that you can run programs safely and deterministically during evaluation and use their output to drive the rest of the build.</p>
-<p>What’s the catch? This sounds too good to be true. Why am I even waiting for dynamic derivations if I can do this today?</p>
-<p>Well technically, we still block the evaluator while the program runs. This means that if the program takes a long time to execute, the evaluation will be delayed accordingly. Dynamic derivations, on the other hand, move this work into the build graph, allowing the evaluator to continue without waiting for the program to finish.</p>
-<p>All we did was sidestep the allow-import-from-derivation restriction by providing the store path upfront. 🙃</p>
-<p>I also added a dependency onto Rewind, which requires KVM to be available and crucially builtins.exec requires the allow-unsafe-native-code-during-evaluation option to be enabled, so that the VM can execute programs during evaluation.</p>
-<p>Right, now it seems like not much of a win considering you need to enable allow-unsafe-native-code-during-evaluation but here is my pitch:</p>
-<p>builtins.exec is marked unsafe because it breaks purity and determinism in Nix evaluations. A deterministic VM fixes that, and it operates as a pure function of its inputs.4</p>
-<p>4 builtins.exec is uncacheable due to its non-deterministic nature but the new builtins.run can be cached.</p>
-<p>That means builtins.run needs no allow flag and can be cached during evaluation.</p>
-<p>Nix’s magic has always been seeing the world as a pure function of its inputs. Sandboxing builds is what made that possible. This is the same idea, extended to programs that run during evaluation.</p>
-<p>Dynamic derivations will bring us monadic serenity properly. Until they do, this is the poor man’s version, and it works today.</p>
+                <p>News, news analysis, and commentary on the latest trends in cybersecurity technology.</p>
+<p>The Proofpoint-Varonis combination pairs email and data security to control what AI agents can reach. Analysts say the "intent-based" approach faces a tough test.</p>
+<p>Email security provider Proofpoint says it will combine its phishing and malware protection tools with Varonis' data and permissions platform, but how it will do so will remain undetermined until the $6.3 billion purchase closes in the first half of next year.</p>
+<p>Proofpoint, owned by private equity firm Thoma Bravo, last month agreed to acquire Varonis for $49.75 a share in cash.</p>
+<p>The deal targets the growing threat posed by artificial intelligence (AI) assistants and agents, which typically have the same access rights as their users. Experts say identifying which accounts are under attack requires pinpointing what those people and their agents can access.</p>
+<p>The combined company will pair Proofpoint's email, data loss prevention, and insider-risk tools with Varonis' technology to discover sensitive data and control who can access it.</p>
+<p>"If you think about AI, it feeds off of data, so data has become the next frontier of protection for cybersecurity," Proofpoint CEO Sumit Dhawan told CNBC after the deal was announced.</p>
+<p>Related:AWS Announces New Continuum Capabilities to Boost AI Security</p>
+<p>The merged business will serve more than 16,000 enterprises, the companies said. Proofpoint works with more than 14,000 large enterprises, according to an SEC filing, and Varonis had about 6,400 subscription customers at the end of 2025. Neither company has said how many customers they share.</p>
+<p>While both companies say their offerings are complementary, they do compete in some areas. Both sell tools for finding and classifying sensitive data, known as data security posture management (DSPM), and each acquired an AI security startup this year: Proofpoint bought Acuvity, and Varonis picked up AllTrue.ai.</p>
+<p>Their overlap is sharpest in email, Proofpoint's core business. When Varonis bought email security firm SlashNext in 2025, Proofpoint was among the established vendors offering similar protection. Varonis CFO and COO Guy Melamed told Dark Reading at the time that SlashNext's detection effectiveness was "really, really high in comparison" to existing companies. Proofpoint will now own that technology, currently sold as Interceptor, to complement its own email defenses. Whether and how the two will be combined remains to be seen.</p>
+<p>Proofpoint also gets database monitoring through Varonis' roughly $25 million purchase of Cyral in March 2025. Forrester analysts called that capability a "hidden gem," describing database activity monitoring in a blog post as "an entry point for threat insights, human, and AI database interactions."</p>
+<p>For one group of customers, the uncertainty comes with a deadline. Varonis is ending support for its self-hosted software on Dec. 31, so customers still running it on their own servers must move to its cloud service or replace it before knowing what the product will look like under Proofpoint.</p>
+<p>Related:Cloudflare Announces Public Certificate Authority for the Post-Quantum Web</p>
+<p>However, that group is small. Revenue from those licenses fell to $1.2 million in the third quarter, down from $24.8 million a year earlier, primarily because customers moved to the cloud. Melamed said on the company's February earnings call that federal and state government agencies were the largest group Varonis did not expect to convert. CEO Yaki Faitelson was a bit more blunt: For customers that won't move to the cloud, "we need to end the fight and part ways with them," he said.</p>
+<p>While analysts agree the pairing makes strategic sense, they question whether Proofpoint can integrate a large public company after a string of smaller deals.</p>
+<p>"Proofpoint has absorbed a run of smaller acquisitions and runs Hornetsecurity as its own unit, but folding in a public company with thousands of employees is a different exercise, and one it has not yet run at this size," wrote Fernando Montenegro, vice president and practice lead for cybersecurity and resilience at Futurum Group.</p>
+<p>Related:How to Build a SASE Framework for Modern Cybersecurity</p>
+<p>Analysts also question Proofpoint's "intent-based" approach to policing AI agents. KuppingerCole analyst Jonathan Care stated that the proposed plan addresses the chain-of-custody problem for agentic AI.</p>
+<p>"It does not, however, establish whether the architecture they purchased is the right solution," Care wrote.</p>
+<p>Specifically, he questioned whether Proofpoint will police AI agents by inferring their intent from their behavior or by giving each agent explicit, auditable permissions. He also questioned whether the integration will happen at all.</p>
+<p>"A financial owner optimizing for cost reduction and an IPO is not the same as a strategic owner building a product," he wrote.</p>
+<p>Care advised security leaders to determine what their AI agents are permitted to do, and whether that is expressed as "a rule someone can audit, or as a pattern someone hopes to detect."</p>
+<p>Jeffrey Schwartz is a New York–based freelance writer specializing in information security and enterprise IT. Focused on the constant pace of technological change, Jeff has covered the evolution of technologies, including professional broadcast, computing, networking, the Internet, mobile communications, modern cloud infrastructure and software development for over 30 years.</p>
+<p>Jeff has contributed to Dark Reading since 2022 and has written for Channel Futures for over five years. Before launching his freelance career, he was an editor at 1105 Media, where he served as editor-in-chief of Redmond magazine and contributed to its sister publications, including Redmond Channel Partner, Application Development Trends, and Virtualization Review.</p>
+<p>Previously, Jeff held editorial roles at CMP Media’s CommunicationsWeek, InternetWeek, and VARBusiness. Earlier contributions include Pro Sound News, Television Broadcast, Videography, Sound & Communications, Post magazine and Crain’s Electronic Media. Jeff holds a Bachelor of Arts degree in Communications and Journalism from Adelphi University. More details are available on Jeff’s LinkedIn profile: https://www.linkedin.com/in/jeffaschwartz.</p>
+<p>US Government Agencies Hit by AI-Driven NemesIIS Attacks</p>
+<p>StormBamboo Uses Nepali Disaster to Phish Tibetans</p>
+<p>Shai-Hulud Returns, This Time Targeting AI Agents</p>
+<p>Assume Your Encryption Will Be Broken. Start With the Network, Not the Inventory.</p>
+<p>US Government Agencies Hit by AI-Driven NemesIIS Attacks</p>
+<p>StormBamboo Uses Nepali Disaster to Phish Tibetans</p>
+<p>Shai-Hulud Returns, This Time Targeting AI Agents</p>
+<p>Assume Your Encryption Will Be Broken. Start With the Network, Not the Inventory.</p>
+<p>Researchers Trick Offensive AI Agents Into Playing Video Games</p>
+<p>A Security Skeptic's Guide to Frontier Model Speculation</p>
+<p>AWS Announces New Continuum Capabilities to Boost AI Security</p>
+<p>ArtexPot Looks to Turn Tables on AI Pen-Testing Tool</p>
+<p>Black Hat Asia | Marina Bay Sands, Singapore</p>
+<p>Copyright © 2026 TechTarget, Inc. d/b/a Informa TechTarget. This website is owned and operated by Informa TechTarget, part of a global network that informs, influences and connects the world’s technology buyers and sellers. All copyright resides with them. Informa PLC’s registered office is 5 Howick Place, London SW1P 1WG. Registered in England and Wales. TechTarget, Inc.’s registered office is 275 Grove St. Newton, MA 02466.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://fzakaria.com/2026/12/12/poor-mans-dynamic-derivations" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.darkreading.com/cloud-security/proofpoint-s-varonis-bet-hinges-on-taming-ai-agents" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
