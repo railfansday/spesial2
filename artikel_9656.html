@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Computing an inverse modulo a power of two</title>
+    <title>How to parse a TradingView alert into an order, and when to skip the LLM</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9656.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,98 +15,42 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Computing an inverse modulo a power of two</h1>
+        <h1>How to parse a TradingView alert into an order, and when to skip the LLM</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-16</p>
         
         <div class="article-body">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F7gt6mya20evmw631g2sp.png" alt="How to parse a TradingView alert into an order, and when to skip the LLM" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F7gt6mya20evmw631g2sp.png" alt="How to parse a TradingView alert into an order, and when to skip the LLM" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Problem: Compute the modular inverse of a number modulo a power of two.</p>
-<p>Discussion: Every odd integer has a multiplicative inverse modulo any power of two.
-While the above algorithm produces this inverse, it does so in a strange way.</p>
-<p>The typical algorithm for finding multiplicative inverses is the extended Euclidean algorithm,
-which I covered on this blog way back in 2014 in
-Programming with Finite Fields,
-as part of a series of articles on elliptic curves.
-That algorithm operates by computing divisions with remainder,
-and it works for any modulus. This algorithm does not require
-any divisions because the modulus is a power of two.</p>
-<p>The curious part is the note, # Apply Newton's method.
-Indeed, the Newton-Raphson method,
-is an algorithm from numerical analysis to estimate the approximate
-root of a real-valued function by following its derivative.
-It was one of the original “gradient descent” techniques.</p>
-<p>Newton’s method is approximate and meant for floating point arithmetic.
-But the goal here is to find a discrete modular inverse.
-How could Newton’s method possibly apply?
-In what sense does it converge?</p>
-<p>Let’s first give a simple proof that the algorithm works.
-Fix the input $a$ we’d like to invert modulo $2^k$ (and fix $k$).
-The proof will ensure the following loop invariant:
-at step $i = 0, \dots, k$,
-the intermediate value $x_i$ satisfies
-$x_i * a \equiv 1 \mod 2^{2^i}$.
-Note the exponent will double in every step.
-As $i$ grows, $2^i$ will eventually reach $k$,
-at which point we have found the desired inverse.</p>
-<p>The base case, $i=0$: since $a$ is odd and $x_0 = 1$,
-their product is 1 mod 2. Now suppose we are at step $i$,
-and we’d like to show the formula given for $x_{i+1}$ satisfies the invariant
-at step $i+1$. That is, we assume $x_i \cdot a \equiv 1 \mod 2^{2^i}$.
-Another way to express this is that there exists some integer $t_i$
-such that</p>
-<p>Then, we can write the same formula for $x_{i+1}$ and expand it by its definition:</p>
-<p>Inspect the last expression, $(1 - ax_i)^2$.
-Inside the parentheses we have our inductive hypothesis,
-which can be replaced by $t_i 2^{2^i}$.
-Squaring this multiplies the exponent by 2, so we have:</p>
-<p>AKA, $ax_{i+1} \equiv 1 \mod 2^{2^{i+1}}$, completing the proof.</p>
-<p>By further masking out the least-order bits in the code,
-we ensure that the final result fits in the range $[0, 2^k)$.</p>
-<p>This explains why the algorithm works, but not how we got this curious formula.
-It is the same formula as in Newton’s method, where we are
-finding a “root” of the function $f(x) = 1 - ax$, using the “derivative” $f'(x) = -a$.
-I would say I don’t fully understand the history behind this,
-but it comes from a mathematician named Kurt Hensel,
-and the reason this algorithm works is sometimes called “Hensel’s lifting lemma”.</p>
-<p>Stated simply, Hensel’s lemma says that if you have any univariate polynomial
-with a simple root modulo a prime $p$,
-then this root can be “lifted” to a (unique) root modulo any power of $p$.
-This is unusual because, in general, you get expressions to be equivalent
-by reducing them modulo some factors, but here we are reversing that process.</p>
-<p>In the limit of doing this, you get roots in the $p$-adic integers,
-though I will overlook that here since in this article our program will always stop
-at a finite power of two. I bring this up primarily because Kurt Hensel is credited
-for inventing the $p$-adic numbers,1 and mathematicians tend to enjoy them.
-Though apparently Gauss also had unpublished notes on it, that scamp.
-Thank goodness he didn’t intentionally obfuscate his work like some modern mathematicians do.</p>
-<p>Where it gets hazy for me is the inspiration to use Newton’s method’s
-formulas to construct the lift. My loose understanding is that Hensel
-himself did not think of it this way, rather he modeled his work
-on Weierstrass power-series expansions. The formulas happened to work
-out the same as Newton’s method, and later computer algebra folks connected the dots.
-I was hoping somehow for a relationship between this method
-and the geometry of the spectrum of a ring, but if there is a clear connection there,
-at best it is ahistorical.</p>
-<p>Hensel lifting is used in many areas of symbolic computation,
-including the Lenstra–Lenstra–Lovász lattice reduction method
-and solving for Gröbner bases.
-I first encountered it studying algorithms for efficient modular computations
-on computers, such as Montgomery multiplication,
-in which case you specifically need inverses modulo machine-word-sized powers of two.</p>
-<p>James Propp has a very nice
-article
-on the topic of $p$-adic numbers and Hensel lifting, which I recommend reading.</p>
-<p>I believe he actually first described $p$-adics by including all
-sequence limits, in the metric space “completion” sense, of this lifting
-process. ↩︎</p>
-<p>Want to respond? Send me an email,
-post a webmention,
-or find me elsewhere on the internet.</p>
+                <p>A TradingView alert is a message with placeholders filled in. When it fires, TradingView sends your URL a POST request with that message as the body. If the message is valid JSON the request carries an application/json content type, otherwise text/plain. If your server takes longer than three seconds to answer, TradingView cancels the request.</p>
+<p>That is all TradingView promises. Everything about what the message means is up to the receiver. We run one, and this post covers how it turns a message into an order intent, why most messages never touch a language model, and what the timings looked like on our production parser over the last week.</p>
+<p>One small record, the same whichever way the alert was read: an instrument, an action (OPEN or CLOSE, plus a few order-management ones like CANCEL), a direction (LONG or SHORT), and optionally a price and an order type.</p>
+<p>Everything after that step takes the record as given. Picking an option contract, matching a close to the position it closes, and fetching a live price all run the same way for every alert. That split matters. The reading step can be swapped, made faster or made stricter, and nothing downstream has to know.</p>
+<p>By treating each known alert shape as a small piece of code that either understands the message completely or declines. Some of the shapes we read this way:</p>
+<p>Explicit JSON. {"action":"OPEN","instrument":"SPY","direction":"LONG"} has nothing left to infer. A reader maps it straight to the record.</p>
+<p>TradingView's strategy alert. The alert wizard for strategies hands out a JSON body built from placeholders. TradingView documents {{strategy.order.action}} as buy or sell, {{strategy.market_position}} as long, flat or short, and {{strategy.prev_market_position}} as the same three words for the position before the order. A body made from those carries two independent descriptions of the same event, the order side and the position transition:</p>
+<p>The reader derives the action from the transition. Flat to long is an open long. Long to flat is a close of the long. Long to short is an open of the short, and the old long is closed first. Then it checks the order side against what the transition implies. A buy closes a short or opens a long, and a sell does the opposite. If they disagree, the reader declines. In simplified form:</p>
+<p>Two-field alerts. {"ticker": "SPY", "action": "buy"} is a common two-field shape. A bare buy can mean opening a long or closing a short, so on a strategy that trades both sides the reader consults the open position to decide. Option strategies are left to the slower path, because a bare buy or sell doesn't say call or put.</p>
+<p>Plain text. OPEN SPY LONG or CLOSE BTCUSD SHORT, exactly three tokens. TradingView's default strategy text ("order buy @ N filled on TICKER. New strategy position is M") is read only when the literal phrase "new strategy position is" appears, so it can't false-match other text.</p>
+<p>The rule is "unambiguous or not at all". A few cases from the readers:</p>
+<p>Anything declined goes to the slower path. The bar for a new reader is that it matches the model's answer field for field on real alerts, not that it usually agrees.</p>
+<p>A model parses the alert. A production alert starts the primary model and, by default, a second fallback model at the same moment, so a primary answer that fails validation costs the longer of the two calls instead of their sum. If the primary hasn't produced a valid answer within a set delay (1.1 seconds on ours), a second concurrent attempt starts and the first valid answer wins. If a round fails without a verdict, the parser tries other routes to the same models and repeats the round after a short wait, until a deadline counted from the alert's arrival. A verdict, such as "this isn't a trade", ends it at once. These retries continue even if the sender has hung up, which matters given TradingView's three-second cutoff.</p>
+<p>Order extensions are the one place the two paths differ. Keys like a stop loss or take profit are read by the readers only. If an alert carries one and no reader handled it, the alert is refused, because sending the entry without its stop would be worse than not sending it.</p>
+<p>Market data. An order needs a live price, and for stocks and ETFs the quote is a pair of requests to our data service. If the pair hasn't answered within 300 ms by default, an identical second pair races it and the first good answer wins. It starts only when the first pair is still running, so a quick answer never doubles the load.</p>
+<p>That hedge is limited to equity quotes. Crypto, perpetual and futures reads go to an exchange, where a duplicate request is a second request to the venue for the same data, so those are never hedged.</p>
+<p>These come from our production parser for 9 to 16 December 2026, measured from the moment the parser took the webhook request to the moment it responded. That covers the parse and the market-data lookups, and not the broker's fill. Strategies owned by our test accounts are excluded, and our own example strategies are included. The count is 5,613 alerts that took one of the two paths and got a 200 response.</p>
+<p>About nine in ten of those took the reader path. Of those, 91% answered in under a second and 76% in under 500 ms. The reader-path times include the live price lookup.</p>
+<p>The model path is the slow one, and its tail is long: the 90th percentile is well past the three seconds TradingView waits. That is the reason the readers exist. Each new alert shape we can read deterministically is one that stops paying the model's latency and its failure modes, and the retries above are what keep that path from dropping alerts when a model call fails.</p>
+<p>The parser forwards a structured alert to the order service, which sizes the position for each connected bot and places the order. Order conversion for each broker lives in one place, a converter from a common order request to that broker's format, and every broker adapter declares what it supports, such as multi-leg orders, fractional sizes, shorting and margin, in a capability registry.</p>
+<p>Decide the record first, because it keeps everything downstream simple. Write readers for the shapes your senders really use, and make each one strict enough that declining is the normal result for anything odd. Measure the share of alerts that still reach the model and read what they look like, since each recurring shape is a reader waiting to be written. And keep the model path honest about its latency, because it will be your tail.</p>
+<p>We build Nyria, which runs this pipeline for TradingView, Discord and Telegram alerts. Numbers above are from our own production logs for the dates given.</p>
+<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
+<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
+<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
+<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.jeremykun.com/2026/12/15/computing-an-inverse-modulo-a-power-of-two/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/nyriaautomation/how-to-parse-a-tradingview-alert-into-an-order-and-when-to-skip-the-llm-1he1" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

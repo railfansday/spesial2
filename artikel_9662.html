@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>I Spent the Weekend Cloning IRC to the Gemini Protocol</title>
+    <title>Ash drives a real robot arm from an 8 GB Jetson, with skills learned in simulation</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9662.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,29 +15,30 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>I Spent the Weekend Cloning IRC to the Gemini Protocol</h1>
+        <h1>Ash drives a real robot arm from an 8 GB Jetson, with skills learned in simulation</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-16</p>
         
         <div class="article-body">
+            <img src="https://cdn-uploads.huggingface.co/production/uploads/668e37fd9c9aa124a3c867e8/B6XIdSgjxasvDx-HgSSHe.png" alt="Ash drives a real robot arm from an 8 GB Jetson, with skills learned in simulation" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://cdn-uploads.huggingface.co/production/uploads/668e37fd9c9aa124a3c867e8/B6XIdSgjxasvDx-HgSSHe.png" alt="Ash drives a real robot arm from an 8 GB Jetson, with skills learned in simulation" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>My wife was away with her family for the weekend, so it was an ideal time to hack on a side project.</p>
-<p>As any nerdy procrastinator will attest, there’s always a domain name lying around that was impulse-purchased for something, and then forgotten about. Say hello to:</p>
-<p>(It’s not geo-based, and it’s not a website. Let’s ignore those details for now.)</p>
-<p>The gemini protocol is entirely stateless: every request is handled independently without the server remembering past connections. The pages are also plain text with no formatting and no javascript. So how did I do it?</p>
-<p>Follow “Say something” and the server replies with 10 Say something. That’s enough for a Gemini client to put up a text box. Hit return and the client asks for the same URL again, this time with your message in the query string. Which raises a small problem: you’ve now got a URL that says “send this message”, and someone might visit it twice. So each “Say something” link contains a random token tied to your client certificate. Once the server accepts the message, it uses up the token and sends back 30 /room, a temporary redirect. Refresh the room and you get the latest chat. Revisit the old URL and you’re spared the indignity of saying “anyone here?” twice.</p>
-<p>The downside of this in-memory approach is that every app restart (new version) flushes everything, including nicknames and chat history.</p>
-<p>As for real-time updates, well, you can't do 'em.*</p>
-<p>However: some Gemini clients (notably: Lagrange) support automatically reloading a page at regular intervals. Set that to once a minute and you’ve got yourself something approaching IRC, albeit at a slightly more leisurely pace.</p>
-<p>Working out who’s actually in the room was a little more interesting. With no persistent connection, there’s no way of knowing when someone rage-quits their client, shuts their laptop or wanders off to make a cup of tea.</p>
-<p>Instead, each refresh acts as a heartbeat. The first time we see a user, they’ve joined the room. If we haven’t heard from them for five minutes, we assume they’ve gone away. If they subsequently reappear, we announce their return. It’s entirely possible to be sitting in the chat room reading the conversation and be declared absent, which feels quite wonderfully imperfect and very Gemini.</p>
-<p>As I’ve often found, constraints make you think in a different way and produce unexpected outcomes - here’s an example in photography:</p>
-<p>If you decide to give it a go, then I’ll see you in chat. :)</p>
-<p>*There's a possibility: keeping the connection open and writing to the stream for a pseudo-realtime effect, but I'm not sure if clients support it. More experimentation for another time.</p>
+                <p>In our first post we said Ash is built for the edge. Here it is, driving a real arm from a Jetson Orin Nano Super (8 GB), on tasks it learned in simulation.</p>
+<p>We fine-tuned Ash-Droid for the SO-101, a low-cost open-source robot arm. It picks up a pen and puts it in a mug. It hands a snack bar to a person. We did no teleoperation ourselves: the two tasks come from a custom MuJoCo simulation, a scripted expert and a video model, with no demonstration of either task ever recorded on the real arm.</p>
+<p>Two real runs, each controlled end to end by the model. Each clip shows the front camera on the left (a Logitech C920 webcam looking down at the desk) and the wrist camera on the right. Those two images and a text instruction are all the model gets. The model was served on board, on a Jetson Orin Nano Super next to the arm, which also handled the cameras and the motors. No cloud, no GPU server, no one steering.</p>
+<p>"Hand the bar to the user." The arm picks up the bar, finds an open hand, places the bar in the palm, and folds back to rest. The target is a moving human hand, so the arm has to stop, open the gripper at the right moment, and get out of the way.</p>
+<p>The original π0.5 has 3.62B parameters and does not fit in the memory of the Jetson Orin Nano Super (8 GB), with stock PyTorch or with TensorRT. Ash-Droid has 1.51B parameters, 58% fewer, and runs there.</p>
+<p>As we reported in our first post, Ash-Droid on that board takes 230 ms per decision with TensorRT. A decision is one run of the model, which produces a short sequence of arm movements. The whole board draws about 21 W while doing it, roughly 5 joules per decision. That is a robot brain that fits in the arm's own computer, with no connection to anything else.</p>
+<p>Ash-Droid learned its skills on a Franka arm. The SO-101 is a different body: small, with a gripper that has a single moving jaw. So Ash needed a new body and a new desk, and simulation supplied the task data.</p>
+<p>The starting point: before the simulation stage, the model went through a general SO-101 fine-tune that included public community SO-100/101 datasets. That gave it the basic geometry of the arm. Everything specific to the pen and the bar came from simulation.</p>
+<p>A robot policy runs in a loop: picture, decision, movement, repeat. A faster model means the arm waits less and acts on a fresher picture. We compared Ash-Droid, using the exact checkpoint from both clips, with the original π0.5 fine-tuned for the SO-101 in the same way, on the same NVIDIA RTX 5080 (a consumer gaming GPU). Both ran in PyTorch bf16 through the same server code that drives the arm, with identical inputs, three alternating runs of 340 timed decisions each.</p>
+<p>The gap is steady from run to run: the three medians were 77.3 to 78.0 ms for Ash-Droid and 130.8 to 131.4 ms for the original. With TensorRT, our first post measured an even larger gap on the DROID versions of the two models: 53.6 ms against 25.7 ms, 2.1× faster.</p>
+<p>The costly part of robotics is data collected by hand. If a physics engine, a scripted expert and a video model can supply the training data for a new arm and a new task, and the model is small enough to live on the arm, more teams can put a capable robot policy on their own hardware.</p>
+<p>This post shows two tasks on one arm and one desk. The Jetson latency and power figures are from the benchmark in our first post. Next we are measuring the success rate over many trials on the real arm, and working on smoother motion and more robust grasping.</p>
+<p>Both base models are on Hugging Face: Ash-Droid and Ash-Libero. The SO-101 fine-tuned checkpoints are not released yet.</p>
+<p>Want to know more? Write to business@multiversecomputing.com.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://wgx.gemlogger.com/spent-weekend-cloning-irc-to-gemini-protocol" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://huggingface.co/blog/MultiverseComputingCAI/ash-on-a-real-robot-arm" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
