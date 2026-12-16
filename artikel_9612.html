@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Normalization: From BatchNorm to RMSNorm to Nothing</title>
+    <title>PSA: Upcoming changes to default text format in Qt</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9612.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,72 +15,47 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Normalization: From BatchNorm to RMSNorm to Nothing</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-15</p>
+        <h1>PSA: Upcoming changes to default text format in Qt</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-16</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fbackpropolis.github.io%2Fposts%2F2026-06-09-normalization%2Fasset%2Fbatchnorm-layernorm.png" alt="Normalization: From BatchNorm to RMSNorm to Nothing" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://www.qt.io/hubfs/Skjermbilde%202026-12-15%20081035.png" alt="PSA: Upcoming changes to default text format in Qt" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fbackpropolis.github.io%2Fposts%2F2026-06-09-normalization%2Fasset%2Fbatchnorm-layernorm.png" alt="Normalization: From BatchNorm to RMSNorm to Nothing" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://www.qt.io/hubfs/Skjermbilde%202026-12-15%20081035.png" alt="PSA: Upcoming changes to default text format in Qt" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Posted on Dec 15
-•
-Originally published at backpropolis.github.io</p>
-<p>How transformers tame their activations, and why every generation stripped more out</p>
-<p>A transformer block keeps writing into the same residual stream: project, attend, activate, add back, repeat. In a 32-layer stack, that stream can drift far from the scale it had at initialization; attention logits sharpen, residual updates become poorly conditioned, and an otherwise normal learning rate can produce loss spikes in the first few optimizer steps.</p>
-<p>Normalization is the scale contract between blocks. Each scheme chooses an axis, computes a small statistic, and uses it to keep the next operation in a range where gradients are still useful. The interesting part is not "normalize or don't normalize", but which axis, which statistic, and where in the block.</p>
-<p>Same running example as the positional-encoding post: "The CEO announced record earnings on Friday", 7 tokens, d_model = 64. After the embedding layer, the residual stream is a [7, 64] matrix. LayerNorm and RMSNorm operate on each token vector in that stream; placement variants decide whether the norm sits before or after a sublayer; QK-Norm moves inside attention; DyT removes the statistic entirely and keeps only a point-wise squashing function.</p>
-<p>Note: The repo for this series is available at github.com/backpropolis/nlp_from_scratch; the snippets below are short PyTorch fragments you can paste into a notebook.</p>
-<p>Stack 32 transformer layers and feed our 7-token sentence through. Each layer adds its sublayer output back into the residual stream, so activation scale can grow additively with depth. By the time "Friday" reaches the final layer, the model may be operating far from the scale it was initialized for, logits sharpen, residual updates get poorly conditioned, and the optimizer starts fighting activation drift instead of learning token relationships.</p>
-<p>The job of a normalization layer is one sentence: take a vector with arbitrary scale, return a vector with controlled scale, sometimes controlled mean too, and let the network learn back any scale or bias it actually needs through trainable parameters. The rest of this post is about which axis to normalize over, and what to drop.</p>
-<p>BatchNorm came first and works beautifully for CNNs, but the moment you swap images for variable-length sentences, three things break at once. It's worth understanding how it breaks, because LayerNorm is the clean escape hatch.</p>
-<p>Now feed it our 7-token sentence inside a padded batch of mixed-length sentences. Three failures stack up.</p>
-<p>To form a [B, T_max, d_model] tensor, shorter sentences are padded with zeros to length T_max. BatchNorm 1d operates on this tensor as [N, C, L], for each channel j, it pools statistics over the entire (batch, sequence) slice, not per position. So PAD tokens at every sequence position drag down the per-channel mean.</p>
-<p>BatchNorm uses batch statistics during training and a running average at inference. For images this works because the per-channel distribution is roughly stationary across the dataset. For language, the running averages become a statistic of your batching and padding policy as much as the token distribution, shift the length mix at inference, and the model sees a different normalization regime.</p>
-<p>LLM training pushes batch sizes per device down (large models eat memory) and microbatch granularity up (gradient accumulation). With effective per-device batches of 4–8 sequences, BN statistics are too noisy to be useful.</p>
-<p>The fix is obvious in hindsight: stop normalizing across the batch. Pick an axis that doesn't care about batch size, padding, or sequence length.</p>
-<p>Strip BatchNorm of its batch dependency entirely. For each token in our 7-token sentence, compute mean and variance across the feature dimension, the 64 numbers that make up that token's hidden vector, and rescale just that vector.</p>
-<p>For our sentence with d_model = 64, "CEO" gets one μ and one σ computed over its 64 features; "announced" gets its own. No information leaks between tokens; padding doesn't matter; batch size doesn't matter.</p>
-<p>LayerNorm normalizes per-token across the feature dim, sidestepping every BatchNorm failure mode at once: no batch dependency, no padding pollution, no train/inference mismatch.</p>
-<p>LN works everywhere, but it does two things: re-center (subtract mean) and re-scale (divide by std). The next question is whether the re-centering step is doing any actual work, and where to put the LN block within the residual stream.</p>
-<p>The original Transformer (Vaswani et al., 2017) placed LayerNorm after the residual addition, so each sublayer's output is normalized along with the residual stream. That's "Post-Norm". It works, but training requires a learning rate warmup phase: the first few thousand steps use a tiny learning rate, ramp up linearly, then decay. Skip the warmup and Post-Norm transformers can diverge early.</p>
-<p>Xiong et al. ("On Layer Normalization in the Transformer Architecture", ICML 2020) showed that in Post-Norm, expected gradients near the output layers are large at initialization. With a standard learning rate, the first gradient step can push those top layers out of a useful region of weight space.</p>
-<p>Pre-Norm transformers can train without the same warmup sensitivity and usually reach comparable final loss faster. Most modern decoder LLMs keep a Pre-Norm path; Gemma-style blocks add post-sublayer norms on top instead of returning to plain Post-Norm.</p>
-<p>Pre-Norm is the common decoder-only path: stable gradients at init, less warmup sensitivity, simpler hyperparameter schedule. Post-Norm normalizes the residual stream itself; Pre-Norm only normalizes sublayer inputs.</p>
-<p>Pre-Norm fixes the placement question. The next question is whether LayerNorm is doing too much work, specifically, whether subtracting the mean is even necessary.</p>
-<p>LayerNorm does two operations: re-center (subtract μ) and re-scale (divide by σ). Zhang and Sennrich asked the sharper question in "Root Mean Square Layer Normalization" (NeurIPS 2019): what if the scale control is the important part, and mean-centering is mostly extra work? They dropped the mean computation and reported comparable quality with 7–64% training-time reductions in their tested settings.</p>
-<p>For our 7-token sentence, RMSNorm computes one scalar per token (RMS over 64 features), then divides each token's vector by it and applies the per-feature scale γ. The mean of "CEO"'s vector is preserved; only its magnitude is controlled.</p>
-<p>Zhang & Sennrich's argument is sharper than "the bias absorbs it": they decomposed LayerNorm into two separate invariance properties and tested which one carried the convergence benefit.</p>
-<p>RMSNorm drops LayerNorm's mean-centering step: one statistic, one trainable vector, fewer reductions, and comparable quality in the original experiments. Most recent decoder-only open-weight LLM families use it.</p>
-<p>RMSNorm fixes the operation; Pre-Norm fixed the placement. The next question revisits placement: what if pre-norm alone isn't enough at scale?</p>
-<p>Pre-Norm trains stably, but it has a hidden cost at scale: the residual stream can keep growing because the stream itself is never renormalized. At billions of parameters and dozens of layers, that drift can show up as loss spikes and learning-rate sensitivity. Recent models handle this by adding norms around the sublayer output, but they do not all use the same placement.</p>
-<p>Here, Sublayer means one residual branch inside a Transformer block: either Attention or FFN. Peri-LN applies the same pre/post norm pattern to both, so the diagram collapses them into one generic sublayer.</p>
-<p>Extra post-sublayer norms target the failure mode Pre-Norm leaves open: residual updates that grow through depth. Gemma-style Peri-LN keeps pre-norm and adds post-sublayer RMSNorm; OLMo 2 takes a reordered-norm route. Both are practical stability tools once scale makes residual drift visible.</p>
-<p>So far every scheme has operated on the residual stream. The next question: what if the issue isn't the residual at all, but the Q and K projections that get multiplied to produce attention logits?</p>
-<p>At billion-parameter scale, attention logits can drift even when the residual stream is under control. If the norms of q and k grow, the dot product q @ k.T grows with them, softmax rows collapse toward one-hot weights, and gradients through non-winning keys fade out. Two variants of "QK-Norm" address this by normalizing Q and K before the dot product.</p>
-<p>L2-normalize Q and K to unit length, then replace 1/sqrt(d_k) with a learnable scale g. The dot product becomes a true cosine similarity, bounded by construction.</p>
-<p>For our sentence, "announced" attending to "CEO" produces a cosine similarity in [-1, 1], scaled by g into whatever sharpness range the head learns.</p>
-<p>ViT-22B and several newer model families use a softer formulation: apply LayerNorm or RMSNorm along the head dim of Q and K, then keep the standard 1/sqrt(d_k) scaling.</p>
-<p>Training dynamics push the model toward higher confidence: the optimizer reduces loss by making useful attention weights larger, which means making logits more separated. ViT-22B hit this failure around the 8B-parameter scale: uncontrolled attention-logit growth produced near-one-hot attention and divergent loss.</p>
-<p>Variant A caps the loop by construction: logits stay inside [-g, g]. Variant B is less strict, but it removes the easiest path to logit explosion: growing the norms of Q and K.</p>
-<p>The cosine variant (A) is the cleanest implementation, Variant B is a one-line swap, replacing F.normalize(...) with LayerNorm(d_k)(...) and restoring / math.sqrt(d_k) in the score computation.</p>
-<p>QK-Norm controls attention-logit growth at the source: normalize Q and K along the head dim before the dot product. Variant A (cosine) bounds logits to [-g, g] by construction; Variant B (LayerNorm/RMSNorm) keeps the standard scaling but stops Q/K magnitudes from drifting unchecked.</p>
-<p>Every scheme above is some flavor of "compute statistics, divide by them". The next question is whether the normalization itself is the load-bearing operation, or whether something simpler does the same job.</p>
-<p>From this point on, the question changes, from **how* to normalize to whether normalization is even necessary. The following section covers a 2025 research result, not a production default. If you're here for the fundamentals, RMSNorm above is still the practical default for open-weight decoder LLMs.*</p>
-<p>Every scheme above computes statistics, divides, and rescales. Zhu, Chen, He, LeCun, and Liu noticed something in "Transformers without Normalization" (CVPR 2025): if you plot LayerNorm's input against its output across layers, the curve often looks like tanh, squashing extreme values while leaving the middle roughly linear. So they replaced normalization entirely with an element-wise tanh:</p>
-<p>For our 7-token sentence, DyT applies the same tanh(α * x) to every element of every token's vector, then per-feature scale and shift. No interaction between features, no coupling within a token.</p>
-<p>The paper's empirical observation: LayerNorm's input-output curve is often S-shaped because:</p>
-<p>DyT's bet: the statistics may not be the load-bearing part. In many transformer blocks, LayerNorm behaves like an adaptive S-curve; replace it with an explicit S-curve, save the reduction ops, and see whether quality holds.</p>
-<p>Zhu et al. ran DyT as a drop-in replacement across:</p>
-<p>Across the reported settings, DyT-equipped transformers matched or slightly exceeded their normalized counterparts, with training curves close to LayerNorm.</p>
-<p>DyT replaces normalization with an element-wise tanh(α * x), no statistics, no division, and drop-in compatible in the paper's tested transformer blocks. It challenges the long-standing assumption that normalization layers are essential, while newer normalization-free functions suggest this line of work is still moving.</p>
-<p>The trajectory across this post: from normalizing across the batch (BatchNorm), to across features per token (LayerNorm), to features per token without centering (RMSNorm), to extra norms around sublayer outputs, to just Q and K (QK-Norm), to no normalization statistics at all (DyT/Derf). Each step either drops an operation, moves the statistic, or narrows the place where scale needs control.</p>
-<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
-<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
-<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
-<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
+                <p>Cross-Platform Software Libraries and APIs</p>
+<p>High-Speed Debugging and Trace for Real-Time Analysis</p>
+<p>IAR’s Build and Debugging Tools Within VS Code</p>
+<p>State Machine Modeling with Automated Code Generation</p>
+<p>Automated Safety Compliance for NVIDIA CUDA Code</p>
+<p>As far back as Qt 2 (released in 1999), Qt has defaulted to the AutoText format for text components such as QLabel and Text. When this format is set, Qt will detect the format based on the contents of the string. If it looks like HTML, then we treat it as such and enable the rich text mode on the control.</p>
+<p>This has proven to cause unexpected behavior in several applications: Labels displaying untrusted content have been accidentally left with implicit rich text support enabled, and could thus be tricked into applying rich text formatting. This can in certain cases impose a security risk on the application.</p>
+<p>Qt is secure by default. We think this also extends to protecting users from security pitfalls as much as possible. Therefore, in Qt 6.14, we intend to change the default to PlainText instead.</p>
+<p>We recommend that users check the text components in their apps now: If they intentionally use HTML markup, set the format to RichText or StyledText to avoid disruption in the future. If they contain untrusted substrings, then either use PlainText or make sure the untrusted strings are appropriately processed.</p>
+<p>This does mean a lot of applications will have to update certain text components, and starting with Qt 6.13 you will see warnings whenever one of your components depends on implicit HTML support:</p>
+<p>Rich text support has implicitly been enabled on a label with the default text format of Qt::AutoText. To protect against unexpected rich text support, the default text format will change to Qt::PlainText in a future version of Qt. Please explicitly choose the appropriate text formatin your components to avoid errors in a future upgrade.</p>
+<p>It is a behavioral change, which is something we do not take lightly, so I would like to take some time in this blog to share our justification, as well as provide an overview of the changes that are coming and how you can adapt to them.</p>
+<p>The AutoText default was originally meant as a convenience to save users a function call. Just pass in your string and Qt will figure out how to display it.</p>
+<p>But when the string contains content from a third party, the behavior is unexpected: Anything looking like HTML tags in the content enables the rich text parser and adds capabilities the programmer never intended. Something seemingly innocuous, like a user name, could be constructed to include markup and would gain the power to change colors and fonts in any app instance showing it; in a network-enabled app, it could even be tricked to download and insert images from remote web servers, potentially exposing private information.</p>
+<p>The rich text parser in Qt was really never intended to display end-user provided markup. It supports a limited subset of HTML, and its purpose is primarily to enable styling of the application UI and to act as carrier format for the text edit components. The fact that Qt implicitly enables this on all content by default has proven surprising to many users.</p>
+<p>Qt should not only be secure by default, but it should also make it easy for users to write secure software. AutoText does not deliver on this promise. And this is why we think it is important to change the default to PlainText now, even though we know this will mean many applications have to update text controls that intentionally depend on it.</p>
+<p>Here is an overview of the planned changes, and how you can prepare.</p>
+<p>In Qt 6.13, your code will work as before, but you may see warnings if you are displaying rich text on a component without an explicitly set text format. Just setting the text format is enough to override this warning.</p>
+<p>For instance, take the following QML code.</p>
+<p>It uses the default text format and depends on Qt detecting the <b> tag in order to display it correctly. In Qt 6.13, you will see a warning in the console when Qt encounters the component. Just making the text format explicit is enough to silence the warning. We recommend that you set it to the actual text format you are using, but explicitly setting it to AutoText will also make the warning go away.</p>
+<p>The intention here is to warn you of components that currently depend on the implicit rich text feature in Qt and which need to be updated before we change the default. Please note that you will not be warned if your text label accidentally adds rich text support for untrusted content. The implicit rich text support will go away when the default changes, but we recommend that you update such controls right away. We plan to later provide tooling that can help you identify the components where untrusted content is used in combination with either implicit or explicit rich text support.</p>
+<p>We are also adding overloads to certain functions, such as the static functions in QMessageBox, which will enable you to provide the correct text format there. Several components in Qt Quick Controls have been extended to support changing the text format.</p>
+<p>In Qt 6.14, the default will change. This means that any component which does not explicitly override the text format will only show plain text and HTML tags will show up in the UI if the code still depends on implicit detection. We will keep the warning as debug output to help users find the different instances of this.</p>
+<p>Depending on user feedback, we will consider adding a global mechanism to override the default. This is not something we would recommend using long-term, but it could be useful in applications that are known to be secure and which need to quickly adapt to the changes.</p>
+<p>What does not change: Components that are intentionally always rich text-enabled, such as QToolTip, are currently not in scope of this. This component is used for documenting the UI in the application and rarely contains untrusted content. If you do embed any user string in a tool tip, however, then make sure it has been escaped as described further up.</p>
+<p>We apologize for how this will inconvenience many users. We believe that making it hard to write unsecure code is more important than ever, and we hope our users share this concern and understand our justification for the change.</p>
+<p>We are interested in hearing how this will impact you. So if you have any feedback at all, don't hesitate to leave a comment on this blog or contact us through Qt Support and other channels.</p>
+<p>Download the latest release here: www.qt.io/downloadQt 6.12 LTS is now available, with new features and improvements for application developers and device creators.</p>
+<p>Check out all our open positions here and follow us on Instagram to see what it's like to be #QtPeople.</p>
+<p>Clate 0.7 Is Here! It has been just over a month since we introduced..</p>
+<p>Qt Group includes The Qt Company Oy and its global subsidiaries and affiliates.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/backpropolis/normalization-from-batchnorm-to-rmsnorm-to-nothing-935" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.qt.io/blog/psa-upcoming-changes-to-default-text-format-in-qt" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

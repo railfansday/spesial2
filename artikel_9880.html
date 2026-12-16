@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>The case of the linear key: allkeysgenerator</title>
+    <title>Prevent SQL Injection in Node.js with pg and mysql2</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9880.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,185 +15,28 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>The case of the linear key: allkeysgenerator</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-15</p>
+        <h1>Prevent SQL Injection in Node.js with pg and mysql2</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-16</p>
         
         <div class="article-body">
+            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_data_455d860bbb.png" alt="Prevent SQL Injection in Node.js with pg and mysql2" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_data_455d860bbb.png" alt="Prevent SQL Injection in Node.js with pg and mysql2" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>(This article does not contain links to the site that is the
-topic of this article, which has since been defunct and was replaced
-with a questionable advertisement site. Standard precautions are taken
-to discourage textual references to the domain from being automatically
-recognized as links.)</p>
-<p>TL;DR: If you have any keys generated on
-allkeysgenerator[.]com for encryption, JWT secrets, etc., assume that
-they are already compromised and rotate them
-immediately. Replace these keys with locally and securely
-generated keys.</p>
-<p>Semi-recently, a case of the private key
-4 has been on the minds of a lot of technical folks. Given that the
-4 situation has mostly settled, I thought I could share about something
-I investigated earlier this year that is completely unrelated, but also
-involves some bad keys…</p>
-<p>Hoshino Lina discovered on 2026-05-27, as described in a Fediverse post,
-that a piece of software uses the following mystery key to XOR-obfuscate
-its configuration files:</p>
-<p>It’s notable that this key seems to have hilariously bad entropy.
-Uninterleaving pairs of characters gives psvyBEHM and
-369$&)@c. 3, 6,
-9 forms an arithmetic sequence, advancing 3 per element.
-Similarly, psvyBEH is also formed as taking every third
-element of a substring of the ASCII letters, lower then upper:</p>
-<p>A web search by Lina uncovered a Pastebin.com paste titled “1,000
-128bit keys” containing the exact same key, among a thousand similar
-ones. For archival purposes, the text file is also available here as dataset1.txt (17 KiB).</p>
-<p>A cursory analysis shows that the other keys seems to show the same
-“arithmetic sequence” relationship. However, it seems to be “imprecise”
-sometimes. For example, while the mystery key
-p3s6v9y$B&E)H@Mc appears a few times, the similar
-p3s6v9y$B&E)H@Mb (with b at the end)
-appears once as well.</p>
-<p>Since at the time no plausible theory was proposed, I got down to
-work.</p>
-<p>Let’s gather some more information about the “plus 3” pairs we found
-earlier. Namely, what characters come two after a,
-b, etc., and how often?</p>
-<p>Hmm, this is a surprising discovery: Most characters have one
-character that comes two after it ~95% of the time, and another ~5% of
-the time. The “rarer” character seems to be the more common character
-“minus one”, in some sense. As you might expect, 5 comes
-before 6. And as we guessed earlier, z comes
-before A. We seem to also learn that before 2
-comes Z, not 1.</p>
-<p>It also looks like the order comes in a single cycle. Let’s extract
-this order, (ab)using graphlib.TopologicalSorter:</p>
-<p>The guess that it’s a single cycle was correct. Otherwise, the
-topological sort would have failed with an error.</p>
-<p>Therefore, the character set is these characters in a single,
-66-element cycle:</p>
-<p>Yup, that is all. This character set also makes a little bit of
-sense, since the omitted letters and numbers are potentially
-confusable.</p>
-<p>While we’re at it, maybe there’s something interesting about the
-adjacent pairs i.e. 2-grams as well?</p>
-<p>Ah, a similar pattern, but with a roughly 50/50 split between two
-possibilities. Also, it’s not “plus 3” anymore. But maybe it is still
-plus some other number? Since we know the exact ordering, let’s
-translate these into indices:</p>
-<p>(The ... % len(charset) part is to handle the fact that
-the character set is a cycle.)</p>
-<p>Looks like it’s either plus 34 or plus 35. Does this make sense? The
-average delta is 34.5.
-(34.5 * 2) mod 66 = 69 mod 66 = 3, so yes, it makes sense
-that two after a char comes it plus 3. But since it’s pretty much always
-3, it suggests that the distribution of 34 and
-35 are not uniform.</p>
-<p>Let’s perhaps check the delta each pair from the original strings.
-Maybe there’s some pattern. For easier visual analysis, I’m going to
-draw each 35 as @, and each 34 as ..</p>
-<p>It’s probably not a great sign that your “128bit” keys are not only
-cryptographically non-random, but also
-crystallographically non-random.</p>
-<p>Having made no further progress than this, I decided to gather more
-information. Lina’s post states that there were a few other occurrences
-found on the web. If one of these keys were used by one software
-developer, perhaps there were more users?</p>
-<p>Search a few keys from dataset1.txt on
-GitHub reveals the horror beneath the situation.</p>
-<p>These keys appear everywhere. They seem to often appear as
-JWT secrets, but other usages occur as well. I can only hope that none
-of these on GitHub are security critical, since if I can see the keys,
-they’re exposed by definition.</p>
-<p>One occurrence specifically caught my attention (edited):</p>
-<p>What is the deal about this “allkeysgenerator”? Is this a key
-generation website? Searching the keys again with
-another keyword “allkeysgenerator” gives the answer:</p>
-<p>The key was generated on
-hxxps://www[.]allkeysgenerator[.]com/Random/Security-Encryption-Key-Generator.aspx.
-The original site is no longer available. However, on the Internet
-Archive, a snapshot of the page was still there. A snapshot of generated
-keys fitting the pattern was there. The site snapshot was not functional
-though.</p>
-<p>Reading the HTML source shows that the “keys” were generated
-server-side. Since the server is no longer there, that explains why the
-snapshot is non-functional. Therefore, not only was the keys extremely
-weak, they were generated server-side.</p>
-<p>(To be clear, you should never let some unknown remote
-server generate your secret keys. “Not your keys, not your secret.”
-Anyone that has followed the advice to generate these keys on
-allkeysgenerator has been subject to two risks:</p>
-<p>Even without knowing the key weakness, it is irresponsible to
-recommend a site generating secret keys for users server-side.)</p>
-<p>Having shared the above and a bit extra with Lina, she found another
-text with longer keys. Moreover, she made the connection of this pattern
-to floating point rounding, and had a candidate for the underlying
-algorithm. Namely, the index of the m-th character of the
-n-th key is floor(a * n + b * m + x) mod 66,
-where a and b are constants, and
-x is re-rolled for every batch.</p>
-<p>The linear function explains the regular patterns found in the data.
-The value of b being slightly less than 34.5
-would explain the occasional slips, and the parameter a
-would explain the “fault lines”.</p>
-<p>A pair of values fitting many samples is
-(a, b) = (28.0707365, 34.48007). For
-dataset1.txt, a fitting x is
-65.0914. We can verify that this set of parameters
-reproduces dataset1.txt entirely:</p>
-<p>Several other samples cannot be reproduced with a single
-x. It is hypothesized that these were not generated as a
-single batch. Since the server was no longer online by the time this was
-discovered, there was no way to gather more data to check.</p>
-<p>The site gives the maximum number of bits as 4096. Evidently, it
-simply generates keys of 512 (which is 4096 / 8) characters
-each. How much entropy does it actually provide?</p>
-<p>Assuming that the algorithm is correct and that x is
-uniformly random in [0, 66], sampling gives…</p>
-<p>This is terrible. If each character from the 66 is generated
-uniformly, it takes merely 3 characters to beat that in terms
-of security. Literally keysmashing probably provides better security –
-but please don’t. The batch key generation is even worse, given that the
-keys are highly correlated.</p>
-<p>From GitHub and web search, it appears that the most popular use for
-these keys are as JWT secrets.
-This is very concerning, since these are used for authentication on the
-web. Being able to obtain the server-side JWT secret could allow an
-adversary to, for example, gain admin access by forging a JWT token. On
-YouTube, I have found at least two video tutorials on JWTs that
-recommend this site to generate the JWT secret. If a developer of a
-production website learned from one of these videos and used one of
-these keys as the JWT secret, that’s, pretty bad.</p>
-<p>Another popular use seems to be symmetric encryption keys. If an
-encrypted file uses one of these keys, it could be cracked in
-milliseconds or less.</p>
-<p>Since a cryptographic key of 15.2 bits of entropy does
-not provide any meaningful amount of security, any user relying on these
-keys for security should assume that they are already
-compromised. The keys should be replaced with locally and securely
-generated keys. Depending on the situation, investigation into whether
-unauthorized access has occurred may be prudent.</p>
-<p>According to the archived version on the Internet Archive,
-allkeysgenerator[.]com also generates other kinds of keys. The security
-of the other key types is unknown. However, it would probably be wise to
-assume that those are similarly insecure.</p>
-<p>The domain allkeysgenerator[.]com expired on 2026-06-18 and was
-drop-catched by an unknown party. As of writing, it appears to serve
-Russian-language advertisement unrelated to keys. My guess is that it
-was simply drop-catched to serve advertisement in hope of generating ad
-revenue.</p>
-<p>Since the site is down, there are some questions about
-allkeysgenerator[.]com that might never be answered. There are also
-other questions that would have been more easily answered had the site
-still be live.</p>
-<p>Thanks to Hoshino Lina (Mastodon, Website) for bringing this to, well,
-everyone’s attention, and for like half of the research.</p>
-<p>Thanks to these folks for review and suggestions on earlier versions
-of this article:</p>
+                <p>Have 30-200 Employees? Make $50k-$500k selling your data for AI Training.</p>
+<p>Have 30-200 Employees? Make $50k-$500k selling your data for AI Training.</p>
+<p>Stay up to date with AI tools, model releases, and developer workflows that matter.</p>
+<p>To prevent SQL injection in Node.js, keep SQL syntax fixed and send user-supplied values separately. In PostgreSQL's pg driver, pass a values array with $1-style placeholders. In mysql2, use execute() with ? placeholders. For a part of SQL that cannot be a bound value, such as a sort column, map user choices to a small set of SQL fragments you wrote yourself.</p>
+<p>These examples assume accountId comes from the authenticated session, not from a request parameter. The same binding pattern applies to strings, dates, and numbers after validating them for your application's needs.</p>
+<p>Do not quote placeholders inside the SQL string. The driver handles the bound values. Parameterization does not replace authorization: keep the account restriction in the query, and derive it from trusted session data.</p>
+<p>A value placeholder cannot stand in for a column name or the ASC or DESC keyword. When the UI offers sorting, make the request choose between fixed query fragments. Reject unsupported options before calling the database.</p>
+<p>The interpolation above is limited to two constants. For MySQL use the same mapping and a ? placeholder with execute(). Do not pass the incoming sort value through to the query even if it normally matches a column name.</p>
+<p>Validate the list's size and element types first. Set an upper bound appropriate for the endpoint, and handle an empty list without building a query. For PostgreSQL integer IDs, pass the validated array as one parameter using id = ANY($2::int[]) alongside your account filter. For MySQL, build one ? per list entry, join those placeholders with commas, and pass the actual IDs in the values array. Build the placeholder string from the list length, never the list's contents.</p>
+<p>Validation is still useful for business rules and query cost; it is not your SQL boundary. The boundary is fixed query syntax and separate bound values.</p>
+<p>Sharing our passion for building incredible internet things.</p>
+<p>Get the freshest news and resources for developers, designers and digital creators in your inbox each week</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dram.page/p/allkeysgenerator-weak/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.sitepoint.com/prevent-sql-injection-node-js-playbook/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
