@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Trader Joe&#x27;s Limited-Edition Holiday Treats Are Beloved By France</title>
+    <title>Durable Workflows With Temporal: Replacing Fragile Cron Chains in Order Processing</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9599.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,17 +15,98 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Trader Joe&#x27;s Limited-Edition Holiday Treats Are Beloved By France</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-16</p>
+        <h1>Durable Workflows With Temporal: Replacing Fragile Cron Chains in Order Processing</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-17</p>
         
         <div class="article-body">
-            <img src="https://www.foodrepublic.com/img/gallery/trader-joes-limited-edition-holiday-treats-are-beloved-by-france/l-intro-1797273959.jpg" alt="Trader Joe&#x27;s Limited-Edition Holiday Treats Are Beloved By France" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fl0edd6k10k5nu8qkif38.webp" alt="Durable Workflows With Temporal: Replacing Fragile Cron Chains in Order Processing" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://www.foodrepublic.com/img/gallery/trader-joes-limited-edition-holiday-treats-are-beloved-by-france/l-intro-1797273959.jpg" alt="Trader Joe's Limited-Edition Holiday Treats Are Beloved By France" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fl0edd6k10k5nu8qkif38.webp" alt="Durable Workflows With Temporal: Replacing Fragile Cron Chains in Order Processing" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Madeleines originate from the region of Lorraine, and they're easily recognized by their chic, shell-shaped form, which supposedly mimics the scallop shells carried by French pilgrims on their journeys to holy sites. They're also delicately sweet and often slightly citrusy in flavor, a combination that the French have adored for centuries (they're included on Food Republic's list of French desserts you should try once in your life for a reason).</p>
+                <p>Introduction
+Many B2B order pipelines grow the same way. A cron job picks up new orders every five minutes and reserves stock. Another job creates invoices for reserved orders. A third book shipment. Each job reads and writes a status column. When one step fails halfway, the order sits in a strange state until someone notices and runs a script.</p>
+<p>A durable workflow engine replaces that chain with a single piece of code that describes the whole process and resumes exactly where it stopped after a crash. Temporal is one of the most widely used options. This article shows how to model order processing as a temporal workflow, use activity retries for flaky integrations, and apply the saga pattern to undo earlier steps when a later one fails.</p>
+<p>Why Cron Chains Break
+Cron chains spread one business process across many jobs. Problems follow:</p>
+<p>No single place shows where an order is or why it stopped.</p>
+<p>Retries are ad hoc and often duplicate side effects.</p>
+<p>Timeouts and waits, such as "wait two days for payment," become extra tables and more cron jobs.</p>
+<p>Compensation, such as releasing stock when payment fails, is rarely implemented consistently.</p>
+<p>A workflow engine keeps the process state in its own durable history, so your code reads top to bottom like the business process.</p>
+<p>**Model the Order as a Workflow
+**With the Temporal Python SDK, a workflow is a class with a run method. Each external call is an activity:</p>
+<p>from datetime import timedelta
+from temporalio import workflow
+from temporalio.common import RetryPolicy
+RETRY = RetryPolicy(initial_interval=timedelta(seconds=5),
+                    backoff_coefficient=2.0, maximum_attempts=6)
+@workflow.defn
+class OrderWorkflow:
+    def __init__(self) -> None:
+        self.payment_confirmed = False
+    @workflow.signal
+    def payment_received(self) -> None:
+        self.payment_confirmed = True
+    @workflow.run
+    async def run(self, order_id: str) -> str:
+        await workflow.execute_activity("reserve_stock", order_id,
+            start_to_close_timeout=timedelta(seconds=30), retry_policy=RETRY)
+        try:
+            await workflow.wait_condition(lambda: self.payment_confirmed,
+                                          timeout=timedelta(days=2))
+        except TimeoutError:
+            await workflow.execute_activity("release_stock", order_id,
+                start_to_close_timeout=timedelta(seconds=30), retry_policy=RETRY)
+            return "cancelled_unpaid"
+        await workflow.execute_activity("create_invoice", order_id,
+            start_to_close_timeout=timedelta(seconds=60), retry_policy=RETRY)
+        await workflow.execute_activity("book_shipment", order_id,
+            start_to_close_timeout=timedelta(minutes=2), retry_policy=RETRY)
+        return "completed"</p>
+<p>Waiting two days for payment is one line. If the worker restarts during those two days, Temporal replays the history, and the workflow continues waiting without any custom table.</p>
+<p>Make Activities Idempotent
+Activities can run more than once, for example, if a worker crashes after the external call succeeds but before reporting completion. Pass a stable key to every external system:</p>
+<p>from temporalio import activity
+@activity.defn(name="create_invoice")
+async def create_invoice(order_id: str) -> str:
+    key = f"invoice:{order_id}"
+    existing = await billing.find_by_idempotency_key(key)
+    if existing:
+        return existing.id
+    return (await billing.create(order_id=order_id, idempotency_key=key)).id</p>
+<p>This is the same idempotency rule you already apply to webhooks and payment APIs, applied to every step.</p>
+<p>Compensate with the Saga Pattern
+When booking a shipment fails permanently, you may need to cancel the invoice and release stock. Track completed steps and undo them in reverse order:</p>
+<p>compensations = []
+try:
+    await run_step("reserve_stock", order_id); compensations.append("release_stock")
+    await run_step("create_invoice", order_id); compensations.append("cancel_invoice")
+    await run_step("book_shipment", order_id)
+except Exception:
+    for step in reversed(compensations):
+        await run_step(step, order_id)
+    raise</p>
+<p>The saga pattern makes the failure path explicit and testable, instead of hoping someone remembers to fix data by hand.</p>
+<p>Operate It Like Any Other Service
+Run Temporal Server yourself or use Temporal Cloud, keep workers stateless, and deploy them like any service, and version workflow code carefully because running workflows replays old history. Use the web UI to search workflows by order ID and see exactly which step is pending.</p>
+<p>Practical Examples: Real-World Use Cases
+Consider an Ahmedabad B2B ceramics supplier whose orders wait for advance payment by bank transfer. A workflow per order waits for the payment signal from the bank reconciliation service, releases stock automatically after two days, and books shipment the moment payment arrives. Operations staff stop maintaining a spreadsheet of "orders awaiting payment."</p>
+<p>Or picture a SaaS onboarding flow that provisions a tenant, configures SSO, and sends a welcome kit. When the courier API is down, activity retries handle it quietly for hours, and the onboarding team sees a clear "waiting on book_shipment" status instead of a silent failure.</p>
+<p>Calling external APIs directly from workflow code instead of activities.</p>
+<p>Writing activities that are not idempotent.</p>
+<p>Retrying permanent errors such as validation failures forever.</p>
+<p>Changing workflow code without versioning while old workflows are running.</p>
+<p>Skipping compensation logic because "it rarely fails."</p>
+<p>Conclusion
+A durable workflow engine turns fragile cron chains into readable, recoverable code. With Temporal, activity retries and the saga pattern, order processing survives crashes, waits for days without extra tables, and fails in ways your team can understand and fix.</p>
+<p>Automate Order Workflows With Parallaxis
+Parallaxis designs and builds workflow automation for B2B operations, from order processing to approvals, on proven engines like Temporal. Learn more at parallaxis.in.</p>
+<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
+<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
+<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
+<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.foodrepublic.com/2345648/trader-joes-limited-edition-holiday-treats-beloved-france-gingerbread-madeleine/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/parallaxis_innovatio/durable-workflows-with-temporal-replacing-fragile-cron-chains-in-order-processing-21kg" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

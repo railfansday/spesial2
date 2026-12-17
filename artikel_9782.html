@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Even old CPUs are fast. Stop assuming cryptography is expensive</title>
+    <title>Introducing AnySpeechRecognizer and AnyDecisionModel: Open Models for Speech and Decisions on Apple Platforms</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9782.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,64 +15,255 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Even old CPUs are fast. Stop assuming cryptography is expensive</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-16</p>
+        <h1>Introducing AnySpeechRecognizer and AnyDecisionModel: Open Models for Speech and Decisions on Apple Platforms</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-17</p>
         
         <div class="article-body">
+            <img src="https://huggingface.co/blog/assets/anydecisionmodel/banner.png" alt="Introducing AnySpeechRecognizer and AnyDecisionModel: Open Models for Speech and Decisions on Apple Platforms" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/anydecisionmodel/banner.png" alt="Introducing AnySpeechRecognizer and AnyDecisionModel: Open Models for Speech and Decisions on Apple Platforms" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>I recently came across an article by Sylvain Kerkour entitled Modern CPUs are fast, don't listen to cryptographic advice from 2015. The premise is straightforward: modern processors are sufficiently powerful that some of the traditional performance arguments against stronger cryptography no longer hold water.</p>
-<p>The author provides a handful of benchmarks to support his argument. Interesting stuff, but it made me wonder: how modern does a modern CPU actually need to be?</p>
-<p>As it happens, I have a reasonably powerful yet almost ancient workstation under my desk. So I decided to run a few benchmarks of my own.</p>
-<p>The machine is an tiny little black box sitting under my desk, with the following specifications:</p>
-<p>The Xeon Gold 6134 was released in 2017. In other words, the silicon doing the heavy lifting will be a decade old in about a month.</p>
-<p>All the tests were performed using the standard openssl speed command. No custom compilation, no exotic compiler flags, no GPU acceleration, no hand-crafted assembly. Just the version of OpenSSL supplied with the operating system.</p>
-<p>The results, in MB/s, on a single CPU core:</p>
-<p>Unlike Kerkour's x86 benchmark, where AES-256 actually came out slightly ahead of AES-128, my results show a measurable performance penalty, particularly for larger blocks. This is hardly surprising. AES-128 performs ten encryption rounds, whereas AES-256 performs fourteen. As the block size increases, the fixed overhead of each operation becomes relatively less significant, and the extra rounds become more apparent. Still, we are talking about nearly 3.7 gigabytes of authenticated encryption per second, on a single core of a processor released in 2017.</p>
-<p>Unless you are designing something with rather unusual throughput requirements, this is unlikely to be your bottleneck.</p>
-<p>Since my PC has sixteen physical cores and thirty-two hardware threads, it would be rude not to use them.</p>
-<p>Here are the aggregate results, again in MB/s:</p>
-<p>There is an interesting little subplot here concerning Hyper-Threading. The throughput improvement when going from sixteen to thirty-two workers is heavily dependent on the block size:</p>
-<p>With larger blocks, the physical cores are presumably already keeping their relevant execution units sufficiently busy, leaving progressively less room for simultaneous multithreading to improve things. I did not explicitly pin the workers to individual physical cores, so this is not a controlled SMT experiment, but the pattern is quite pronounced.</p>
-<p>The headline figure is nevertheless rather amusing: 56.3 GB/s of AES-256-GCM throughput.</p>
-<p>That's roughly 450 gigabits per second. At that rate, encrypting a terabyte of data would take less than eighteen seconds.</p>
-<p>My storage subsystem would have a few things to say about it, as would the memory subsystem and whatever application was orchestrating the whole operation. OpenSSL is repeatedly processing relatively small buffers, not streaming terabytes of actual data. Which, incidentally, is precisely the point. In many real-world scenarios, something else becomes the bottleneck long before cryptography does.</p>
-<p>This is where things start getting slightly counterintuitive.</p>
-<p>Interesting! On this particular combination of hardware and software, P-521 is actually faster than P-384 when performing an ECDH shared secret derivation. We go from approximately 192 bits of classical security to approximately 256 bits, and the CPU rewards us by finishing the operation sooner.</p>
-<p>One possible contributing factor is the rather elegant mathematical structure of the prime underlying P-521:</p>
-<p>This is a Mersenne prime. Modular reduction with such a prime can be implemented particularly efficiently. P-384 also uses a prime designed to facilitate efficient arithmetic, although its structure is somewhat more complicated. Without examining and profiling the actual OpenSSL implementation, I cannot establish exactly what causes the performance inversion. But at least I can measure it.</p>
-<p>Out of curiosity, I extended the benchmark to include a few other popular curves.</p>
-<p>Note: a second benchmark confirmed the earlier result, with less than 2% variation for either P-384 or P-521.</p>
-<p>Poor old P-384 finds itself in a rather unfortunate position. Both X448 and P-521 offer higher theoretical classical security while outperforming it on my machine. X25519, meanwhile, is ridiculously fast. The relationship between cryptographic strength and computational cost is clearly not a particularly straightforward one. The mathematical design of an algorithm and the quality of its implementation matter at least as much as the size of its parameters.</p>
-<p>I must admit that, before running the next benchmark, I had a vague assumption that post-quantum cryptography would be computationally expensive. I had never actually measured it, which, considering the subject of this article, is slightly embarrassing.</p>
-<p>OpenSSL supports ML-KEM, a lattice-based key encapsulation mechanism standardised by NIST in 2024, in three parameter sets.</p>
-<p>Those numbers are considerably larger than I expected.</p>
-<p>Now, comparing ECDH with ML-KEM is not entirely straightforward. They are different cryptographic mechanisms, involving different operations on either side of the connection.</p>
-<p>However, we can compare the combined CPU time required for all three ML-KEM operations against the time required for just one ECDH shared secret derivation.</p>
-<p>Note that this comparison is deliberately generous to classical cryptography. It excludes ECDH key generation and the shared secret derivation that must be performed by the other participant. And yet, even under these conditions, the strongest variant of ML-KEM outperforms P-384, P-521 and X448. My almost ten-year-old CPU can generate an ML-KEM-1024 key pair, encapsulate a shared secret and decapsulate it in roughly one five-thousandth of a second of combined CPU time.</p>
-<p>So much for computationally expensive post-quantum cryptography.</p>
-<p>The price we pay for ML-KEM becomes more apparent when we look at the amount of data being exchanged.</p>
-<p>An X25519 public key, by comparison, occupies a grand total of 32 bytes.</p>
-<p>This is where things like network latency, packet fragmentation, MTU limits, memory requirements and protocol design enter the picture. The CPU may be perfectly happy with the new algorithms, but the rest of the infrastructure still needs to accommodate them. There are also considerations around interoperability, implementation maturity, side-channel resistance and certification. And, of course, benchmarking key encapsulation tells us nothing about the performance of post-quantum digital signatures. Nor should we confuse larger elliptic curves with quantum resistance. A sufficiently capable quantum computer running Shor's algorithm would threaten P-521 just as fundamentally as it would threaten P-256.</p>
-<p>Cryptography is a complicated business, and a few performance benchmarks are not sufficient grounds for making sweeping architectural decisions. They are, however, quite sufficient grounds for questioning some old assumptions.</p>
-<p>Imagine a hybrid key establishment mechanism combining X25519 and ML-KEM-768 for maximum resilience. Based on above benchmarks, the combined CPU time across both participants would look roughly like this:</p>
-<p>This is not a complete handshake benchmark. It excludes X25519 key generation, authentication, key derivation and other protocol overheads. Nevertheless, we are talking about a fraction of a millisecond of CPU time for the listed cryptographic operations. Compare that with the time it takes a packet to travel from Ireland to a server somewhere in continental Europe. Or the time it takes a typical web application to execute a database query.</p>
-<p>Suddenly, the cryptography doesn't look particularly expensive.</p>
-<p>Kerkour's article argues that modern CPUs are fast and that cryptographic advice from 2015 deserves revisiting. I'd go one step further: even some decidedly unmodern CPUs are fast enough to make many of those historical performance considerations largely irrelevant. My workstation, based on processors released in 2017, can perform authenticated AES-256 encryption at over 56 GB/s, derive thousands of elliptic curve shared secrets per second per core, and perform tens of thousands of individual post-quantum cryptographic operations per second per core.</p>
-<p>Stronger cryptography is not always slower. Post-quantum cryptography is not necessarily computationally expensive. And the fastest algorithm is not necessarily the one with the smallest parameters.</p>
-<p>None of this means that we should blindly choose the largest available cryptographic parameters. AES-128 and X25519 remain perfectly sensible choices in many contexts. Security, compatibility, bandwidth, implementation quality and the actual threat model all deserve consideration. But if CPU performance is your principal argument against stronger cryptography, perhaps it's worth spending five minutes with openssl speed before making that argument.</p>
-<p>Spodobało się? Być może warto przeczytać:</p>
-<p>Jeżeli chcesz do komentarza wstawić kod, użyj składni:
-[code]
-tutaj wstaw
-swój kod
-[/code]
-
-Jeżeli zrobisz literówkę lub zmienisz zdanie, możesz edytować komentarz po jego zatwierdzeniu.</p>
+                <p>Language models can do a lot.
+They write, summarize, translate, and call tools.
+But they're only a small part of what machine learning can do.</p>
+<p>Say a customer calls your support line.
+First, you want to know what they said (speech recognition).
+Then, you want to decide where to send them (decision).
+You could hand both to a language model,
+but there are models built for each that are
+better, faster, and less expensive.</p>
+<p>In our AnyLanguageModel 1.0 recap,
+we looked at a year of local and hosted models in Swift.
+With AnyLanguageModel and swift-huggingface now on their 1.x releases,
+we're extending the same approach to speech and decisions:
+familiar Swift APIs with a choice of model.</p>
+<p>Both packages can download open models from the Hugging Face Hub
+and run them on device.</p>
+<p>Computers have been transcribing speech for decades,
+and in the past few years, they've gotten very good at it.
+Apple platforms already have an API for it.
+macOS 26 and iOS 26 introduced SpeechAnalyzer,
+Apple's new speech-to-text API.
+You add modules such as SpeechTranscriber and SpeechDetector to an analyzer,
+give it a file or a stream of audio buffers,
+and read results from async sequences as they arrive.
+AssetInventory installs the models,
+so your app decides when downloads happen.</p>
+<p>It's a well-designed API,
+but the only engine behind it is Apple's.
+AnySpeechRecognizer keeps the API and lets you choose the engine:</p>
+<p>The package mirrors SpeechAnalyzer, SpeechTranscriber, DictationTranscriber,
+SpeechDetector, and AssetInventory,
+with Apple's Speech framework as the default engine.
+If your code uses that shared API, changing the import is enough.
+To use Parakeet instead,
+change only how you create the transcriber:</p>
+<p>The steps for installing assets, running the analyzer,
+and reading results stay the same.
+The README
+has a complete example
+and lists the differences
+from Apple's framework.</p>
+<p>Parakeet v3 is NVIDIA's Parakeet TDT 0.6B v3.
+It's a polyglot:
+it recognizes 25 European languages and works out which one it's hearing,
+so you don't pass a locale.</p>
+<p>Parakeet Ultra is Moondream's post-trained take on v3.
+It was more accurate in most of our measurements.</p>
+<p>Parakeet Unified is NVIDIA's
+English-only Parakeet.</p>
+<p>All three Parakeets run on the package's own Core ML runtime,
+which supports file and live input, volatile results, word timing,
+and word confidence.</p>
+<p>Qwen3-ASR is Alibaba's speech model,
+in 0.6B
+and 1.7B sizes.
+It recognizes 30 languages and 22 Chinese dialects,
+including Mandarin, Cantonese, Japanese, and Korean, which Parakeet doesn't cover.
+It detects the language automatically, or you can set one:</p>
+<p>Qwen3-ASR gives one final result for each segment of up to 40 seconds,
+without volatile results, word timing, or confidence.
+It runs on the GPU and is slower than Parakeet,
+so it's better suited to transcribing files than live input.</p>
+<p>To add another engine, implement SpeechRecognitionModel for its configuration
+and SpeechRecognitionExecutor for one module's session.
+The README includes a small provider
+that reports placeholder text to help you get started.</p>
+<p>To run these models in apps,
+we converted them to Core ML and published them on the Hub:</p>
+<p>Each repository records its source checkpoint
+and a checksum for every file,
+and the package pins it to a fixed revision.
+The Parakeet repositories add an 8-second encoder for live input,
+which cuts live analysis time by about a third
+at the cost of a somewhat higher word error rate.
+The repository also has the conversion workflows,
+most of which follow FluidInference's mobius scripts,
+and checks each conversion against the original model.</p>
+<p>Downloads happen only when your app asks for them:
+about 600 MB for each Parakeet, plus about 590 MB for the live encoder,
+0.9 to 2.4 GB for Qwen3-ASR, and about 250 MB for Sortformer.
+Files go in the standard Hugging Face cache,
+so a Mac app outside the sandbox shares them with Python and other Hugging Face tools.</p>
+<p>When you transcribe a conversation,
+you often want to know who said what.
+That's speaker diarization,
+and Apple's Speech framework doesn't have a module for it,
+so AnySpeechRecognizer adds one.
+SpeakerDiarizer runs NVIDIA's
+Streaming Sortformer
+on Core ML alongside an Apple or Parakeet transcriber,
+on the same timeline:</p>
+<p>The diarizer tracks up to four speakers,
+even when they talk over each other.
+A SpeakerTimeline collects its results
+and attributes each timed word to a speaker,
+so you can print a transcript by speaker turn.
+Like image support in AnyLanguageModel,
+this goes beyond what Apple's API offers today.</p>
+<p>The diarizer uses Sortformer v2 by default.
+You can also choose v2.1,
+which NVIDIA trained with more meeting data
+and which was more accurate on meetings in our measurements, too.</p>
+<p>We measured the package with its hear command-line tool
+on an M4 Max Mac Studio with macOS 27.0.1.
+Here are the word error rates on LibriSpeech files of 3 to 8 minutes:</p>
+<p>Parakeet transcribes an hour of audio
+in about 20 to 40 seconds from a file,
+or about 1.5 to 2.5 minutes live,
+with about 100 MB of memory once Core ML has compiled the model.
+Qwen3-ASR is much slower and needs a few gigabytes of memory.
+Meetings are hard for everyone:
+on AMI recordings, where people talk over each other,
+every engine we tested had a word error rate above 23%.</p>
+<p>These numbers come from one machine and a few datasets,
+so measure with your own hardware and audio.
+hear evaluate works on your own files,
+and the repository's natural-speech-eval.py tool
+reproduces these measurements.
+So far, we've tested only on macOS 27, not on an iPhone.</p>
+<p>Next, we'd like to add more engines, including Core AI on macOS 27 and iOS 27.</p>
+<p>AnyDecisionModel is a different story.
+There's no Apple framework to map onto,
+and decision models aren't new, exactly.</p>
+<p>It's only a decision model if it comes from the Décision region of France;
+otherwise, it's sparkling zero-shot classification.</p>
+<p>What's new is the name, a lot of hype,
+and a crop of models trained to make decisions.
+We think that's where things are going,
+so we wanted a Swift API that's ready for them.</p>
+<p>Apps often ask language models to make decisions.
+Is this message urgent?
+Which team should handle this ticket?
+How frustrated is this customer?
+The usual approach is to prompt a language model
+and parse the text that it generates.
+That gives you one answer,
+but doesn't show the probabilities it assigned to the alternatives.</p>
+<p>Here's what a decision looks like in Swift:</p>
+<p>urgent is a Double.
+team is a Choice<Department> containing the selected case,
+a probability for each option, and a confidence value.
+anger is a Score containing the expected level,
+a probability for each level, and a confidence value.
+Because Department conforms to Choosable,
+team.value is a Department that you can use in an exhaustive switch.</p>
+<p>If you've used Foundation Models or AnyLanguageModel,
+the model-and-session pattern will look familiar.
+A DecisionSession holds a single state, which can be text or JSON,
+and every question is about that state.
+Questions are independent:
+an answer never becomes input to a later question.
+To ask several questions at once,
+pass them to decide(_:) as a batch.</p>
+<p>For each question, the MLX backend builds a prompt
+with a one-token label for each allowed answer,
+then reads the probability of each label from one forward pass.</p>
+<p>Emoji Magnet is a macOS app with a text field above a pile of 343 emoji.
+Type a phrase, such as "things you wear",
+and the emoji that match rise out of the pile.
+Refine it to "things you wear in winter",
+and the emoji that no longer match fall back.</p>
+<p>The app has no built-in keyword rules;
+the model decides everything at inference time.
+When you pause typing, it asks the model one yes-or-no question for each emoji,
+for example:</p>
+<p>The session's state holds the phrase.
+The demo above uses the hosted Jev backend,
+which answers all 343 questions in one request,
+so the emoji settle in about half a second for each phrase.
+Without a TYPESAFE_AI_API_KEY, the app runs Qwen3 4B on your Mac with the MLX backend.
+That backend uses prefix caching to evaluate the state once,
+then answers 16 questions per forward pass.
+On an M4 Max, a group of 16 takes about 0.45 seconds after the model loads.
+A full pass over all 343 emoji takes about 10 seconds,
+and each group's results appear as soon as they arrive.</p>
+<p>Emoji Magnet is in the AnyDecisionModel-Examples repository.</p>
+<p>Reading next-token probabilities works with general-purpose language models,
+but those models weren't trained to make decisions.
+Cloudflare's Clef models
+are an example of a newer approach:
+a model with a trained decision head
+that turns a state and a schema of typed questions into decisions,
+returning probabilities for all allowed options across the questions
+in one forward pass.
+Clef-Flash is the 9B variant.</p>
+<p>AnyDecisionModel runs Clef-Flash on a Mac with MLX:</p>
+<p>You use the same sessions and questions,
+but MLXHeadDecisionModel reads each decision from Clef's trained decision head
+instead of from next-token probabilities.
+The 4-bit model is a 6.2 GB download,
+and its model card recommends a Mac with at least 16 GB of memory.
+Clef can read images and video,
+but this backend accepts only text and JSON states.</p>
+<p>Raw probabilities from language models are often overconfident.
+The local backends accept a Calibration,
+which applies a temperature to every answer and a bias to yes-or-no answers.
+Use separate datasets to fit the calibration and evaluate the results.</p>
+<p>Language models can also favor an option because of its position in a list.
+On the MLX, Core AI, and llama.cpp next-token backends,
+turn on rotationDebiasing to ask a choice question
+once for each rotation of the options and average the probabilities.
+That costs one prompt evaluation per rotation.</p>
+<p>Each local choice and score also includes a confidence value
+based on the entropy of its probabilities.
+It measures how concentrated the probabilities are,
+not whether the answer is right,
+so check the error rate on your own data before you pick a threshold.
+The next-token backends' diagnostics report how much probability
+the model assigned to the allowed answers.
+A low value means it assigned most of the probability elsewhere.</p>
+<p>The next-token backends label answers "yes" and "no", A to Z, or 0 to 9,
+so a choice can have at most 26 options, and a score at most 10 levels.
+Decision heads have no such limit.</p>
+<p>Like AnyLanguageModel, the package uses Swift package traits.
+Without traits, it has no third-party dependencies.
+You get the core types and the Jev and Ollama backends,
+which also build on Linux.
+Enable the MLX, CoreAI, or Llama trait for the local backends.</p>
+<p>Both packages require Swift 6.2 or later and macOS 26 or iOS 26 or later.
+The Parakeet and Sortformer runtimes and the MLX backend require Apple silicon.
+AnyDecisionModel's MLX build tasks use Xcode's Swift 6.4 or later
+and the Metal toolchain; Core AI requires Xcode 27 and an OS 27 runtime.</p>
+<p>For now, AnyDecisionModel's CoreAI trait can't be combined with AnySpeechRecognizer,
+because coreai-kit 0.7.3 requires swift-huggingface below 1.0
+and AnySpeechRecognizer requires 1.x.</p>
+<p>Each README has more examples and details about requirements and backends.
+AnySpeechRecognizer also includes a command-line tool, hear,
+that transcribes local files, labels their speakers, and evaluates the results.
+Every hear command requires --backend apple, --backend parakeet, or --backend qwen;
+run hear prepare with the same backend and model options before analysis
+to install the needed assets.</p>
+<p>Try them in your apps and tell us what works and what doesn't.
+Issues and pull requests are welcome on both repositories.</p>
+<p>Thanks to NVIDIA for Parakeet, Sortformer, and NeMo, to Moondream for Parakeet Ultra,
+to FluidInference, whose FluidAudio and mobius projects
+documented the conventions that the Parakeet runtime and the Core ML conversions follow,
+to Cloudflare for Clef,
+and to everyone who contributed to AnyLanguageModel,
+whose patterns both packages borrow.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://xpil.eu/even-old-cpus-are-fast-stop-assuming-cryptography-is-expensive/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://huggingface.co/blog/anydecisionmodel" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

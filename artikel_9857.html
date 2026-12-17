@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>When OCaml can be &quot;faster&quot; than C in another virtual memory space</title>
+    <title>tokenizers v1: encode, decode and scaling, measured</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9857.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,149 +15,54 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>When OCaml can be &quot;faster&quot; than C in another virtual memory space</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-16</p>
+        <h1>tokenizers v1: encode, decode and scaling, measured</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-17</p>
         
         <div class="article-body">
+            <img src="https://huggingface.co/blog/assets/tokenizers-v1/thumbnail.png" alt="tokenizers v1: encode, decode and scaling, measured" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/tokenizers-v1/thumbnail.png" alt="tokenizers v1: encode, decode and scaling, measured" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Solo5 is a project dating back to 2015 (even before I graduated with
-my engineering degree) which has, in its own way, helped to advance the field
-of unikernels within the IT industry. Other solutions, such as
-Unikraft, have emerged, but they do not deny their connection to
-this project. Since 2021, our cooperative has been continuing to maintain this
-excellent project and keeping track of the various developments in the field of
-virtualisation, whilst striving to uphold the project's philosophy: a library
-that is fairly simple, small and portable.</p>
-<p>It is therefore a project that has involved quite a few authors, maintainers
-and contributors, and we would like to take this opportunity to thank them all
-today. It is also the project that provides the framework for everything else
-(with regard to MirageOS and the development of our new
-unikernels).</p>
-<p>Within our cooperative, our preferred backend for Solo5 is the hvt backend.
-There are three main reasons why we prefer to use this backend (rather than
-VirtIO or Xen):</p>
-<p>It therefore becomes fairly straightforward to audit the unikernel (thanks to
-our infrastructure which verifies its reproducibility),
-its tender solo5-hvt, and the system's hypervisor. Solo5 has no dependencies
-(apart from what the host system provides) and its code is fairly simple. It's
-also fairly transparent to reboot a unikernel using Albatross or
-Aussi.</p>
-<p>However, this simplicity (both in design and in the code) has a drawback,
-particularly when it comes to the throughput of our unikernels. Indeed, Solo5
-offers two devices, one of which allows the unikernel to be connected to a
-tap interface.</p>
-<p>1: To give you a good idea, a unikernel running Solo5
-can respond to a ping in just 9 ms, whereas with Unikraft/SeaBIOS you have to
-wait around 85 ms (when the hypervisor exposes the TSC frequency, meaning that
-the Unikraft unikernel does not need to calibrate its TS clock).</p>
-<p>VirtIO has, however, opened up a new avenue by introducing virtqueues. The
-idea is simple: it involves creating a separate thread that handles the actual
-I/O on a queue shared with the unikernel. In this way, the unikernel does not
-incur the cost of the syscall, having already incurred the cost of the
-hypercall. Indeed, in the initial design of Solo5, the idea is that a hypercall
-necessarily involves the associated syscall. It is often said that the
-bottleneck of an executable is its use of syscalls (if, for example, the most
-costly operation for your HTTP server is not write(3P), then there is still
-room for optimisation).</p>
-<p>The same applies to unikernels, except that you pay not only for the syscall
-but also for the hypercall. This involves an indirect step in execution, which
-means exiting the unikernel to enter into the tender's code and thus execute
-the associated system call. After that, you know the rest: we pay the price for
-the indirection between the tender (a simple executable) and the host kernel,
-and we have to retrace our steps in the opposite direction.</p>
-<p>As this Cloudflare article points out, the tap interface has the
-disadvantage of significantly slowing down the throughput of a virtualised
-system (whether it is a full system such as Linux or a unikernel). There are
-therefore several techniques for attempting to resolve this issue (without,
-however, achieving the same performance level as a simple executable; but one
-must bear in mind the cost of virtualisation and the containment of the
-unikernel).</p>
-<p>So we adopted this virtqueues design (you just need to ensure that the shared
-queue can be accessed by two processes running in parallel). This enabled us to
-improve throughput:</p>
-<p>The work on the net-ring is available here:</p>
-<p>The other approach is no more difficult, but involves several levels. According
-to the Cloudflare article, it is possible to offload certain calculations to
-the host (and probably to the physical network interface). The best-known
-example is the calculation of the TCP checksum, which is, admittedly, necessary
-but fairly simple2.</p>
-<p>Another aspect is segmentation. For those who are not aware, TCP packets need
-to be split according to the maximum segment size (MSS, usually 1460 bytes).
-Here too, this splitting can be delegated, and the unikernel can send as well
-as receive super segments (in which case reception is aggregated into one).</p>
-<p>This time, the work (and this is perhaps its main complexity) is spread across
-several levels (and libraries) as it specifically concerns the TCP protocol (we
-therefore have to handle Ethernet frames as well as the IP protocol):</p>
-<p>2: That reminds me of a peculiarity of mirage-tcpip,
-which (even today) does not verify the checksum. The reason was precisely the
-offload (which hasn't been implemented): that's what you call putting the cart
-before the horse (it also allows us to feed a unikernel with corrupted
-packets)!</p>
-<p>Benchmarking and comparison are always quite a challenging task, as it is
-always difficult to contextualise the test in such a way as to obtain the
-expected metrics whilst ensuring it is reproducible. It is also a matter of
-making a fair comparison, which means taking into account the specific
-characteristics of both systems and re-contextualising them.</p>
-<p>In this case, here is a comparison with Unikraft/lwIP and iperf3:</p>
-<p>There really is a virtual space where OCaml is faster than C! More seriously,
-the difference is particularly noticeable when writing packets, and that's
-because Unikraft's lwIP glue does not use TSO (although its virtio driver
-supports it).</p>
-<p>Another difference lies in the design itself and what Unikraft offers (as
-opposed to what Solo5 does not). There is a vhost-net option
-which moves the famous I/O thread introduced in our first enhancement into the
-host kernel space: in other words, the usual separation between the application
-side and the kernel is much less pronounced, which allows this thread to
-directly manipulate kernel structures in order to send and receive packets.</p>
-<p>It is clear that the closer you get to the host system, the higher the
-throughput. It should also be noted that more code has privileged access to the
-kernel space (which is not the case with Solo5, where only the hypervisor is
-trusted). This is also a feature specific to the Linux kernel that is not
-necessarily found on other systems (such as OpenBSD, which favours strict
-isolation).</p>
-<p>For the sake of transparency, here is the Kraftfile file used to create our
-unikernel.</p>
-<p>And here's how to compile and run the unikernel:</p>
-<p>On the other hand, our OCaml implementation of iperf3 is available
-here. This is a unikernel based on our new design; you can download
-and build it as follows:</p>
-<p>From a strategic perspective, given everything we've done for MirageOS and our
-new unikernels, it has always seemed more worthwhile to us to work on Solo5 and
-improve it than to switch to and integrate a new backend such as Unikraft.</p>
-<p>There are really two schools of thought when it comes to unikernels: one that
-involves providing a POSIX interface, which is what Unikraft (and
-rumprun before it) does, and another, more radical approach that
-involves cutting off the head of this separation between the application side
-and the kernel space, thereby forming a unikernel! This is certainly a little
-more revolutionary. Please don't get me wrong, I'm not criticising Unikraft's
-approach here, and I even think synergy is possible (since Unikraft has already
-incorporated code from Solo5 and we've already incorporated code from
-Unikraft!). But in terms of what we've always envisaged for MirageOS and our
-unikernels, it seems that Solo5 is still more in line with our objectives.</p>
-<p>It was true that Solo5 was lagging behind on throughput. But that is precisely
-why, from a strategic point of view, it was perhaps more worthwhile to focus
-our efforts on improving it rather than offering a new backend for unikernels
-in OCaml.</p>
-<p>Perhaps the next step will be to have multiple cores in Solo5 ;) !</p>
-<p>We are delighted with the performance gains these various features deliver; our
-throughput has increased almost tenfold! We will therefore now be
-experimenting a little further with our existing unikernels, and in particular
-looking into USO (UDP Segmentation Offload) and how our unikernels handle the
-WireGuard protocol for instance.</p>
-<p>The improvement can be seen in large transfers, such as a large HTML file sent
-via HTTP. However, there are still other limitations, such as the number of
-connections the unikernel can handle concurrently, depending on the memory
-allocated to it.</p>
-<p>Since the code is now in place, our virtio backend could also benefit from
-this, as could Xen, as both can configure the network device with offload
-options. Contributions are welcome.</p>
-<p>But it is precisely the fact that we are full-stack that has enabled us to
-add these features.</p>
+                <p>The tokenizer has not historically been the bottleneck within ML workflows. Compute-wise, tokenization is light compared to the heavy modeling happening in the rest of the pipeline. Yet, in some cases, it has rapidly become key to accelerating (or slowing down) your machine learning work.</p>
+<p>As models become faster and workloads scale, that balance begins to shift. Training on massive datasets, serving many concurrent requests, or repeatedly processing long inputs can put enough pressure on the tokenizer that it starves the model of data.</p>
+<p>This is why we have chosen to heavily focus on performance for the upcoming version 1 of tokenizers. Tokenization should be light and should scale with your workflow. Your GPUs should never sit idle waiting for the CPU to complete its tokenization.</p>
+<p>In this article, we look at what makes v1 faster than v0.23, often by tens of times.</p>
+<p>This work was entirely possible thanks to the rest of the ecosystem. Tokenization is a very active area of open source work, and libraries such as gigatoken, tiktoken, kitoken, tokie, fastokens, wordchipper and ai-tokenizer, as well as many others, have each pushed on what a fast tokenizer can be. We read that work, and several of the ideas below reached us because another project showed they were worth trying.</p>
+<p>Before this refactor, tokenizers was nowhere near the performance it could have had, so contributing to it may not have seemed worth it. With this refactor, we hope to make clear that we intend tokenizers to be a library worth contributing to.</p>
+<p>We also thank IBM, NVIDIA, and the ExecuTorch team for contributing patches and helping us test across a wide range of hardware to broaden platform support.</p>
+<p>We showcase results for the release candidate of tokenizers v1 against other widely used alternatives. We go over single-threaded, multi-threaded, scaling across threads, per-model comparison, per-language comparison, latency, decoding throughput, memory heap, as well as crate size.</p>
+<p>We run this from the tokbench repository, and add a command to rerun the benchmarks on your hardware if you would like to do so.</p>
+<p>v1 will produce the same token IDs as v0.23. The goal was to preserve the output, the API, the vocabulary and the merge ranks, and improve everything that can be improved. That includes breadth. The library stays general across tokenizer families rather than specialising on BPE, so v1 loads everything v0.23 loaded.</p>
+<p>A tokenizer converts text into the list of integers a model reads. tokenizers runs that conversion in four stages. Normalization applies operations such as lowercasing or Unicode normalization to the raw text. Pre-tokenization splits the text into smaller pieces called pre-tokens. The model turns each pre-token into tokens and maps them to IDs in its vocabulary. Post-processing adds any special tokens the model expects.</p>
+<p>The model stage is where most of the work described here happens. Eight of the ten model families measured in this article use byte pair encoding, or BPE. BPE starts from the bytes of a pre-token and repeatedly joins the highest ranked adjacent pair until no ranked pair remains. The ranking is learned when the tokenizer is trained and ships with it, so the same text always produces the same IDs. A merge never crosses a pre-token boundary. The other two families use WordPiece and Unigram, the two other model types the library supports.</p>
+<p>The tokenization pipeline page documents the four stages. Tokenization algorithms documents BPE, WordPiece and Unigram.</p>
+<p>Each stage was worked on. These are the changes that mattered:</p>
+<p>BPE models use a regular expression to split the input text into smaller, easier to process chunks called pre-tokens. Merges happen inside a pre-token and never across the boundary between two of them, so this split decides what the rest of the pipeline sees.</p>
+<p>That regular expression is a fixed parameter of the model. It ships with the tokenizer and never changes at runtime, so there is no need for a general-purpose regex engine to interpret it on every encode. An equivalent splitting function can be written by hand, once, for the pattern a given model actually uses.</p>
+<p>A hand-written function can then use the SIMD instructions (single instruction, multiple data) of a modern CPU, which apply one operation to many bytes at once and suit UTF-8 text well. bitcannon views the input's bytes as parallel streams of bits, so boundaries fall out of boolean operations across whole registers instead of a scan that advances one character at a time. It decides 64 bytes per register operation. The same idea drives Parabix for text processing and simdjson for JSON.</p>
+<p>This depends on recognising the pattern. A handful of grammars cover most byte-level BPE models, and a tokenizer whose pattern is not among them keeps the regex path and none of this speed-up. That is why the gains above vary as much as they do.</p>
+<p>Real text contains many repeated words. Because BPE always produces the same token IDs for a given pre-token, v1 can save the result after processing it once. A thread-local cache maps each pre-token's bytes to its token IDs, allowing later occurrences to skip the merge process.</p>
+<p>Naturally, as the input grows, the number of unique words can grow more slowly than the total number of words. Repeated words then account for an increasing share of the input. New words still appear, which accounts for the occasional misses in the animation below.</p>
+<p>Caching works best when the input contains repeated pre-tokens. Input with few repeated pre-tokens can pay for lookups without receiving many hits.</p>
+<p>The next major cost comes from the BPE merge loop. For each pre-token, the loop repeatedly finds the highest-priority adjacent pair and merges it. The previous implementation allocated new memory for every call and built a new priority queue for every pre-token.</p>
+<p>v1 reuses a scratch buffer owned by the caller, removing those repeated allocations. It stores symbols in a flat array and links adjacent symbols by their positions in that array, which makes updates during merging cheaper. It also processes a batch of pre-tokens in a single model call.</p>
+<p>Each candidate pair is also packed into a single 64-bit value, with the merge rank in the high bits. Comparing two candidates is then just comparing two integers, and "no merge here" is the largest possible value, so the loop finds its next merge without a branch.</p>
+<p>Small differences in benchmark design can produce large differences in tokenizer performance. We used the following rules to keep the comparison consistent across engines.</p>
+<p>Repeatedly encoding one document can be faster than encoding a stream of distinct documents on the same build. The first approach measures performance when the entire document is already represented in the cache. The second measures performance on new input while allowing previously seen pre-tokens to remain cached.</p>
+<p>Both conditions are sometimes described as "warm," even though they measure different workloads. Our headline results use distinct documents, and the complete corpus is too large to fit in the cache. Tokenizer benchmarks should identify which workload they use because the choice can dominate the result.</p>
+<p>Across the ten model families v1's encode path covers, it encodes text 3 to 30 times faster than v0.23 with one thread on an Apple M4 Max. The low end is t5-base, the high end gpt2. It scales at 76% of linear across eight workers. Throughout these changes, v1 produces exactly the same token IDs as the released library.</p>
+<p>The overall improvement comes from several changes working together: a hand-written splitter in place of a regex engine, a cache that answers a repeated word without merging it again, a merge loop that never touches the allocator, and one model call per batch of pre-tokens instead of one per pre-token. Each reduces the work done at a different point in the pipeline.</p>
+<p>The next priority is support for more model families. We will move additional models onto the new merge loop before 1.0.0. Once the release candidates stabilize, the next step will be bringing about the improvements within the transformers library and the rest of the ecosystem which depend on the tokenizers library.</p>
+<p>This post is generated from tokbench results and will be updated as support expands.</p>
+<p>A release candidate for v1 is on crates.io. The API you call is the one you already call, so the only thing that changes is which build you install.</p>
+<p>Training is behind a default-on feature that pulls a C++ dependency with it. If you only need to encode, turn it off to exclude the training implementation:</p>
+<p>Encoding is unchanged: same call, same ids.</p>
+<p>Every figure in this post was measured against this crate. The Python bindings wrap the same code and are built from bindings/python, but they add per-call overhead that none of these measurements include.</p>
+<p>The benchmarks in this post cover the completed release-candidate work listed first. The remaining sections show what is still required for 1.0.0 and what we plan to explore afterward.</p>
+<p>This work is in the Rust pre-release on crates.io:</p>
+<p>Will have to try it out. Data seems real good.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://blog.robur.coop/articles/2026-12-14-mnet-offload.html" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://huggingface.co/blog/tokenizers-v1" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

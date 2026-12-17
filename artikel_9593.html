@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Motionmallow</title>
+    <title>Consumer Lag, Backpressure and KEDA Autoscaling</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9593.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,24 +15,39 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Motionmallow</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-16</p>
+        <h1>Consumer Lag, Backpressure and KEDA Autoscaling</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-17</p>
         
         <div class="article-body">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fac8cq27bkmk18gqlaixy.png" alt="Consumer Lag, Backpressure and KEDA Autoscaling" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fac8cq27bkmk18gqlaixy.png" alt="Consumer Lag, Backpressure and KEDA Autoscaling" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p><p>
-            The video editor for people who hate editing
-          </p>
-          <p>
-            <a href="https://www.producthunt.com/products/motionmallow?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
-            |
-            <a href="https://www.producthunt.com/r/p/1356564?app_id=339">Link</a>
-          </p></p>
+                <p>Posted on Dec 17
+•
+Originally published at aloknecessary.in</p>
+<p>The queue held forty thousand messages. The Kubernetes dashboard showed the workers at 12% CPU. The Horizontal Pod Autoscaler did exactly what it was told — CPU was low, so no scaling happened. The workers were not busy computing. They were waiting on a payment gateway, sitting idle for most of every message while the backlog grew.</p>
+<p>The assumption that failed is "autoscale consumers like web servers." A web server's load arrives as requests that burn CPU in proportion. A message consumer's load is work waiting to be done, and the broker already knows how much of it there is. CPU measures how hard the pods are working. Lag measures how far behind they are. Those are different questions, and the second one is the one your users feel.</p>
+<p>Lag is the gap between what has been produced and what has been processed. Every broker exposes it differently:</p>
+<p>On Kafka, always look at lag per partition before looking at the total. Lag concentrated on one partition points to a hot key or stuck consumer — adding replicas cannot help. Lag spread evenly across all partitions is a genuine capacity problem, and scaling is the right response.</p>
+<p>Depth vs age: depth says how much work is waiting; age says how late you are. A queue of 10,000 messages that drains in five seconds is healthy. A queue of 50 messages whose oldest has waited an hour is not. Scale on depth (cheap and predictive), alert on age (what users experience).</p>
+<p>Autoscalers need a per-replica target — how much backlog one replica should own. Derive it from throughput and the wait you can tolerate:</p>
+<p>This is Little's Law applied to a queue. Measure per-replica throughput under realistic load — the number depends on downstream latency, not your code. This target maps directly to KEDA's queueLength (SQS), messageCount (Service Bus), or lagThreshold (Kafka).</p>
+<p>KEDA reads the broker directly through a scaler — for SQS it calls the queue attributes API itself, bypassing CloudWatch delay entirely.</p>
+<p>The behavior block is critical — HPA defaults can add four pods or double the count every 15 seconds, which is good for draining a backlog and harsh on whatever the consumers call downstream.</p>
+<p>allowIdleConsumers: "false" enforces the parallelism ceiling automatically — KEDA will not scale beyond partition count.</p>
+<p>Scaling consumers raises load on everything they call. Twenty replicas each holding ten database connections means two hundred connections — the autoscaler just turned a slow queue into an outage.</p>
+<p>A concrete example: database allows 100 connections, other services use 30, each replica holds a pool of 5. Ceiling = (100 − 30) / 5 = 14 replicas. Setting maxReplicaCount: 50 would not drain the queue faster — it would exhaust connections and fail other services too.</p>
+<p>Scale-down kills in-flight work. On SIGTERM, stop pulling new messages, finish what is in flight, then exit. Set terminationGracePeriodSeconds higher than your longest handler:</p>
+<p>Timeouts must track latency under load, not at rest. SQS visibility timeout, Service Bus lock duration, and Kafka's max.poll.interval.ms are deadlines on how long a handler may hold a message. When a downstream slows under extra load, handler time grows, and a timeout tuned for the quiet case expires mid-processing — causing the broker to redeliver to another replica while the first is still working on it.</p>
+<p>Every Kafka replica change triggers a rebalance. An autoscaler that flaps produces a rebalance storm where the group spends more time rebalancing than consuming. Three defenses: the HPA behavior block (slow, stepwise changes), the cooperative-sticky assignor (moves only partitions that need to move), and static membership (group.instance.id) for workloads where restarts should not trigger reassignment.</p>
+<p>👉 Consumer Lag, Backpressure and KEDA Autoscaling — Full Article</p>
+<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
+<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
+<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
+<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.producthunt.com/products/motionmallow" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/aloknecessary/consumer-lag-backpressure-and-keda-autoscaling-f9m" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
