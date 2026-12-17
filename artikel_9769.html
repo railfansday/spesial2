@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Transformers Model Integration Contracts</title>
+    <title>Github Introduces Agent Host Protocol for Cross-Device AI Agent Sessions</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9769.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,142 +15,69 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Transformers Model Integration Contracts</h1>
+        <h1>Github Introduces Agent Host Protocol for Cross-Device AI Agent Sessions</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-17</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/transformers-mic/mic-logo.png" alt="Transformers Model Integration Contracts" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://res.infoq.com/news/2026/12/github-agent-host-protocol/en/card_header_image/generatedCard-1796364294672.jpg" alt="Github Introduces Agent Host Protocol for Cross-Device AI Agent Sessions" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/transformers-mic/mic-logo.png" alt="Transformers Model Integration Contracts" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://res.infoq.com/news/2026/12/github-agent-host-protocol/en/card_header_image/generatedCard-1796364294672.jpg" alt="Github Introduces Agent Host Protocol for Cross-Device AI Agent Sessions" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>On July 30, 2026, Transformers enabled PyTorch's scaled dot-product attention
-(SDPA) for T5. As a side effect, UMT5's decoder could attend to future tokens.
-During training, it could peek at the answer it was supposed to predict.
-Nothing crashed, and the bug stayed in main for almost two months.</p>
-<p>When we later replayed those commits, a small UMT5 model running on CPU flagged
-it on every one of them. This post is about that model and the tests built
-around it.</p>
-<p>Transformers supports over 750
-model types, and its test suite is big: 88,000+ CPU tests on main, plus
-200,000+ GPU tests in a daily run. Model tests are only part of it: we also
-test pipelines, training, distributed execution, quantization and attention
-kernels.</p>
-<p>The integration tests load real checkpoints and exercise the model's API on
-real hardware. Running all of that on every PR would mean keeping a lot of GPUs
-busy all day long, which isn't practical. By the time a scheduled run finds a
-regression, it may already be in main.</p>
-<p>Our approach is to shrink the model instead. We build a fixture: a small
-model made from the real checkpoint's configuration, with fewer and narrower
-layers but every kind of layer it has, and its tokenizer and processor files
-unchanged. It is published once, then reused. We run "fast integration tests"
-against it on a cheap CPU runner. In our
-CPU study,
-the experimental UMT5 fixture used 66 MB of weights; the source checkpoint
-is 1,227 MB.</p>
-<p>This also covers very large models: some don't fit on our standard GPU
-runners, but their fixtures run on CPU.</p>
-<p>Model integrators already build tiny test models (Transformers' tiny-random-*
-checkpoints). We wanted a common recipe, and
-checks that go beyond loading the model and running a forward pass. The UMT5
-bug would have passed a forward pass just fine.</p>
-<p>Fixtures won't replace full integration tests, but on PRs they give us a
-chance to catch bugs before they reach main.</p>
-<p>transformers-mic is a proposed
-standard for packaging these tests. A Model Integration Contract (MIC) has
-three parts:</p>
-<p>The contract holds if running the usage path on the fixture still produces the
-baselines.</p>
-<p>A contract covers an architecture and a usage path, not a single checkpoint:
-compatible checkpoints can share a fixture, while each keeps its own expected
-results. We publish them in huggingface-mic.</p>
-<p>For example, the SmolLM contract generates from prompts such as "The capital
-of France is" and compares its token IDs with a recorded answer. After loading
-the model and tokenizer, the generation code is, simplified to one prompt:</p>
-<p>It also compares training loss, checks that gradients are finite and verifies
-that an optimizer step changes the weights. See the full
-usage.md.</p>
-<p>A fleet dataset
-on the Hub pins each MIC to a frozen revision, along with the package versions
-used to record its baselines. Each CI run records the fleet revision it
-used, so we can reproduce it later.</p>
-<p>On a PR, we pick MICs based on the files the patch changes.</p>
-<p>We replayed frozen MICs over five months of Transformers commits. The small
-UMT5 fixture flagged the regression from its introduction on July 30, 2026
-until its fix on September 28.
-Label log-probabilities differed from the reviewed baseline by 1.22 and training
-loss by about 0.20.</p>
-<p>One detail mattered: the contract used SDPA, the default attention path.
-Running only the eager attention variant missed the bug. A fixture only
-helps if it goes through the same code as the real checkpoint.</p>
-<p>We then reverted the fix on a proof branch in Transformers' CI. The check
-failed with the same differences, and the selected T5 contract's runner step
-took 13.4 seconds on CPU, excluding setup.</p>
-<p>The replay results
-and the CI demo
-have the measurements and reproduction details.</p>
-<p>The first recipe was simple: make the dimensions smaller and keep fewer
-layers. That wasn't enough for mixed architectures. Keeping two layers is no
-use if both use sliding attention and the full-attention layers disappear.</p>
-<p>We also keep the original weights file format. Otherwise we would skip the
-conversion code that runs when a user loads the real checkpoint.
-The full recipe
-has more detail.</p>
-<p>The Llama 4 Scout shrink report
-shows what this looks like on a big model. 108.6 billion parameters become 44.7
-million. The vision stack goes from 34 layers to 2 and the language stack from
-48 to 4, keeping the checked layer kinds and MoE routing style.</p>
-<p>Our CLI, tmic, creates the contract and builds the fixture. For a new
-model, an LLM drafts the usage code and manifest, and CPU and GPU runs measure
-the candidate baselines. The LLM drafts; it doesn't approve. Changed
-expectations require human review.</p>
-<p>To try it on your machine, use your source checkpoint in place of org/model:</p>
-<p>It drafts the contract, builds the fixture and records its baselines on your
-machine, asking you to review each step, and stops before uploading anything.
-For a new model, the draft comes from an LLM through Inference Providers, billed
-to your own account (--bill-to ''). The
-CLI docs
-cover the individual steps.</p>
-<p>We used agents to build MICs across model families. When they hit an edge
-case, we fixed the recipe itself rather than the one fixture, with help from
-model experts. The published models and remaining gaps are in the
-coverage space.</p>
-<p>With random weights, our Whisper fixture barely responded to changes in
-the audio. It ran, but that made it a poor test of the audio path.</p>
-<p>So we trained it on a few tones paired with words such as "red" and "green".
-We weren't teaching it speech recognition, just making audio changes visible
-in its outputs. In our weight-initialization study,
-the random Whisper fixtures caught 18 of 24 injected faults. The overfit
-fixtures caught all 24.</p>
-<p>That gives us two ways to build the weights:</p>
-<p>The Whisper result doesn't settle which is better. Those were synthetic
-faults, and we haven't found a real regression caught only by the overfit
-version. Both versions missed an assisted-decoding bug that the real Whisper
-checkpoint exposed.</p>
-<p>So we keep random weights when they pass the checks, and overfit when we need
-better sensitivity or readable answers. Training takes seconds, but it is one
-more step that can fail to converge, and one more thing to maintain. The comparison
-has the results for both.</p>
-<p>As of November 1, 2026, the MIC job in Transformers CI
-reports failures without blocking PRs. Whether it should block depends on
-things we haven't measured yet:</p>
-<p>We also don't know how many bugs, like the Whisper assisted-decoding one, only
-show up with real weights, or whether overfitting catches real bugs that random weights miss.</p>
-<p>Coverage is still partial, across model families and the APIs people use.
-When a regression slips through, we can add the missing usage path and replay
-it on the broken and fixed versions. We'll keep existing tests until their
-coverage is accounted for.</p>
-<p>Finally, we'd like to link original Hub model pages to their MICs, so a
-developer or an agent using a checkpoint could start from an example tested on
-that checkpoint, its environment and its expected outputs.</p>
-<p>Want to help? Pick an uncovered model from the
-coverage space, try
-the tmic workflow,
-and contribute a usage path or review a generated contract.</p>
-<p>MIC contract coverage of Transformers model types</p>
-<p>t5/umt5 in a blog post in 2026, never thought I’d see the day 😍</p>
-<p>MIC contract coverage of Transformers model types</p>
+                <p>A monthly overview of things you need to know as an architect or aspiring architect.</p>
+<p>Live Webinar and Q&A: AI Coding Agents: How Do You Know They Built the Right Thing? (Jan 21, 2027)
+
+                            Save Your Seat</p>
+<p>Facilitating the Spread of Knowledge and Innovation in Professional Software Development</p>
+<p>Unlock the full InfoQ experience by logging in! Stay updated with your favorite authors and topics, engage with content, and download exclusive resources.</p>
+<p>In this episode, software design expert, author, and speaker Venkat Subramaniam emphasises that while AI tools can assist with code generation, developers remain fully accountable for system reliability, correctness, and architectural integrity.</p>
+<p>Generating code faster doesn't make it trustworthy. Reliability in AI-led legacy modernization requires pairing evidence-based architecture analysis and explicit standards with deterministic controls. Through a real-world ORM migration case study, this article details how AST parsers, automated test gates, circuit breakers, and file-by-file rollback loops keep AI agents predictable.</p>
+<p>Lan Chu explains how to build production-grade enterprise RAG systems beyond simple prototypes. Drawing from real-world deployments at Rabobank, she discusses replacing naive OCR with agentic multimodal parsing, encoding non-textual temporal signals to prevent outdated retrieval, utilizing bootstrap statistical evals, and establishing continuous observability to survive strict banking governance.</p>
+<p>Yinka Omole discusses why predictions of programming's demise miss the mark. Drawing lessons from Postgres, WhatsApp, and Netscape, he explains how senior engineers and architects can leverage innovation tokens, resist hype-driven rewrites, and invest in durable problem layers - like state machines and idempotency - that compound career leverage and technical resilience across shifting paradigms.</p>
+<p>The panelists explore how engineering teams adapt delivery architectures, pipelines, security, and governance for AI-assisted development. They share practical strategies for verifying AI-generated code, solving testing and deployment bottlenecks, maintaining human oversight, and measuring AI’s true impact on software velocity, quality, reliability, and operational cost.</p>
+<p>Compare team design, delivery flow, AI roles, and metrics with experienced practitioners.Online. Register Now.</p>
+<p>Work through your production AI decisions with senior engineers from other companies. Apply their perspectives to challenges from your own work.Online. Register Now.</p>
+<p>Building RAG pipelines or AI agents? Work through retrieval, context, evals, and reliability decisions with experienced practitioners.Online. Register Now.</p>
+<p>Distributed systems, decentralized decisions, platform engineering, and AI architecture. Online. Register Now.</p>
+<p>Production AI across agents, context, evals, security, and infrastructure, from the senior engineers building it.Register.</p>
+<p>What early-adopter teams have proven in production, across 15 engineering tracks. Register. Early bird ends Jan 12.</p>
+<p>Learn from the decisions and trade-offs behind AI systems already running in production.Register. Early bird ends Jan 12.</p>
+<p>InfoQ Homepage
+News
+Github Introduces Agent Host Protocol for Cross-Device AI Agent Sessions</p>
+<p>Dec 16, 2026
+								
+								
+								
+									
+									2
+									min read</p>
+<p>GitHub has introduced the Agent Host Protocol (AHP), an open protocol that enables AI agent sessions to continue across editors, applications, mobile devices, and cloud environments. Initially developed in Visual Studio Code (VS Code), AHP separates agent sessions from individual clients, allowing developers to interact with the same session from different devices. It addresses a limitation in which agents running inside editor extensions could stop when the editor window closed or restarted.</p>
+<p>GitHub's earlier Copilot implementation bundled its agent harness within the VS Code extension, tying the agent lifecycle to the editor. Meanwhile, the Copilot app and GitHub mobile apps required separate integrations with cloud agents. A shared protocol provides a common interface across these clients without requiring individual integrations for each combination.</p>
+<p>AHP uses URI-identified channels to represent functionality. Required channels include root, session, and chat, while optional channels support terminals, Model Context Protocol (MCP) additions, and OpenTelemetry reporting. Each channel maintains reducer-based state. Clients send ordered actions to the host, which acts as the authority for state changes and broadcasts updates. After a network interruption, clients replay queued actions and wait for the host to reconcile and acknowledge them.</p>
+<p>How clients and agent hosts share state (Source: GitHub Blog Post)</p>
+<p>Adopting AHP in VS Code required a new agent harness and stack. The existing Copilot Chat extension had grown to more than 400,000 lines of TypeScript, excluding tests, and depended on the VS Code extension API and window lifecycle. GitHub used the Copilot SDK as the foundation for the new agent stack.</p>
+<p>GitHub developed two independent host implementations: VS Code's host in TypeScript and GitHub's cloud-oriented host in Rust. Comparing them exposed protocol gaps, including how to represent shell output not backed by a pseudo-terminal (PTY) and assumptions about session URI structures. GitHub used these differences to improve interoperability between clients and hosts.</p>
+<p>The workflow described by GitHub demonstrates one session moving across clients: a developer starts Fix the flaky login test in the Copilot app, approves a tool call on a phone, reviews the diff in VS Code and has a cloud agent create a pull request.</p>
+<p>One agent session continued across surfaces (source: GitHub Blog Post)</p>
+<p>The LinkedIn discussion around GitHub's announcement also raised questions about accountability and preserving task intent.</p>
+<p>Musab Khiri, founder of Mk AOE Three For Technology Solutions, wrote:</p>
+<p>Sessions that continue across devices must carry their receipts with them; otherwise continuity of work becomes discontinuity of accountability.</p>
+<p>Nicolas Payette highlighted the challenge of preserving task intent in long-running sessions</p>
+<p>What drifts over 36 hours is the intent the session started with: the acceptance criteria someone typed on Monday that nobody re-reads by Wednesday.</p>
+<p>AHP libraries are available in Rust, TypeScript, Kotlin, Swift, .NET, and Go. GitHub has published the protocol as an open standard, with its documentation and GitHub repository available to developers building compatible clients and hosts.</p>
+<p>Explore how Azul helps Java teams reduce JVM vulnerability risk, strengthen application security, and prepare their Java environments for agentic AI. Discover practical strategies for securing Java workloads while maintaining performance and reliability. Learn more.</p>
+<p>A round-up of last week’s content on InfoQ sent out every Tuesday. Join a community of over 250,000 senior developers.
+        
+			View an example</p>
+<p>A round-up of last week’s content on InfoQ sent out every Tuesday. Join a community of over 250,000 senior developers.
+		
+			View an example</p>
+<p>Test your approach against the decisions and trade-offs of senior practitioners running agents, evals, model serving, and AI-assisted engineering in production.
+                
+                See what worked, what failed, and what they would do differently. Bring those lessons back to your team to make better-informed architecture and delivery decisions.</p>
+<p>InfoQ.com and all content copyright © 2006-2026 C4Media Inc.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/transformers-mic" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.infoq.com/news/2026/12/github-agent-host-protocol/?utm_campaign=infoq_content&utm_source=infoq&utm_medium=feed&utm_term=global" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
