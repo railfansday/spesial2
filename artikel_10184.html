@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>vLLM V0 to V1: Correctness Before Corrections in RL</title>
+    <title>Broadcom-TOPPAN venture reportedly plans glass substrate pilot line for 2027</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10184.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,104 +15,49 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>vLLM V0 to V1: Correctness Before Corrections in RL</h1>
+        <h1>Broadcom-TOPPAN venture reportedly plans glass substrate pilot line for 2027</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-17</p>
         
         <div class="article-body">
-            <img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/blog/ServiceNow-AI/correctness-before-corrections.png" alt="vLLM V0 to V1: Correctness Before Corrections in RL" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://cdn.mos.cms.futurecdn.net/7xBM4p23pYcrj3JtjaYAoN-1200-80.jpg" alt="Broadcom-TOPPAN venture reportedly plans glass substrate pilot line for 2027" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/blog/ServiceNow-AI/correctness-before-corrections.png" alt="vLLM V0 to V1: Correctness Before Corrections in RL" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://cdn.mos.cms.futurecdn.net/7xBM4p23pYcrj3JtjaYAoN-1200-80.jpg" alt="Broadcom-TOPPAN venture reportedly plans glass substrate pilot line for 2027" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>PipelineRL uses vLLM as the inference engine for rollout generation. The
-inference engine samples tokens and returns token logprobs; the trainer uses
-those logprobs to compute policy ratios, KL, clip rate, entropy, and reward.
-Any discrepancy in how those logprobs are computed can change the training
-dynamics. This is the train-inference mismatch we needed to eliminate during
-the vLLM V0 to V1 migration.</p>
-<p>TL;DR. vLLM V1 matched our vLLM V0 reference after we fixed four things:
-processed rollout logprobs, V1-specific runtime defaults, the inflight
-weight-update path, and the fp32 lm_head used for the final projection. We
-fixed the backend behavior before changing the RL objective.</p>
-<p>The reference run used vLLM 0.8.5; the V1 runs used vLLM 0.18.1. Figure 1
-shows the final result. The red run is the initial V1 attempt, and the green
-run is the final V1 run after the fixes described below.</p>
-<p>vLLM V1 is a substantial rewrite of the V0 engine. Our migration target was
-therefore deliberately narrow:</p>
-<p>Those metrics came from a GSPO training run, the objective used for this
-experiment. The same class of mismatch can surface in PPO, GRPO, or any online
-RL system that treats rollout-side logprobs as part of the optimization target.</p>
-<p>The initial V1 run showed the problem clearly. The trainer-side logprobs and
-reward moved away from the V0 reference early in training.</p>
-<p>The same pattern appears in the trainer metrics. Clip rate is the easiest signal
-to read in the initial comparison.</p>
-<p>We separated the possible causes into three layers:</p>
-<p>We initially suspected the third category too early. The useful diagnosis came
-from treating the first two as backend behavior problems and ruling them out
-first.</p>
-<p>The first issue was semantic. vLLM V1 returns logprobs from the raw model
-outputs by default, before logits post-processing such as temperature scaling,
-penalties, and top-k/top-p filtering. PipelineRL expected logprobs from the
-processed distribution used by the sampler.</p>
-<p>This removed the obvious mean offset in rollout logprobs. The training curves
-still showed a gap relative to the known-good reference, so the next issue had
-to be in the inference path.</p>
-<p>The policy-ratio plot shows this directly. Once processed_logprobs is on for
-V1, the mean policy ratio stays centered extremely close to 1.0 across all
-three runs. That establishes the mean-bias fix. The remaining mismatch shows up
-in clip rate, KL, entropy, and downstream training behavior.</p>
-<p>The early V1 run mixed the engine version with V1 runtime defaults:</p>
-<p>For the parity run, we made these choices explicit:</p>
-<p>Prefix caching deserves a separate note. It is normally a
-correctness-preserving inference optimization for a fixed model state. In this
-online RL setup, it was a V1-only difference in cache lifetime and reuse
-relative to the V0 reference path. The actor was also handling repeated
-prefixes, concurrent requests, async scheduling, and inflight weight updates.</p>
-<p>A prefix-cache hit can reuse state computed before a weight update when the
-cache policy ignores the weight-update boundary. Disabling prefix caching
-removed one V1-only degree of freedom from the parity comparison.</p>
-<p>Weight synchronization also had to match the online-RL update model. One option
-was to make V1 stricter than V0 by draining requests and clearing caches at
-every update. That would answer a separate question. We first needed to verify
-that V1 could match the existing V0 behavior.</p>
-<p>Lag was a useful runtime diagnostic. The initial V1 path carries more
-persistent lag later in training than the corrected V1 run.</p>
-<p>The V1 backend fixes above removed the obvious migration issues, but final
-parity still required matching the numerical path used to compute logits. The
-trainer used an fp32 lm_head for the final projection. The rollout backend
-had to match that behavior.</p>
-<p>A closely related issue appears in the
-MiniMax-M1 technical report: their RL run
-showed a training/inference token-probability mismatch that they traced to the
-LM output head and fixed by computing the head in fp32.</p>
-<p>This matters because the RL update consumes token logprobs directly. Small
-changes in logits can become visible in policy ratios, KL, and clipping. The
-final projection precision is therefore part of the correctness surface for
-online RL. The
-ScaleRL paper later includes fp32
-logits/head computation as part of its RL recipe and ablates it as a useful
-design choice for large-scale RL.</p>
-<p>With the fp32 lm_head path included, reward gives a compact view of the final
-parity result. In Figure 6, the final V1 run tracks the V0 reference; the
-initial V1 attempt produces a clearly different reward curve.</p>
-<p>The negative results are important because they rule out common explanations.</p>
-<p>Objective-side corrections such as truncated importance sampling,
-importance-ratio reweighting, and related methods are useful tools. If rollouts
-are intentionally stale, generated asynchronously, or produced by a backend
-where equivalence to the trainer-side policy is unavailable, then some form of
-correction is often the right thing to add.</p>
-<p>The first problem here was inference correctness. After moving to V1, the
-rollout backend returned logprobs and runtime behavior that broke the trainer
-assumption. Adding an objective-side correction at that point would have mixed
-two questions:</p>
-<p>Those questions need to be separated. Otherwise an objective-side correction
-can compensate for broken inference-backend behavior, which makes the training
-curve harder to interpret.</p>
-<p>The current objective can still improve. After inference parity is restored,
-the next improvement is the usual async/off-policy cleanup:</p>
-<p>The main lesson from this migration is narrower: fix backend correctness first,
-then add corrections for the mismatch that remains.</p>
+                <p>Keep exploring and earning more as a member.</p>
+<p>Reviews, benchmarks, and updates on current GPUs.</p>
+<p>Get Tom's Hardware's best news and in-depth reviews, straight to your inbox.</p>
+<p>Unlock instant access to exclusive member features.</p>
+<p>Get full access to premium articles, exclusive features and a growing list of member rewards.</p>
+<p>TOPPAN’s own roadmap puts a glass-core pilot line in Japan, in the fiscal year starting April 2027.</p>
+<p>When you purchase through links on our site, we may earn an affiliate commission. Here’s how it works.</p>
+<p>AST, the Singaporean substrate maker that Broadcom and TOPPAN run as a joint venture, reportedly plans to build a pilot line for semiconductor glass substrates aimed at AI chips. The target is to build the line and get it running by next year, sized at around 15,000 sheets a month, which would make AST the second company, after Samsung Electro-Mechanics (SEMCO), to have a pilot line among Broadcom’s reported glass substrate suppliers, claim sources speaking to ETNews. Neither venture member has announced such a line, but AST’s existing plant there has a planned Phase 2 expansion that would start after the pilot line’s 2027 target date.</p>
+<p>A glass substrate is a board that lives between a chip and the motherboard with a glass core in place of today’s more typical resin one. Glass as a material stays flatter and scales more effectively as packages grow and require finer wiring. Today’s resin-core substrates are a key component of AI accelerators, like Broadcom’s custom XPUs, which are in increasing demand for use by AI model developers. Broadcom is currently TOPPAN’s largest customer for FC-BGA (flip-chip ball grid array) substrates, the standard type used under large processors.</p>
+<p>The new line would go in at AST’s existing Singapore site. The 2027 target comes from an unnamed source that the outlet describes as familiar with the matter. The same source says AST is already swapping samples with materials, parts, and equipment suppliers in Korea, Japan, and elsewhere to test performance, and is discussing detailed prototype specs with its partners.</p>
+<p>The pilot line itself is essentially a small trial line that validates the manufacturing process and makes samples for customers to verify and approve, rather than engaging in volume production. Glass samples would therefore be coming out of Singapore next year ahead of actual production. The 15,000 figure is in “sheets” without specifying precisely what that is: a large production panel, cut into many substrates, or just one finished substrate. Given that this is a pilot line, the latter is more likely.</p>
+<p>The existing plant is being built in two stages. Phase 1, a production line for today’s standard FC-BGA substrates, started this month. Phase 2, announced by TOPPAN on Dec. 8, is due to start in TOPPAN’s fiscal 2028, which runs from April 2028 to March 2029, and will produce more advanced FC-BGA substrates that are larger, with more layers. The outlet expects the glass pilot line to be built as part of the Phase 2 build-out, and on those timelines it would come first.</p>
+<p>At an investor briefing the same day, TOPPAN executives said Phase 2 will make next-generation substrates, including thick-core, which is a stiffer version of today’s core, and glass-core substrates. They added that the high end is moving to thick cores for now, as glass cores still have mounting problems to iron out.</p>
+<p>According to its annual report, TOPPAN is planning a glass pilot line of its own in Japan, for both types, at its Nomi, Ishikawa plant, to be installed between April 2027 and March 2028. Trial production will begin with thick cores before moving on to glass as the supply chain is ready. TOPPAN also targets volume production of those substrates starting in the year from April 2028 at Ishikawa and by March 2030 in Singapore. The Singapore step is still under discussion, but doesn’t mention a glass pilot line in the region.</p>
+<p>Phase 1: standard FC-BGA production line starts</p>
+<p>Thick-core and glass-core pilot line installed; trials start with thick cores</p>
+<p>Glass substrate pilot line, about 15,000 sheets a month</p>
+<p>Phase 2: advanced FC-BGA production line starts</p>
+<p>Volume production of thick-core and glass-core substrates begins</p>
+<p>TOPPAN integrated report plan; Singapore step under discussion</p>
+<p>The main reason chipmakers want glass at all is that it solves the size problem. AI chips now put many dies into a single package, so the substrate underneath continues to grow. TOPPAN listed an FC-BGA of 120 mm by 150 mm among its exhibits a year ago and called it one of the industry’s largest. Resin-core substrates are more challenging to keep level and firm as they expand in size, and it’s not possible to mount reliably to a badly warped board.</p>
+<p>One catch is that glass can crack, which can occur at the micro-crack level when drilling for through-glass vias (TGVs), cutting the panels, or moving thin glass through a line. No vendor has announced a glass-core substrate in a commercial chip, reflecting this difficulty.</p>
+<p>Broadcom has reason to care because it already sells large multi-die packages, with three XPUs in high-volume production for three customers in fiscal 2026, according to CEO Hock Tan on the December 9 earnings call. He said Broadcom expects four for four customers in fiscal 2027, which began in November, and is well placed to scale up high-volume production of at least five next-generation XPUs for four customers in fiscal 2028. Substrates are already a bottleneck, with Tan listing substrates, along with wafers and memory, as supplies that remain tight. Charlie Kawwas, president of Broadcom’s Semiconductor Solutions Group, also said in AST’s announcement of the plant’s opening in September that the industry is “constrained by substrate shortages.”</p>
+<p>One sticking point is that the company has not publicly stated that it will use glass substrates. Everything down that alley comes from Korean reports, which up to this point have had it taking samples from SEMCO, which is a stage ahead of AST as it already runs a glass substrate pilot line at Sejong.</p>
+<p>SEMCO’s glass work will be split into two. The glass core will come from GlaSSEM, its joint venture with Sumitomo Chemical’s Korean subsidiary Dongwoo Fine-Chem, which launched in November with aims to supply cores from the second half of 2027 at the earliest. SEMCO itself will make the finished substrate, with mass production targeted for 2028.</p>
+<p>Where AST would get its glass cores isn’t known yet. AST’s cores could be made in Singapore, brought from TOPPAN in Japan, or brought in otherwise. DNP, which makes glass cores for substrate makers but not finished substrates, has only sampled so far, although it plans a mass-production line to run in 2028 with volume in fiscal 2030, which starts in April 2030. LG Innotek, which makes finished substrates like SEMCO, runs a pilot line at Gumi, and CEO Hyuksoo Moon said in October that supply should be possible around 2028.</p>
+<p>A 2027 pilot line would leave AST clearly behind SEMCO, which already runs one, in any race to supply glass substrates. Neither TOPPAN nor Broadcom has confirmed the plan, and glass is still at the trial stage at both TOPPAN and SEMCO, with neither expecting volume production before 2028. No one named is past pilot lines just yet.</p>
+<p>Shane Downing is a Contributing Writer for Tom’s Hardware, covering consumer storage, PC hardware, and AI.</p>
+<p>Tom's Hardware is part of Future US Inc, an international media group and leading digital publisher. Visit our corporate site.</p>
+<p>©
+Future US, Inc. Full 7th Floor, 130 West 42nd Street,
+New York,
+NY 10036.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/ServiceNow-AI/correctness-before-corrections" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.tomshardware.com/tech-industry/manufacturing/broadcom-is-reportedly-adding-a-glass-substrate-pilot-line-to-its-ai-chip-supply-chain-toppan-joint-venture-plans-a-15-000-sheet-a-month-line-in-singapore-for-2027" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

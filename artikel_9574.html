@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Secure erase should call the platform routine and name which one it got</title>
+    <title>Bezelcut</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9574.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,48 +15,24 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Secure erase should call the platform routine and name which one it got</h1>
+        <h1>Bezelcut</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-17</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fo9wed8wmsjw4fx5ydss6.png" alt="Secure erase should call the platform routine and name which one it got" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fo9wed8wmsjw4fx5ydss6.png" alt="Secure erase should call the platform routine and name which one it got" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Posted on Dec 17
-•
-Originally published at polycratia.com</p>
-<p>Clearing a key with memset at the end of a function writes to a buffer nothing reads afterwards, which is exactly the shape an optimizer is allowed to delete. A cleverer argument with the compiler is the wrong road. The fix is to call the routine the platform ships for this job, and then to report which routine the build actually got, because the available routines differ in strength, and a guarantee the caller has to guess at stops being a guarantee.</p>
-<p>The code here is from ctsafe, a header-only C++17 library I keep for the two bugs that outlive every codebase containing them: comparisons that return early, and erasures the compiler removes. This article is about the second one.</p>
-<p>Dead-store elimination is not a compiler bug. A store to a dead local is unobservable under the as-if rule, so removing it is correct, and a correct compiler removes it without a diagnostic. You get no warning, no failing test, and no difference in behaviour a test can see. The key is simply still in memory when the frame is reused, when the page is swapped, or when the process writes a core dump.</p>
-<p>That is what makes it worse than a loud bug. The code reads as if it did something. A reviewer sees memset(key, 0, sizeof key) on the last line of the function and moves on. At -O2 the instruction may not exist.</p>
-<p>The usual responses are all variations on arguing with the optimizer: route the stores through a volatile pointer, drop a barrier behind them, call the clear through a function pointer the compiler cannot see through, read the buffer back afterwards so the store is no longer dead. These work to varying degrees, and every one of them is a bet about what the optimizer will conclude.</p>
-<p>Platforms already ship routines that are not bets. SecureZeroMemory on Windows, explicit_bzero on OpenBSD, FreeBSD and glibc 2.25 or newer, and memset_s where an implementation offers C11 Annex K: their whole contract is to survive dead-store elimination. So the design rule falls out on its own. Delegate to that routine wherever one exists, and argue with the optimizer only where none does.</p>
-<p>The selection happens at preprocessing time, in a fixed order, in a single place in the header. CTSAFE_PORTABLE is tested first: if the build asked for the fallback, it gets the fallback. Otherwise _WIN32 (unless CTSAFE_NO_WINDOWS_H says the build will not take windows.h) selects SecureZeroMemory; otherwise the BSDs or a sufficiently recent glibc select explicit_bzero; otherwise __STDC_LIB_EXT1__ selects memset_s; and anything left over falls to volatile stores.</p>
-<p>What the function itself does is then almost nothing:</p>
-<p>Three of those four rows are a delegation. The fourth is the library doing the work itself, and it is the one worth being honest about: volatile stores must be emitted by a conforming implementation, but nothing in the language stops the surrounding code from being reordered or the buffer from being treated as dead across the call. That is what detail::keep is for: an empty asm block with a memory clobber on GCC and Clang, _ReadWriteBarrier on MSVC, and, where neither is available, nothing at all.</p>
-<p>So the bottom row is really three rows. Volatile stores with a compiler barrier behind them, volatile stores with no barrier because the build declined one, and volatile stores with no barrier because the toolchain offers none. Calling all three "the portable fallback" would paper over a real difference in strength.</p>
-<p>If the strength of the guarantee differs between builds, then the build has to be able to say which one it is. Both answers are constexpr: one as an enumerator for code, one as a string for logs.</p>
-<p>The enumerator has four values and the name has six. I put that asymmetry there on purpose. Code branching on the backend cares which routine ran, and a human reading a log cares how much that routine promised.</p>
-<p>This matters because the source does not select the row. The triple does, along with the libc version and whatever the build system decided about windows.h. Those change without anybody touching the file. A build that silently moved from explicit_bzero to the barrierless fallback because a container image changed its libc will not show up in a diff. A startup log line can show it:</p>
-<p>In the systems I have built around key material (custodial wallets, signing paths, anything where a buffer holds something an attacker would want) the useful question during review is rarely "does this library erase properly". It is "what did this build do". A library that cannot answer that out of the binary makes everyone downstream answer it by reading build logs.</p>
-<p>The bottom row is the one most likely to be wrong and the one least likely to be exercised, because development machines have explicit_bzero. That is why CTSAFE_PORTABLE is tested first in the ladder rather than last: it is the only way to compile and test the fallback on hardware that would otherwise skip that row entirely, and I would not call it a compatibility escape hatch. It also declines both barriers, so what you test is volatile stores standing alone, with no asm clobber quietly propping them up.</p>
-<p>The suite asserts exactly that, and prints what it got either way:</p>
-<p>The other half of the bug is the length. An erase that clears the wrong number of bytes fails silently in the same way the deleted store does, so the size comes from the type:</p>
-<p>The static_assert is there because the obvious generalisation is wrong. Zeroing an object with a vtable pointer clears the vtable pointer too, and what you get is not a cleared secret: it is a live object that will crash on its next virtual call. A type that cannot be safely erased by sizeof should fail at compile time, ahead of whichever caller would otherwise hit it first.</p>
-<p>A test can check that the bytes are zero afterwards. It cannot check that the store survived optimisation, because in the test the buffer is read back, which makes the store live and defeats the thing being measured. Reading through a volatile pointer gets closer, since it forces memory to answer the check. The buffer stays alive all the same.</p>
-<p>The only honest check is a disassembly, which needs fixtures shaped like the bug:</p>
-<p>Three details there are load-bearing. ctsafe_fixture_use is declared and never defined, and the object is compiled with -c and never linked, so the buffer stays live up to the clear and no inliner can see through the call. The filler byte differs per function so identical-code folding cannot merge the three symbols once the naive clear has been deleted. And the naive version exists as a control: a check that cannot observe the bad clear disappearing has not observed the good one surviving either.</p>
-<p>My first instinct, writing this, was to collapse the three fallback names into one string. Four backends, four names, a tidy one-to-one mapping. That would have been the mistake. It would have thrown away the only distinction in the whole design a caller might actually need to act on, which is whether a barrier is behind those volatile stores.</p>
-<p>The other thing I would resist is treating the post-erase zero check as proof. It belongs in the suite because it catches the length being wrong, which is a real bug, and it says nothing about dead-store elimination; a suite reporting it as proof is probably worse than one that stays quiet. The limit goes in the README next to the guarantee. A comment nobody reads is the wrong home for it...</p>
-<p>Erasure is a contract problem more than an optimisation problem. The platform usually ships the contract. The library's job is to call it, to fall back deliberately and visibly where no contract exists, and to say out loud which of those two things happened in this build.</p>
-<p>Originally published on polycratia.com — where I write about payment systems, crypto rails and marketplace backends.</p>
-<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
-<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
-<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
-<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
+                <p><p>
+            Turn any app screen recording into a 3D demo video on Mac
+          </p>
+          <p>
+            <a href="https://www.producthunt.com/products/bezelcut?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
+            |
+            <a href="https://www.producthunt.com/r/p/1362832?app_id=339">Link</a>
+          </p></p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/polycratia/secure-erase-should-call-the-platform-routine-and-name-which-one-it-got-28fe" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.producthunt.com/products/bezelcut" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

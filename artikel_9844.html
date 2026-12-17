@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>A native API for Linux configuration: varlink + systemd</title>
+    <title>Imagine a social network without the surveillance</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9844.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,336 +15,52 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>A native API for Linux configuration: varlink + systemd</h1>
+        <h1>Imagine a social network without the surveillance</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-17</p>
         
         <div class="article-body">
+            <img src="https://image.theregister.com/5317498.jpg?imageId=5317498&amp;x=0&amp;y=0&amp;cropw=100&amp;croph=100&amp;panox=0&amp;panoy=0&amp;panow=100&amp;panoh=100&amp;width=1200&amp;height=683" alt="Imagine a social network without the surveillance" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://image.theregister.com/5317498.jpg?imageId=5317498&x=0&y=0&cropw=100&croph=100&panox=0&panoy=0&panow=100&panoh=100&width=1200&height=683" alt="Imagine a social network without the surveillance" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>At Open
-Source Summit Europe 2026, held in Prague, Czechia in October, Lennart
-Poettering gave a presentation on the varlink interprocess-communication
-mechanism and how systemd is using it to provide remote-access APIs for
-controlling Linux systems.  Varlink is fairly minimal, unlike D-Bus, which
-is effectively being replaced in systemd; existing D-Bus functionality is
-being maintained, but new features are likely to be varlink-only.  Overall,
-he believes that more projects should be considering a move to varlink.</p>
-<p>He began with the premise that "everybody drives Linux nodes via
-APIs".  For people's laptops and desktops, that may not be true, but
-for servers and embedded systems, it generally is, he said.  One of the
-goals of the systemd project is to streamline this, "so that these APIs
-are not bolted on as they currently are".</p>
-<p>For example, cloud companies generally have an agent that can optionally be run on the
-cloud hosts to provide extra services on those nodes.  There are also
-virtual-machine
-monitor (VMM) agents, which are similar to the cloud agents but provide
-slightly different services.  QEMU has a VMM agent that helps manage memory
-ballooning via an API, for example.  The Incus container manager has
-an agent as well.  All of them provide "a largely similar set of
-operations", some of which are implementation-specific and others that
-are more generic.</p>
-<p>There are also telemetry exporters that provide a means to extract
-information about the system: "like how busy is the machine or how much
-disk space is still free".  Prometheus Node
-Exporter is the most prominent example, but there are others, he said.
-Cloud agents, VMM agents, and telemetry exporters were the three agent
-types that he
-wanted to focus on in the talk, though there are other types.  One that
-particularly interests him is the VS Code
-remote-development feature that allows developers to specify a node to
-run the code that is built by the tool.  VS Code implements it by
-connecting to the node over SSH and injecting an executable agent to run on the remote
-node that it then interfaces with; "I personally find this concept
-really really horrible, but this is how this all works.".   Many of the services that the VS Code agent provides
-are similar to those of the other types</p>
-<p>He looked more closely at the QEMU and Incus agents, because they are both
-open source, and described the kinds of operations they provide.
-First up was filesystem access: allowing clients to see what was on a
-guest filesystem and to put files there.  They also provide the ability to mount
-filesystems into the virtual machine (VM) or container; "hey, I have
-this share from the host that want to mount into the VM".  Programs can
-be run on the targets via these APIs as well.</p>
-<p>Metrics and facts about the
-system can also be retrieved via the APIs, such as those he mentioned
-earlier.  There is support for syncing and freezing filesystems—useful to snapshot the disk for backups—system
-cloning, and live migration.  APIs for system shutdown, reboot, and suspend
-are available; suspend is particularly useful for migration.  In addition,
-there are configuration choices, such as date and time, time zone,
-hostname, and others, that can be set.  SSH keys are another item that can
-be managed via the APIs.  CPU reconfiguration, adding and removing CPUs
-from the VM, and user management rounded out his list.</p>
-<p>There are more things that the QEMU and Incus agents provide, but his list
-covered the most important of those, he said.  The agents for the Azure and other clouds
-add a lot more cloud-specific APIs. "I find that less interesting
-because I'm always interested in the generic case that we can abstract,
-that we can provide for everybody."</p>
-<p>Poettering then shifted gears to talk about varlink, which 
-has been adopted by systemd for its IPC needs.  It is "relatively new,
-but not that new", he said; LWN covered
-varlink shortly after it was announced at the
-end of 2017.  In the context of systemd, varlink is meant to replace D-Bus; it has similar
-characteristics to D-Bus but "has different semantics so it has
-different behavior".</p>
-<p>Varlink is not HTTP, but it is HTTP-friendly, he said; like HTTP, varlink has a
-request that is sent to an endpoint and then the requester awaits a
-response.  The UAPI varlink
-specification defines two transports: an AF_UNIX (or Unix-domain) socket for
-local communication ("how systemd talks to itself") and an HTTP
-transport for remote communication that bridges the traffic to and from the
-AF_UNIX socket.  The varlink-httpd
-bridge is a separate component that "is completely generic, it has
-no understanding of the actual method calls or notifications that are
-actually sent over the wire".</p>
-<p>For simple methods that are just a single request and response, the bridge
-uses an HTTP POST with JSON input and output.  For more complex
-methods, with a long-running connection where disconnect events need to be
-handled, the HTTP bridge uses WebSockets.
-Something that varlink does not do, unlike D-Bus, is per-connection
-multiplexing; that means only a single method call can be running, whereas
-in D-Bus, any number of method calls can be queued.</p>
-<p>For the local case, AF_UNIX sockets are "relatively cheap", Poettering said, so
-it makes sense to have many connections serviced by worker threads, for
-example, rather than have a single thread that handles all of the requests.
-Over HTTP, though, HTTP/2 and HTTP/3 provide multiplexing directly in the
-protocol, which varlink takes advantage of.  The bridge has OpenAPI support as well, which means that
-the methods exposed are "immediately available via OpenAPI
-metadata".  There is a bit of an impedance mismatch between the
-concepts behind varlink and OpenAPI, but it is manageable.</p>
-<p>The varlinkctl
-utility can be used to inspect and invoke varlink methods.  There is now a
-client-side plugin that allows it to switch to the HTTP transport; by
-default varlinkctl only uses AF_UNIX and SSH as
-transports.  With the plugin, methods can simply be invoked using a URL that
-represents the remote varlink endpoint.</p>
-<p>Poettering noted that one of his projects, Avahi, was one of the first users of D-Bus,
-so he was "involved in the inception of D-Bus".  But now, "I am
-telling you 'don't use D-Bus anymore, use varlink'", which deserves an
-explanation.  One of the main reasons he was giving the talk was to
-communicate with the wider community about why "D-Bus is not the best
-design in the world"; it is not something that should only be discussed
-within the systemd community.</p>
-<p>At the outset, Poettering requested that he be interrupted with any
-questions, rather than holding them all to the end; it makes for a more
-interactive talk, which he prefers.  One attendee asked about a converter
-between D-Bus and varlink calls, but Poettering said that there was
-none. "The semantics are too different"; varlink and HTTP "mix
-well", varlink and D-Bus do not.  The systemd project is "currently
-in the process of implementing basically everything that we already have as
-D-Bus also again in varlink, but, given that it's simpler, it's really
-nice".</p>
-<p>He can explain varlink easily because it is so simple, he said.  When using
-AF_UNIX, it is just a matter of opening the socket, sending some
-JSON and a null byte, and then reading a JSON response until the null byte
-is received.  That makes it "drastically simpler" than, say, gRPC or, especially, D-Bus, which has complex
-marshaling and semantics for global ordering, for example.  There are a
-myriad of other complexities as well; part of the reason there was
-resistance to D-Bus when it was introduced was due to the difficulty of
-learning it.</p>
-<p>Since varlink natively uses Unix-domain sockets, it can be used directly in
-systemd when it starts, "which is lovely".  It is also HTTP-friendly, as he noted, so
-that it will allow for remote access.  Using gRPC instead "would be
-really really painful if we wanted to use it for local PID-1-level
-early-boot communication" because there is no networking yet, which gRPC
-relies on.  Varlink also makes it easy to dispatch requests to
-socket-activated worker processes, which systemd uses extensively; with
-D-Bus, there needs to be a single daemon that answers all requests, which
-requires an event loop in order to be efficient.</p>
-<p>With varlink, each method call is a separate Unix-domain connection that
-systemd can activate a new process for.  That is actually less efficient,
-because a new process is started for every connection, "but this is
-ideal for things that are almost never used".  For example, an
-interface to a bootloader installer, which is only used when an operating
-system is being installed.  It is nice to have it available as a remote
-procedure call (RPC), but having to keep a daemon running for it at all
-times is wasteful.</p>
-<p>The round-trip efficiency of varlink is superior as well, he said.  For
-D-Bus, each call needs to go the D-Bus broker daemon and then to the service
-daemon, with the response returning over the same path.  But it is often
-more complicated than that because the service needs to authenticate the
-request, which means sending a message through the broker to polkit and getting a
-response back through the broker.  Varlink eliminates the broker, thus one
-hop of the traffic in both directions; the varlink service
-also talks to polkit directly to reduce those hops as well.</p>
-<p>Another advantage is in debuggability, Poettering said.  With varlink, strace
-can be used to see the JSON traffic, which is "the best thing ever".
-Debugging D-Bus is painful, though there are tools that make it a bit
-better.  Being able to attach to a process with strace is easier,
-and the ability to do so "has improved my life like very little
-else".  There are a lot more reasons that varlink is better and he
-referred attendees to other talks he has given, such "Varlink Now!" (video)
-from the 2024 All Systems Go! conference, for more information on that.</p>
-<p>Using systemd with its varlink APIs and the HTTP bridge now allows access
-to multiple API calls; "can we actually do equivalent things to what the
-various agents provide?" He went through some of the agent operations
-that he had mentioned earlier to show that the answer is largely "yes".</p>
-<p>The
-"most generic" operation, starting a process, can be done using the
-StartTransientUnit() method call.  It starts a systemd unit just
-as if systemd run was entered at the command line.
-Mounting filesystems can be done using the StartTransientUnit() call
-as well, with a mount unit instead of a service unit; unmounting is handled
-with the StopUnit() method.  The io.systemd.Hostname
-interface has a SetHostname() call to do what one might expect.
-It does that by talking to systemd-hostnamed.
-There are also varlink APIs for shutdown, reboot, and suspend, which are
-accessed via the varlink API that talks to systemd-logind.</p>
-<p>Filesystem access is more interesting, he said.  There are various
-protocols that allow remote systems to read and write files, but one of the
-simplest is SFTP, which is
-like the venerable FTP
-file-transfer mechanism, but
-runs over SSH.  An upgrade
-mechanism is used so that when a varlink filesystem-access request comes in, possibly via
-HTTP, it is transparently switched over to SFTP.  That is done without
-involving the SSH client or daemon at all, "because the funnest part of
-SFTP is it's actually not 
-connected to SSH in any specific way".  SFTP is a separate program that
-can be run and a pipe or a socket can be used to communicate with
-it. "By using this we get filesystem access basically for free."
-Authenticated users who call the filesystem-access methods simply get
-handed off to SFTP, which allows the use of existing SFTP clients including the
-SSH Filesystem (SSHFS).</p>
-<p>For the telemetry realm, systemd has recently added systemd-report,
-which is a framework "where all of the components in a system can
-provide metrics in a unified way".  Components simply need to add a
-single varlink call to report their metrics and register an
-AF_UNIX socket in a specific /run subdirectory.  The
-framework coordinates calls to those sockets in order to request metrics
-from them.</p>
-<p>There are lots of bells and whistles in systemd-report, he said, because his company,
-Amutable, wants to be able to cryptographically sign data that is reported,
-but all of that is optional.  Backends for many services already exist to
-provide data from sources like the local hardware, systemd components, and
-third-party components.  It is not the same thing as Prometheus Node
-Exporter, but is "conceptually very compatible" with it.  The
-varlink interface was consciously designed so that it can be translated
-into the same form as used by Prometheus, but so far no one has implemented
-a bridge for it.</p>
-<p>He put up a slide with a long list of metrics that are provided, which can
-be seen in the YouTube video of the
-talk (specifically at
-this point in that video). It contained various kinds of information
-including facts about the system (such as architecture, kernel version,
-virtualization technologies), its current status (CPU, memory, and disk
-use, for example), journal messages, and more.</p>
-<p>He went back to his list of what agents can do and noted that the systemd
-varlink API covers nearly all of those items. It is missing the ability to
-sync and freeze filesystems.  It also lacks a way to set the time and time
-zone, but those are simply things that no one has gotten around to yet.  It
-has limited user and SSH-key management as well.  Most of the functionality exists
-because systemd already had it, not because someone "actually sat down
-to implement all these things explicitly for the use case of remote
-access".  Since "we now have the bridge", remote access comes
-for free.</p>
-<p>An audience member asked about the timeline for switching away from the
-D-Bus API.  Poettering said that new features being added to systemd are
-varlink-based, sometimes also with D-Bus support, but the project has not
-completed adding varlink support for all of the existing D-Bus calls.  "We
-are quite far, but it's not complete." He estimated that by the end of
-2027, "you should have everything that you can do via D-Bus also via
-varlink and a lot more".</p>
-<p>D-Bus and other protocols rely on passing file descriptors between
-processes to provide access, but file descriptors are meaningless for
-remote access.  It is a useful technique for some use cases, but does not
-work with varlink HTTP bridge at all.
-Systemd tries to avoid passing file descriptors, he said.</p>
-<p>These days, a process ID file descriptor (pidfd) can be used locally as a
-handle for a particular process, but they are not meaningful remotely
-either.  But there is a way to produce a unique ID for a particular process
-on a
-system by combining three process-specific things: the process ID (PID) number, the inode
-number of the pidfd for it, and the boot ID.  Every pidfd in
-Linux has an inode associated with it and each of those has a 64-bit ID
-that is unique.  The boot ID is a universally
-unique identifier  (UUID) that is generated for each boot of the
-system.  "This triplet identifies every process ever in a completely
-unique way."  Remote endpoints can use the triplet to pinpoint
-processes that they want to operate on "in a completely race-free and
-non-ambiguous way".</p>
-<p>From a security perspective, AF_UNIX sockets provide information
-about the process ID and user that is writing to them, which can then be
-used for authentication.  But that does not work for HTTP; the Unix user of the
-remote client is not a useful concept.  The varlink HTTP bridge runs
-completely unprivileged and does not run as a real user; a transient user
-is created for each HTTP request and the user is removed once the request
-completes.</p>
-<p>Polkit is used to authenticate the varlink calls.  A service hands off
-the authentication of a particular request to polkit, along with a bit of
-metadata.  Polkit makes a decision "based on JavaScript stuff, which is
-a little bit weird, but whatever" and gives a "yes" or "no" back to the
-service, which either performs the requested operation or denies it.  The
-plan is for polkit to be able to use the HTTP credentials directly in its
-JavaScript policy-handling code, so that specific OpenID
-Connect (OIDC) identifiers or TLS client certificates can be authorized.  The
-implementation for that is currently being worked on, he said.</p>
-<p>Beyond the remote-access aspect, there is also a need to talk to an agent
-in a local VM.  That can be done via HTTP through a virtual network, but
-that requires a fair amount of setup; communication via an AF_VSOCK socket
-provides an easier path.   The varlink HTTP bridge can use
-AF_VSOCK, but there is still a problem: the local VM needs some
-time to come up, boot the kernel, and so on before it can be accessed from
-the host.  The usual way to deal with that is to retry, but "it's slow
-and it's ugly" to do so.</p>
-<p>For three years or more, systemd has provided the 
-sd_notify()
-mechanism that allows the VM to alert the host that it is up and running.
-The VMM sets a variable (SMBIOS type 11) that is passed into the VM to tell it to do that
-notification; the variable is directly settable from the QEMU command
-line.  There is also a notification when the VM exits, so an exit status
-from the VM can be returned.  It is analogous to the container use case, which
-was the original target for sd_notify().  The
-notifications are particularly useful for testing scenarios, he said.</p>
-<p>He was over his allotted time, but since the next slot in the same room was
-his next talk, he continued through the "extra" time.  After that, there
-were some other questions including his overall vision of the scope and
-where things are headed.  The narrow topic was about what systemd provides,
-Poettering said, but varlink provides an easy to way to add services that
-are immediately available remotely if desired.  He would recommend that
-others stop looking at D-Bus and other IPC mechanisms to focus on varlink;
-"it's very efficient locally and has really nice semantics".  All of
-the work his company is doing is using varlink-based services; "when our
-communication happens between our control plane and the virtual nodes, it's
-all varlink".</p>
-<p>The final question was about service discovery for varlink, which is
-available in two flavors, Poettering said.  There is a low-level interface using
-varlinkctl list-sockets that shows all of the varlink endpoints
-on the system, which are not necessarily the ones of interest;
-varlinkctl list-registry shows the endpoints that are of more
-interest.  The HTTP bridge exposes both interfaces so there is now easy access
-to discover the varlink services.</p>
-<p>[Thanks to the Linux Foundation, LWN's travel sponsor, for assistance in
-attending Open Source Summit Europe in Prague.]
-Index entries for this article
-ConferenceOpen Source Summit Europe/2026
-
-
-    The LWN site is currently under high scraper load, so comment
-    display has been suppressed for anonymous users.
-    If you are a
-        human, you may read the comments by clicking the button below:
-        
-
-
-
-
-
-
-Note: you can avoid this step in the future by logging
-        into your LWN account.</p>
-<p>Note: you can avoid this step in the future by logging
-        into your LWN account.</p>
-<p>Note: you can avoid this step in the future by logging
-        into your LWN account.</p>
-<p>Copyright © 2026, Eklektix, Inc.
-            This article may be redistributed under the terms of the
-              Creative
-              Commons CC BY-SA 4.0 license
-            Comments and public postings are copyrighted by their creators.
-            Linux  is a registered trademark of Linus Torvalds</p>
+                <p>Nodle deploys Mutual Contact Discovery protocol to bring contacts together in private</p>
+<p>Social networks often use your address book to connect you with contacts, but that data is too dangerous for companies to hold, argues Micha Anthenor Benoliel, co-founder and CEO of Nodle, a decentralized smartphone network.</p>
+<p>Benoliel suggests an alternative approach, Mutual Contact Discovery (MCD), an open source protocol for finding contacts on a network (Nodle in this case) and connecting with them, without revealing your personal contacts to the network.</p>
+<p>"When you install a messaging or social app, it asks for your contacts so it can show you who else is there," said Benoliel in a blog post on Thursday. "The usual method is simple. Your whole address book goes to the company’s servers, and the servers reply with the matches."</p>
+<p>Once a few million users have done this, he observes, the social network has a map to every users' connections, some of whom may not have joined the network. And that map becomes highly valuable to advertisers – and authorities.</p>
+<p>Benoliel observes that a common defense for such practices, storing the hashes of user address book phone numbers, doesn't mean much when there are only ten billion possible phone numbers and a laptop can enumerate their hashes in a matter of hours. And even more robust approaches, like Signal's use of Trusted Execution Environments, still require trusting that hardware vendors like Intel have left no holes.</p>
+<p>The MCD protocol [PDF] is intended to solve those two problems – which of my contacts can I reach on this network and do we both want to connect? It builds upon mutual discovery work done by Catherine Meadows [PDF], by David Chaum, and by Jaap-Henk Hoepman [PDF], and on private contact discovery work done by Daniel Kales, Laura Hetz, Thomas Schneider, and Christian Weinert.</p>
+<p>Related work includes Apple's peer-to-peer file exchange protocol for AirDrop, and variations on the implementation of private set intersection.</p>
+<p>As implemented in the Nodle app, MCD makes six promises: your address book remains on your phone; no social graph is built on Nodle servers; connections require mutual interest; requests that connect carry no account, phone number, or wallet details; no data remains after two phones have introduced themselves; and address book lookups stay private even against some future quantum computer – difficult to verify at present.</p>
+<p>Some of these promised characteristics are not fully realized. Presently, Benoliel notes, anyone who has your phone number can check to see whether you're registered on the Nodle network. The current defense against such probing is rate limiting. And meeting points – a cryptographically-derived lookup address where matching contacts exchange information – remain visible to the network operator alongside timing data. The plan is to obscure that with an oblivious relay (OHTTP).</p>
+<p>The Nodle network currently has between 8,000 and 10,000 active users a day, Benoliel told The Register. And while MCD has only been deployed for about a day, he said, "the few users who commented indicated that it was a much needed feature and they wished other apps adopt the same solution."</p>
+<p>MCD is available under an Apache-2.0 license. ®</p>
+<p>'First public signal' that spyware companies are using commercial LLMs to develop attack chains</p>
+<p>Thumb movements spill secrets while shredded Epstein documents pieced back together</p>
+<p>PARTNER CONTENT: How to evaluate sovereign cloud infrastructure beyond certifications</p>
+<p>Internet pirates lose access to servers and most donations - but leave a treasure map for their successors, matey</p>
+<p>The ultra-mega cloud conference is a confusing multiheaded hydra, but this year had something for everyone</p>
+<p>Nodle deploys Mutual Contact Discovery protocol to bring contacts together in private</p>
+<p>'Sophisticated criminal syndicate' believed to be behind Grand Theft Auto mission real-life plot to steal tractor-trailer loads of AI hardware</p>
+<p>Offering promises to squeeze more than 1,600 tok/s from Meta's Muse Spark Open model by making long-time rivals play nice</p>
+<p>Planemaker logged ten P-zero panics in 2025, and reckons attackers will soon only need an hour to pounce</p>
+<p>Hyperscaler appetite for smaller models pushes storage firm toward higher capacities</p>
+<p>Chinese model house reveals DeepSeek V4.1-Flash trained on combination of Nvidia GPUs, Huawei NPUs</p>
+<p>Unit 42 spotted the extortionists using the AI framework to target orgs</p>
+<p>'First public signal' that spyware companies are using commercial LLMs to develop attack chains</p>
+<p>Thumb movements spill secrets while shredded Epstein documents pieced back together</p>
+<p>Nodle deploys Mutual Contact Discovery protocol to bring contacts together in private</p>
+<p>Oracle24Shell allows code execution without credentials as NHS England warns exploitation is likely</p>
+<p>Maybe threats, tariffs, and capricious policies aren't great for business</p>
+<p>Creator turns to coding assistants as AI-generated bug reports swamp small team</p>
+<p>Claude and kin lend a hand to computing's more unconventional projects</p>
+<p>New contribution policy bars chatbot credits in commits, while downstream Nura maintains its ban</p>
+<p>Commercial reality pushes for signed, sealed kernels and more</p>
+<p>Scott Hanselman's open source Calendar and People alternatives offer somewhere to go after December 16 retirement</p>
+<p>Contact usAdvertise with usWho we areNewsletter</p>
+<p>The Next PlatformDevClassBlocks and FilesSituation Publishing</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://lwn.net/SubscriberLink/1107815/7c8f3ad429e15f54/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.theregister.com/security/2026/12/17/nodle-uses-mutual-contact-discovery-mcd-protocol-to-create-a-social-network-without-the-surveillance/5317494" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

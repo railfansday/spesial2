@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>The Oldest Digital Signature (Hash-based signatures, part 1)</title>
+    <title>iOS 27.3 makes Apple One Premier better than ever</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_3362.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,188 +15,29 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>The Oldest Digital Signature (Hash-based signatures, part 1)</h1>
+        <h1>iOS 27.3 makes Apple One Premier better than ever</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-17</p>
         
         <div class="article-body">
-            <img src="https://upcoder.com/static/image/posts/winternitz-checksum-forgery-preview.png" alt="The Oldest Digital Signature (Hash-based signatures, part 1)" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://9to5mac.com/wp-content/uploads/sites/6/2026/12/apple-one-ios-27-2.jpg?quality=82&amp;strip=all&amp;resize=1200,628" alt="iOS 27.3 makes Apple One Premier better than ever" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://upcoder.com/static/image/posts/winternitz-checksum-forgery-preview.png" alt="The Oldest Digital Signature (Hash-based signatures, part 1)" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://9to5mac.com/wp-content/uploads/sites/6/2026/12/apple-one-ios-27-2.jpg?quality=82&strip=all&resize=1200,628" alt="iOS 27.3 makes Apple One Premier better than ever" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Almost every digital signature in use today rests on a problem from number theory: factoring large
-numbers for RSA, or discrete logarithms on an elliptic curve for ECDSA and Ed25519. A large enough
-quantum computer would solve both.</p>
-<p>There is another kind of signature, which needs nothing but a hash function. It is also the oldest.</p>
-<p>Around 1975, Whitfield Diffie described the problem of a digital signature to Leslie Lamport, at a
-coffee house in Berkeley, and Lamport immediately proposed a solution. He later wrote that it "was
-the first digital signature algorithm". Half a century on, a descendant of that idea, SLH-DSA, is
-the signature standard we trust most to survive quantum computers.</p>
-<p>This is the first of a short series of posts on how that works, starting with Lamport's
-scheme.</p>
-<p>I asked Claude about setting up robust digital signatures, after recent rumours of crypto breaks.</p>
-<p>The suggested setup is built around 'hash based signatures', which I found interesting.
-These posts follow me, working through and trying to understand the different parts of the setup.</p>
-<p>I'm using Claude a lot while drafting the blog posts, but with heavy editing to get something that actually makes sense and seems clear to me. This approach seems to work really well as a way to understand the subject better myself, but also get something out there that can be useful for other people.</p>
-<p>Our fundamental building block here is a cryptographic hash function, such as SHA-256.
-It takes input of any length,
-gives a fixed-size output (32 bytes for SHA-256), and is easy to compute in one direction only.
-Given an output, nobody knows a way to find an input that hashes to it, short of trying inputs
-until one fits. With 2256 possible outputs, that's hopeless.</p>
-<p>Start with a message of just one bit. The signer picks two random 32-byte secrets, one for 0 and one
-for 1, and keeps them as the private key. The public key is their two hashes.</p>
-<p>To sign 0, the signer reveals the secret for 0. Anyone can hash it and see that it matches the
-public key's first half. To sign 1, the signer reveals the secret for 1 instead.</p>
-<p>Without the other secret, it should be infeasible for a forger to change a signature to sign the other bit instead.</p>
-<p>We can extend this to sign longer messages by using a pair of secrets for each bit.</p>
-<p>Lamport's scheme appears in Diffie and
-Hellman's "New Directions in Cryptography" (1976), the paper that brought public-key cryptography
-into the open, in just this form: a pair of secrets for each bit of the message, with their images
-under a one-way function published. They note that "the receiver is incapable of forging a change
-in even one bit".</p>
-<p>To sign the bits in the message directly we would need keys as long as the message, so in practice we
-sign a hash of the message instead.</p>
-<p>The verifier hashes the message, and for each bit of the digest, hashes the revealed secret and
-compares it with the matching half of the public key.</p>
-<p>Hashing the message with SHA-256 gives 256 bits of digest, and then we need 256 pairs of secrets.</p>
-<p>In Python, the whole scheme fits on a page:</p>
-<p>The drawback for this scheme is size.
-Let's compare the amount of data needing to be stored for the public key and signature with a modern
-scheme such as Ed25519.
-The public key for Lamport's scheme is 512 hashes, which come to 16 KB, and a signature is 256 secrets,
-which comes to 8 KB. For Ed25519, the public key is 32 bytes, and its signature 64 bytes.</p>
-<p>Suppose a forger has seen a signature, and wants to sign a different message. Its digest will
-differ from the signed one in about half its bits, and at every one of them the forger needs the
-secret that wasn't revealed. All they have is its hash in the public key.</p>
-<p>The forger could instead search for a message whose digest matches the signed one in every bit, but
-that means finding two messages with the same digest. So either way, forging means breaking the
-hash function, and nothing else. There's no number theory, and no mathematical structure for an
-attacker to work on.</p>
-<p>The catch is that a key can sign only one message.</p>
-<p>A second message digest differs in about half its bits, and at each of those its signature reveals the other secret of
-the pair. There, a forger holds both secrets, and can sign either bit.
-They need only try messages until digest bits match at the positions still fixed. Each signature halves the number of
-those: about 128 remain after two signatures, but only about 32 after four, and trying
-232 messages by brute force takes under an hour on one core of an ordinary computer.</p>
-<p>So the rule is strict: a Lamport key signs one message, and is then thrown away. That makes it a
-one-time signature. Keeping that rule, while signing more than one message, is what the rest of
-this series is about.</p>
-<p>The way security wears down is worth remembering, though. A second signature doesn't give the key
-away at once. It erodes it, gradually at first. (The standard we'll get to at the end of this series
-relies on that.)</p>
-<p>In 1979, Robert Winternitz found a way to make one-time signatures much smaller. Rather than sign
-one bit with each secret, a chain of hashes can sign several bits in one go.</p>
-<p>Let's start by looking at what a chain of hashes gives us, if we take 4 bits at a time,
-each 4 bits making a digit from 0 to 15.</p>
-<p>The signer picks a secret and hashes it 15 times in a
-row. The end of that chain goes in the public key. To sign the digit 5, the signer reveals the
-secret hashed 5 times. The verifier hashes that 10 more times, and checks that it reaches the end
-of the chain in the public key:</p>
-<p>There's a catch, though. Anyone can hash forwards along a chain. From the value for 5, a forger can
-work out the value for 6, or for any higher digit, without knowing the secret. Only the values for
-5 and below are out of their reach. So a value on the chain doesn't really sign "the digit is 5".
-It signs "the digit is at least 5".</p>
-<p>The fix is a second chain, running the other way. On it, the signer signs 15 minus the digit: for
-the digit 5, the value hashed 10 times. Laid out back to front, under the first chain, it lines up
-with the first chain's value:</p>
-<p>A forger can still hash forwards along either chain. On the first chain that makes the digit
-larger, and on the second it makes it smaller. So the first chain signs "at least 5", the second
-signs "at most 5", and together they sign exactly 5. To change the digit either way, a forger would
-have to hash backwards along one of the chains, which is reversing the hash again.</p>
-<p>A 256-bit digest is 64 such digits, so a key has 64 pairs of chains, 128 chains in all. The private
-key is their 128 secrets, and the public key their 128 ends. A signature reveals one value from
-each chain. Each of these is 128 values of 32 bytes, 4 KB. Lamport's scheme needs 256 pairs of
-secrets for the same digest, so its keys are 16 KB, and its signatures 8 KB. Pairs of chains
-already halve the signature, and quarter the keys.</p>
-<p>We can use a clever trick based on sum digits to improve on this.</p>
-<p>Instead of adding a second chain for each digit, we add up the message's digits to obtain a sum,
-split that sum into base 16 digits, and sign each of those sum digits on a reverse chain
-(in a similar way to signing the reverse chain for each pair, above).</p>
-<p>The literature calls the sum here a 'checksum'.</p>
-<p>Here's a message of just
-four digits: 5, 12, 0 and 9. Their sum is 26, which is 1 × 16 + 10, the digits 1 and 10:</p>
-<p>Now let's consider what a forger can do with these chains.
-On the message's chains, hashing forwards raises a digit, and
-every digit raised makes the sum larger. On the sum digit reverse chains, hashing forwards lowers
-a digit, which only makes the sum smaller. To match a larger sum, they would have to raise at
-least one of the sum digits, which means hashing backwards along its chain.</p>
-<p>Suppose a forger raises the first digit from 5 to 12. The sum becomes 33, which is 2 × 16 + 1, the
-digits 2 and 1:</p>
-<p>Not every sum digit goes up. Here the last one goes down, from 10 to 1, and the forger
-can do that. But a larger number can't have every digit as small as before, so at least one must
-go up, here the first, from 1 to 2. One chain the forger can't follow is enough to stop them.</p>
-<p>Raising other digits of the message as well doesn't help, since each one only makes the sum larger
-still.</p>
-<p>For a 64-digit message, the sum is at most 64 × 15 = 960, which fits in three base-16 digits, so
-the sum needs only three chains, in place of 64.</p>
-<p>That makes 67 chains in all, and a signature of 67 values, about 2 KB, a quarter of Lamport's. The
-price is more hashing: generating the key computes every chain to its end, a thousand hashes, and
-signing and verifying share that between them. The idea comes to us through Ralph Merkle's paper
-"A Certified Digital Signature", finished in December 1979, which says that Winternitz, of
-Stanford's mathematics department, suggested it "shortly before publication". The same chains,
-with these same numbers, are at the heart of SLH-DSA.</p>
-<p>SLH-DSA signs 960 minus the sum, on ordinary forward chains.
-The mechanism is essentially the same, though.</p>
-<p>In 1994, Peter Shor showed that a quantum computer could factor numbers, and compute discrete
-logarithms, efficiently. Every RSA and elliptic-curve signature we rely on falls to a large enough
-quantum computer.</p>
-<p>Hash functions fare far better. The best known quantum attack on a hash, Grover's search, only
-speeds up trying inputs, from about 2256 tries to about 2128, and it's known
-that no quantum algorithm can do fundamentally better at search. A 256-bit hash keeps about 128
-bits of security against a quantum computer, which is still more than enough.</p>
-<p>So a signature that rests on nothing but a hash function is about the safest bet we have. The
-scheme Lamport thought up over coffee, half a century ago, is the most conservative choice there
-is, and it's the foundation of SLH-DSA, the hash-based signature standard NIST published in 2024.</p>
-<p>A key that signs only once isn't much use on its own. The next post is about how Merkle turned
-one-time keys into a single public key for many messages: by hashing them together in a tree.
-(To catch it when it comes out you could follow my RSS Feed.)</p>
-<p>The Oldest Digital Signature 
-The Alignment Trap: AI Safety as Path to Power 
-Is There a Power Play Overhang? 
-C/C++ Include Guidelines 
-Automatic Object Linkage, with Include Graphs 
-Static Libs Do Not Modular Make 
-Who Owns Who? 
-Skeleton Meshes 
-Measure Memory Allocation Cost, by Eliminating It 
-Pre-Rendering PDFs for Mobile Devices 
-Vector Meshes 
-Vector Hosted Lists 
-Atomic Cross-Chain Exchange 
-Infinitesimal Offset Meshes 
-Fast Resettable Flag Vector 
-Fast Blockchain Scanning 
-Bitcoin RPC from Python 
-Custom Vector Allocation 
-Zero Initialisation for Classes 
-Avoid resize()? 
-Roll-Your-Own Vector 
-Efficient Vectors of Vectors 
-Using STL Vectors 
-About the Author</p>
-<p>AI Safety 
-PathEngine Meshes 
-Vectors and Vector Based Containers</p>
-<p>Brendan Gregg 
-Dan Luu 
-Random ASCII 
-Coding Horror 
-Nick Desaulniers 
-Coder Corner 
-Game Angst 
-Bitsquid 
-Casual Effects 
-Digesting Duck 
-c0de517e 
-Atila on Code 
-James Hague 
-Eli Bendersky 
-Armin Ronacher 
-Ned Batchelder 
-Hackers Gonna Hack 
-Mechanical Elephant 
-Bartosz Milewski</p>
+                <p>iOS 27.3 is here and packed with new features, including some that make the higher-end Apple One Premier plan better than ever.</p>
+<p>Apple One launched in 2019 with Individual, Family, and Premier plans. And in the seven years since, the service bundle has stayed remarkably consistent.</p>
+<p>Every plan has always included Apple Music, Apple TV, Apple Arcade, and iCloud+. And the high-end Premier option adds Apple News+ and Fitness+ alongside more iCloud storage.</p>
+<p>Apple News+ has gotten a lot better over the years. Following the New York Times playbook, Apple has added daily puzzle games, food-focused content like recipes, and audio stories, all while continuing to improve the basic news experience.</p>
+<p>Apple Fitness+ keeps improving too, but there’s an upgrade in iOS 27.3 that makes it far more compelling, alongside upgrades to iCloud+, News+, and more.</p>
+<p>Built-in video demonstrations accompany your personalized plan, making strength training accessible even for newcomers. And you can track your progress in the app, with key Apple Watch integration too.</p>
+<p>I’ve used Fitness+ plenty and enjoyed it, but a comprehensive strength plan like this was a big gap in the service previously. With iOS 27.3 though, Fitness+ takes a big leap forward and makes Apple One Premier more compelling than ever.</p>
+<p>Alongside Gym Strength, iOS 27.3 also brings the following Apple One Premier upgrades:</p>
+<p>Additionally, with the new HomeView product and other Apple Home accessories recently launching, Apple One Premier’s support for Apple Intelligence video summaries and clips with HomeKit Secure Video becomes more valuable.</p>
+<p>Apple One starts at $21.95/month and includes services like Apple TV, Apple Music, iCloud+, and more.</p>
+<p>FTC: We use income earning auto affiliate links. More.</p>
+<p>Check out 9to5Mac on YouTube for more Apple news:</p>
+<p>Ryan got his start in journalism as an Editor at MacStories, where he worked for four years covering Apple news, writing app reviews, and more. For two years he co-hosted the Adapt podcast on Relay FM, which focused entirely on the iPad. As a result, it should come as no surprise that his favorite Apple device is the iPad Pro.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://upcoder.com/23/the-oldest-digital-signature/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://9to5mac.com/2026/12/16/ios-27-3-gives-apple-ones-high-end-tier-a-compelling-upgrade/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>How to Deploy a Docker Data Science App on AWS Fargate</title>
+    <title>How an AliExpress Tracking Trick Exposed a Bug in Bitwarden</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9696.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,18 +15,48 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>How to Deploy a Docker Data Science App on AWS Fargate</h1>
+        <h1>How an AliExpress Tracking Trick Exposed a Bug in Bitwarden</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-17</p>
         
         <div class="article-body">
+            <img src="https://hackernoon.imgix.net/images/AyWeBZw7yxf3Q9vuBCNDpGyiLdS2-df835zd.png" alt="How an AliExpress Tracking Trick Exposed a Bug in Bitwarden" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://hackernoon.imgix.net/images/AyWeBZw7yxf3Q9vuBCNDpGyiLdS2-df835zd.png" alt="How an AliExpress Tracking Trick Exposed a Bug in Bitwarden" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p><p>Deploying Data Science Tools, Part 2: A stock-cutting optimizer goes from local Docker image to public web app.</p>
-<p>The post <a href="https://towardsdatascience.com/how-to-deploy-a-docker-data-science-app-on-aws-fargate/">How to Deploy a Docker Data Science App on AWS Fargate</a> appeared first on <a href="https://towardsdatascience.com">Towards Data Science</a>.</p></p>
+                <p>A cybersecurity researcher and enthusiast who likes to get to the bottom of niche topics and share the information found with the public.</p>
+<p>A cybersecurity researcher and enthusiast who likes to get to the bottom of niche topics and share the information found with the public.</p>
+<p>A cybersecurity researcher and enthusiast who likes to get to the bottom of niche topics and share the information found with the public.</p>
+<p>You minimise your browser, and a moment later, it pops back. You switch to another tab, and you are pulled back to the same AliExpress product page as if your mouse clicked it by itself. Nobody is in your machine; your password manager does it, and any website can make it happen.</p>
+<p>A few minutes after you open an AliExpress product page, JavaScript code on the page starts to ask the browser for a passkey roughly once a second, and continues it after you switch to another tab:</p>
+<p>This request is destined to fail. The rpId should be a domain name of this particular website, and :invalid: is not a domain name. Normally, your browser rejects this call immediately with a SecurityError . There's no window asking for the passkey, and you do not even know about it.</p>
+<p>Why ask a question you already know the answer to?</p>
+<p>The point is that the result depends on whether the browser is real or not. With a real browser, the call fails the same way, at the same speed, every time. However, when something else has replaced the browser’s passkey functionality - be it a password manager, automation software, or a bot framework - the call might act differently. In this case, the call becomes a simple test of whether you have a real browser or not. Besides, many other fingerprints and anti-bot scripts load on the web page, and the code pattern matches them.</p>
+<p>AliExpress is not the only site reportedly probing the visitor’s browser:</p>
+<p>Typically, you don’t even suspect anything. The AliExpress probe became noticeable purely because of its collision with Bitwarden software.</p>
+<p>Starting from 17 November 2026, users of the Bitwarden password manager extension in Chrome, Edge, and Brave complained about the site repeatedly bringing the browser to the foreground, even in Incognito mode, but it stopped happening after the Bitwarden extension was turned off. A separate report from October 2026 describes the same effect in macOS, with a minimalistic test page showing that if such a page cancels the passkey request, Chrome is brought to the foreground, and only in the presence of Bitwarden.</p>
+<p>However, Bitwarden is not the only password manager with focus problems. 1Password forums contain many threads about windows “jumping into focus”, though it mostly seems to come from their desktop application integration and a different cause. In August 2025, researcher Marek Tóth demonstrated at DEF CON that 10 of 11 popular password manager extensions, Bitwarden included, were vulnerable to invisible “clickjacking” overlay attacks. The Bitwarden fix was quick, though.</p>
+<p>The web browser has a clear policy on the subject - no web page can make itself jump into the foreground. They cannot switch tabs or un-minimise the window, and window.focus() from an ordinary web page is quietly dropped by the browser. Without such a policy, every pop-under advertisement on the internet would be on top of your screen.</p>
+<p>However, extensions have different rights and responsibilities. Bitwarden is granted permission to control tabs and windows since it needs to create its own windows.</p>
+<p>It also replaces navigator.credentials on every page to offer passkeys from your vault, so now Bitwarden effectively handles all passkey-related requests for all websites in your browser.</p>
+<p>After handling a request, Bitwarden runs this clean-up code (taken from fido2.background.ts and slightly simplified):</p>
+<p>The finally block always runs regardless of how the passkey request ended - whether successfully, unsuccessfully, or was cancelled. This seems to be a reasonable approach, because after approving the passkey in the Bitwarden popup, it should return you to the website you used. However, this piece of code completely ignores whether the popup was shown or not, and whether you were actually focused on the tab or not.</p>
+<p>This way, the intentionally wrong request from AliExpress fails almost instantly, while Bitwarden obediently tries to “return you” to it. The website requests it again, the extension shows it in a second, and again and again, for the whole day.</p>
+<p>The fix is being developed: pull request #24806 proposes to make Bitwarden refocus the tab only if the request was made by the active tab and not cancelled. It was updated on 18 November to prevent focus-stealing when switching to another application, and it was tested and confirmed by a member of the community. As of 29 November, it still was not merged and released, so the current version of Bitwarden, 2026.11.0, still contains the bug.</p>
+<p>Moreover, when I found this bug on the 18th, I reported the issue and related security problem to Bitwarden through HackerOne. My report was marked as Informative, which means that Bitwarden does not consider it a security vulnerability.</p>
+<p>It was just an accidental “exploitation” of the bug by AliExpress. The attacker would exploit it deliberately, of course. The browser’s rules are aimed at preventing websites from controlling when they receive focus, and this vulnerability gives that control right to any website you visit, and even any background tab. Here are some worst-case scenarios it could lead to.</p>
+<p>It's Monday morning. Sarah, an accountant, is writing an email in her Outlook desktop app. Among her fourteen open tabs hides a “free PDF to Word” converter she found in a search ad last week.</p>
+<p>Suddenly her browser jumps ahead without warning, showing a Microsoft 365 login page: “Your session has expired. Please sign in again.” It looks entirely legit, and the browser appears to have shown itself as a real re-login prompt. She enters her password and the six-digit code from her authenticator app.</p>
+<p>The page was actually the converter site all along. It passed her credentials to a hacker, who logged into her mailbox just a minute later. By lunchtime, her clients receive an "updated bank details" invoice from her real email address. The FBI estimates annual losses of billions of dollars from such business email compromise.</p>
+<p>Every morning Anna unlocks her password manager's desktop application with her master password - the one password that protects all of her secrets. Last night she left a movie streaming website open in her browser.</p>
+<p>Halfway through entering her master password, the browser pops up to the foreground. The rest ends up on the web page, and the page silently collects every keystroke she typed into it. Anna sighs lightly, hits backspace, writes the whole thing again, and proceeds with her routine. She does not even think about why her first try went missing.</p>
+<p>Part of her master password is now on that page, and tomorrow it may happen again. The same could easily happen for the password protecting her crypto wallet, the PIN for one of her banking apps, or for a confidential message she just pasted in some chat.</p>
+<p>To keep this in perspective, this bug doesn’t give direct access to your Bitwarden vault, and there is no known case of anyone exploiting this bug, so the scenarios presented above are purely hypothetical. The success of the exploitation heavily depends on chance and on exact timing. But for an attacker, the price to play this game is close to nothing - it’s just one line of code anywhere in their own page or in the third-party scripts they may run on some other websites. And a scam website visited by thousands of users just needs luck once.</p>
+<p>Quick solution for one website. In Bitwarden, under Settings → Notifications → Excluded domains, add the exact domain that is displayed in your browser, e.g., www.aliexpress.com, plus all regional versions that you use, like pt.aliexpress.com. Adding only aliexpress.com will not work since the list does not include subdomains. Autofill and passkeys will continue to work as usual on all other websites.</p>
+<p>Upgrade once a fix is released. Follow bitwarden/clients#24806 to know when. Once the new Bitwarden release is available, update the extension and remove the workarounds if you applied them earlier. And as a best practice, do not type anything into a window that popped up on its own.</p>
+<p>The Flaw Chipmakers Spent 50 Years Fighting Is Now Their Best Feature: Memory Chip Fingerprinting</p>
+<p>A cybersecurity researcher and enthusiast who likes to get to the bottom of niche topics and share the information found with the public.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://towardsdatascience.com/how-to-deploy-a-docker-data-science-app-on-aws-fargate/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://hackernoon.com/how-an-aliexpress-tracking-trick-exposed-a-bug-in-bitwarden?source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

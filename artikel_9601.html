@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>A rental underwriting engine in one 98 KB HTML file — and how I cross-checked every IRR and DSCR formula</title>
+    <title>Madiroom Studio</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9601.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,44 +15,24 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>A rental underwriting engine in one 98 KB HTML file — and how I cross-checked every IRR and DSCR formula</h1>
+        <h1>Madiroom Studio</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-17</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fpwt576f996ebzcxs0t3k.png" alt="A rental underwriting engine in one 98 KB HTML file — and how I cross-checked every IRR and DSCR formula" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fpwt576f996ebzcxs0t3k.png" alt="A rental underwriting engine in one 98 KB HTML file — and how I cross-checked every IRR and DSCR formula" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Every rental deal I looked at started the same way: a listing, a spreadsheet, and two hours of retyping the same seven formulas. The spreadsheet was never the problem. The problem was that I could not answer the one question that decides the offer — does this deal pay me, and what happens if the rate comes back a point higher? — without rebuilding it from scratch.</p>
-<p>So I built a calculator for that. And then, because nobody can fix a file that lives on a buyer's laptop, I spent the second half of the build trying to prove the arithmetic wrong.</p>
-<p>This post is about the maths and the checks, not the pitch: the loan formulas, why the IRR solver is a bisection and not Newton's method, and the test harness that runs the same twelve deals through two independent implementations until every figure agrees.</p>
-<p>The whole app is a single Underwrite.html:</p>
-<p>The build step is about ten lines of Python, and it fails loudly rather than shipping a broken shell:</p>
-<p>The part that had to be right — calc.js — is 13 KB of the 98. Layout and printing are the rest.</p>
-<p>Everything is pure functions: numbers in, numbers out, no reading of the DOM. That mattered later, when the test harness needed to call the engine directly.</p>
-<p>The monthly payment is the standard amortising formula, with the one branch that people forget:</p>
-<p>The remaining balance is the closed form, clamped, because a negative balance is a bug that will show up on a 40-year projection one day:</p>
-<p>From there the order is deliberate, because each line is the input to the next:</p>
-<p>Two derived numbers do more work than they look like they do: break-even occupancy, (opex + P&I) ÷ gross rent, and rent as a percentage of price. A deal that needs 94% occupancy to break even is one vacancy away from eating the reserve, and no cash flow number says that out loud.</p>
-<p>IRR was the part I expected to be easy and was not, for three separate reasons.</p>
-<p>First, the cash flow series is monthly, not annual. Building it yearly assumes the sale happens on a year boundary and that a $140,000 exit twelve months early is worth the same as twelve months late. The series is [-cashToClose, cf₁ … cf₄₈₀] — one flow per month, with the net sale proceeds added to the final month. An annual IRR computed on yearly sums then differs from the true monthly IRR by a non-trivial amount, and since the app shows an annualised number, I compute monthly and annualise at the end:</p>
-<p>Second, the NPV has to be evaluated in Horner form. The obvious Σ cfₜ / (1+r)ᵗ divides by a power that, over 480 months and a rate near the bottom of the bracket, underflows to zero and takes the whole evaluation to Infinity:</p>
-<p>Third, the solver. I did not use Newton's method. Newton needs a derivative (or a numerical approximation of one), converges beautifully when it stays in the basin, and does something unhelpful — diverges, oscillates, lands on a different root — when it does not. A rental deal's cash flow series has one sign change in the normal case and several in the ugly ones, and when it has none there is no IRR at all. What I wanted was an answer of the form "here is the root inside this bracket, or there is no root", so:</p>
-<p>Bisection is slower per iteration and completely predictable: it does not need a derivative, it cannot leave the bracket, and after 300 halvings the bracket is far narrower than double precision can represent. The single behaviour I get from it — an explicit "no root" — is the one the UI can explain.</p>
-<p>And here is the honest part: when the sign change happens at all, the answer can be arithmetically right and practically useless. One generated test deal returns an annual IRR of 445% — a $240,000 property at 3.5% down with rent far above the local price-to-rent ratio, a one-year hold, 4% appreciation and no selling cost. The maths is correct: a small equity base and a fast exit. The number still should not be read as "this deal returns 445% a year forever". It is on my list of things to fix — an equity-multiple floor below which the app says "not meaningful" instead of printing a triumphant number.</p>
-<p>A calculator nobody can patch has to be validated before it ships, and "I checked a few deals by hand" does not count. So the same deal is underwritten twice:</p>
-<p>The harness loads dist/Underwrite.html — the file the buyer gets, not the source — calls Calc.analyze(), Calc.project() and Calc.grade() in the page, and compares every figure against the reference:</p>
-<p>The comparison rules are the part that took the most tuning:</p>
-<p>The case set is four seeded example deals (duplex, single family, fourplex, BRRRR) plus eight generated deals from random.seed(7), chosen to include 0% down, a −1% appreciation market, a one-year hold, a thirty-year hold, and a deal that ends underwater. Twelve cases, and the run is green:</p>
-<p>The same build also runs 31 end-to-end interface scenarios (creating a deal, loading examples, comparing columns, live recalculation, JSON backup/restore) and a render pass over six screens checking the console stays clean. Numbers agreeing is not the same as the screen showing the numbers, and the flows caught layout and formatting problems the maths harness would never see.</p>
-<p>The consequence of all of the above is a $29 one-time file, no subscription, because there is no server to pay for: the app, a seven-page quick start, four example deals, a sample report PDF and CSV, and a JSON backup that is the actual portability contract.</p>
-<p>If you came for the mechanics rather than the product: the Horner-form NPV, the bracket-then-bisect solver, the "no root is an answer" branch, the relative-tolerance comparison and the NPV-zero check are all in this post. Take them and check your own spreadsheet with them — that is what they are for.</p>
-<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
-<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
-<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
-<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
+                <p><p>
+            AI multitrack MIDI studio for DAWs, Synth V & Suno Cover
+          </p>
+          <p>
+            <a href="https://www.producthunt.com/products/madiroom-studio?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
+            |
+            <a href="https://www.producthunt.com/r/p/1355196?app_id=339">Link</a>
+          </p></p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/plainwork_studio/a-rental-underwriting-engine-in-one-98-kb-html-file-and-how-i-cross-checked-every-irr-and-dscr-38jd" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.producthunt.com/products/madiroom-studio" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
