@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Your Pose Model Gives You Coordinates, Not Meaning</title>
+    <title>From Script to Screen: A Developer&#x27;s Workflow for Long-Form AI Video</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10764.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,56 +15,76 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Your Pose Model Gives You Coordinates, Not Meaning</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-17</p>
+        <h1>From Script to Screen: A Developer&#x27;s Workflow for Long-Form AI Video</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-18</p>
         
         <div class="article-body">
-            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_cover_article1_abd13d1712.png" alt="Your Pose Model Gives You Coordinates, Not Meaning" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://uploads.sitepoint.com/wp-content/uploads/medium_Screenshot_2026_11_18_183705_8f814d86d0.png" alt="From Script to Screen: A Developer&#x27;s Workflow for Long-Form AI Video" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_cover_article1_abd13d1712.png" alt="Your Pose Model Gives You Coordinates, Not Meaning" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://uploads.sitepoint.com/wp-content/uploads/medium_Screenshot_2026_11_18_183705_8f814d86d0.png" alt="From Script to Screen: A Developer's Workflow for Long-Form AI Video" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
                 <p>Have 30-200 Employees? Make $50k-$500k selling your data for AI Training.</p>
 <p>Have 30-200 Employees? Make $50k-$500k selling your data for AI Training.</p>
 <p>Stay up to date with AI tools, model releases, and developer workflows that matter.</p>
-<p>Pose detection in the browser is a solved problem. You can load a model, point it at a webcam, and get a skeleton tracking a human body in real time, on a laptop, with no server involved.</p>
-<p>And then you have a skeleton that follows someone around the screen, which is a toy.</p>
-<p>The gap between that toy and a feature someone would pay for is smaller than most developers expect, and it isn't made of machine learning. It's made of trigonometry you already know. This article builds a working bicep-curl rep counter to show exactly where that line falls — and more importantly, which side of it your bugs live on.</p>
-<p>I'm using MediaPipe Pose Landmarker from Google AI Edge, which is Apache-2.0 licensed and runs entirely in the tab. Here's the whole setup:</p>
-<p>Point that at a <video> element carrying a camera stream and call detectForVideo. What comes back, per frame, is this:</p>
-<p>Thirty-three points. Each one is a normalised coordinate — x and y run 0 to 1 across the frame, z is a relative depth estimate — plus a visibility score saying how confident the model is that it can actually see that joint.</p>
-<p>That's the entire output. Coordinates and confidences.</p>
-<p>The model has no concept of exercise. It doesn't know what an arm is for. It has never heard of a bicep curl. It reports where it thinks your joints are, thirty-odd times a second, and stops.</p>
-<p>Everything that turns that into a product is yours, and it's ordinary code.</p>
-<p>A bicep curl is a change in the angle at the elbow. The elbow angle is defined by three of those 33 points: shoulder, elbow, wrist. In MediaPipe's pose topology those are indices 11, 13 and 15 on the left side, 12, 14 and 16 on the right.</p>
-<p>Getting the angle is two vectors and a dot product:</p>
-<p>This is the same maths you'd use to point a game character in a direction. Nothing about it is machine learning, and that matters for a reason I'll come back to.</p>
-<p>One thing to notice: I'm ignoring z entirely. The depth estimate is relative, not metric — it's good enough for working out which parts of a body are nearer the camera, and not good enough to measure anything. For a 2D elbow angle, using it adds noise and buys nothing.</p>
-<p>Here's where almost everyone's first attempt breaks.</p>
-<p>The naive version looks at the angle and counts whenever the arm is up:</p>
-<p>Run that at 30 frames a second and one slow curl gives you about twenty reps. You haven't counted repetitions. You've counted frames in which the arm happened to be bent.</p>
-<p>A rep isn't a state. It's a transition between states:</p>
-<p>Fifteen lines, and that's the feature. The counter increments exactly once per cycle, on the edge, because the guard on phase makes every other frame in that cycle a no-op.</p>
-<p>If you used a single threshold — say, 100 degrees — you'd get a counter that fires repeatedly whenever someone holds their arm near 100 degrees and the estimate jitters by a degree either side. Every tiny fluctuation across the line is a transition, and every transition is a rep.</p>
-<p>Two widely separated thresholds give you hysteresis. Once the arm is "up," it has to travel all the way past 150 degrees before the counter will consider another rep. Noise of a few degrees can't produce a count because no amount of jitter near 55 crosses 150.</p>
-<p>This is the same trick a thermostat uses to avoid switching the heating on and off every few seconds, and it's the single most useful pattern in this whole category of work. Any time you turn a continuous signal into discrete events, you want two thresholds, not one.</p>
-<p>visibility is the field people skip, and skipping it is how you get phantom reps.</p>
-<p>When a joint goes out of frame or gets occluded, the model still returns a coordinate for it. It is obliged to return 33 points. What it does is return a guess, with a low visibility score attached — and a guessed wrist position can swing wildly between frames, which looks exactly like a very fast curl.</p>
-<p>Returning null and having update bail out means an occluded frame holds the current state rather than corrupting it. The arm stays "up" until the model can actually see it come down.</p>
-<p>If you want to be stricter, smooth the angle over the last three or four frames with a rolling median before it reaches the state machine. A median rejects single-frame outliers in a way a mean doesn't.</p>
-<p>Once you've written one of these, you start recognising the shape everywhere:</p>
-<p>None of those require a different model. They're the same 33 coordinates with different geometry sitting on top, and the geometry is a few dozen lines each.</p>
-<p>Here's why I keep insisting on the distinction between coordinates and meaning.</p>
-<p>When my rep counter miscounts, I don't retrain anything. I don't collect a dataset, I don't label examples, I don't spin up a training job. I look at two things: my thresholds, and my state machine. One of them is wrong.</p>
-<p>That's a normal bug in normal code, and you already know how to find it. You can log the angle. You can set a breakpoint on the transition. You can write a unit test that feeds a synthetic sequence of angles through update and asserts the count — no camera, no model, no fixtures:</p>
-<p>The hard part of this problem — turning pixels into joint positions — was solved by a research team and shipped to you as a file you can download. The part that's left is the part you're already good at.</p>
-<p>You are not blocked on machine learning knowledge. You were blocked on nobody telling you this was available.</p>
-<p>I set delegate: 'GPU' above without comment, and it deserves one. MediaPipe Tasks lets you choose between a CPU path and a GPU path, and availability of the GPU path varies by browser, platform and graphics driver.</p>
-<p>The practical consequence is that you have to test the CPU path, because for some meaningful share of your users it isn't a fallback — it's the only path they will ever take. If you develop on a machine where the GPU delegate works and never exercise the CPU one, you have shipped something you've never run.</p>
-<p>That, and the question of how often you should run the model at all, is a bigger subject than this article. It's the next one.</p>
-<p>Jay Nirmal is a Senior Software Engineer at Meazure Learning with over eight years of experience in distributed systems, cloud infrastructure, WebRTC, and production reliability. He leads engineering initiatives supporting large-scale digital assessment platforms, focusing on high-availability systems, real-time media infrastructure, recording reliability, and assessment integrity. Jay holds a Master of Science in Information Systems from Northeastern University and a Bachelor of Engineering in Computer Engineering from the University of Mumbai.</p>
+<p>Generating a single AI video clip is easy now. You send a prompt and get a few seconds of footage back. The trouble starts when the goal is three, five, or ten minutes of video where the same character looks the same in every scene, the style does not drift, and the captions line up with the picture.</p>
+<p>Most guides stop at the clip. This one covers the part after it, treating a video as a small build pipeline: a storyboard that is data, prompts generated from that data, clips normalised and stitched with ffmpeg, and captions derived from the same source. If you want to wire a generation model into your own application first, SitePoint's guide to integrating generative video APIs into web applications covers the request and webhook side. If the finished video is headed to a YouTube channel, how to get a YouTube API key and use the Data API is a good starting point for the publishing side. Everything between those two is below.</p>
+<p>Long-form AI video fails at the seams between clips, not inside them. Plan for continuity before you generate anything.</p>
+<p>A storyboard stored as JSON can be validated, versioned, diffed, and turned into prompts by code, which a pile of loose prompts cannot.</p>
+<p>Repeat the full character description in every prompt. Models do not remember the previous clip.</p>
+<p>Clips from different generations rarely share resolution, frame rate, or codec settings. Normalise them before joining.</p>
+<p>Captions are cheapest when generated from the script and measured clip durations, not transcribed afterwards.</p>
+<p>Current video models generate short clips, commonly a handful of seconds each. A longer video is therefore many clips, and every clip is an independent generation. The model has no memory of what the character wore in the previous one.</p>
+<p>That produces three kinds of failure. The character drifts, so hair, clothing, or proportions change between scenes. The style drifts, so lighting and colour grade shift from cut to cut. And the technical specs drift, so one clip is 24 frames per second at one resolution and the next is something else. Each of these is fixable, but only if the project is organised so the fixes can be applied consistently.</p>
+<p>Start with a structured storyboard instead of a document full of prompts. One file holds the style, a "character bible", and an ordered list of scenes.</p>
+<p>"style": "soft watercolor picture book illustration, warm evening light, 16:9",</p>
+<p>"mira": "a nine year old girl with short curly black hair, a yellow raincoat and red rubber boots",</p>
+<p>"lantern": "a small round paper lantern with a gentle orange glow and a tiny smiling face"</p>
+<p>"setting": "a narrow cobblestone street in light rain",</p>
+<p>"action": "walks slowly past closed shops, looking up at the sky",</p>
+<p>"camera": "slow push in from a medium shot",</p>
+<p>"narration": "It had rained all afternoon, and the street was quiet."</p>
+<p>"action": "finds the lantern glowing on a wooden crate and kneels beside it",</p>
+<p>"narration": "Then she noticed something glowing under the awning."</p>
+<p>Because it is data, a script can check it before you spend any generation credits. Two checks pay for themselves quickly: every character named in a scene must exist in the bible, and no scene may be longer than the clip limit of the model you use.</p>
+<p>const known = new Set(Object.keys(board.characters));</p>
+<p>errors.push${scene.id}: unknown character "${name}");</p>
+<p>${scene.id}: ${scene.duration}s is over the ${MAX_CLIP_SECONDS}s clip limit, split it into shots</p>
+<p>Treat MAX_CLIP_SECONDS as a setting. Limits differ between models and change over time, so check the one you are using rather than trusting the number in this example.</p>
+<p>Never write the per-scene prompt by hand. Generate it, so the style line and the character descriptions are identical every time.</p>
+<p>The character description appears word for word in every scene that includes that character. This is the single most effective consistency tactic that needs no special tooling. Changing a detail, say the colour of the boots, becomes one edit in the bible instead of a search through twenty prompts, and the diff shows exactly what changed between versions.</p>
+<p>Put the style line first and keep it identical across all scenes.</p>
+<p>Describe one action per clip. Two sequential actions in one prompt often produce a blend of both.</p>
+<p>Keep camera directions simple. A single move per clip is more reliable than a combination.</p>
+<p>Avoid naming real people, brands, or existing characters in prompts. Beyond the rights issue, it makes results harder to reproduce.</p>
+<p>Clips from separate generations often disagree on resolution, frame rate, pixel format, or codec parameters. Joining them directly can produce stutters, green frames, or an outright error. Convert every clip to one agreed format first.</p>
+<p>-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=24,format=yuv420p" \</p>
+<p>-an -c:v libx264 -crf 18 "norm/$(basename "$f")"</p>
+<p>The filter scales each clip to fit a 1280 by 720 frame, adds padding if the aspect ratio differs, sets 24 frames per second, and forces a widely compatible pixel format. The -an flag drops any audio the model generated, since narration will be added as one track later. Name clips with zero padded numbers such as s01.mp4 and s02.mp4, so a shell glob sorts them in story order.</p>
+<p>Once every file shares the same parameters, the concat demuxer can join them without re-encoding:</p>
+<p>for f in norm/*.mp4; do echo "file '$PWD/$f'"; done > list.txt</p>
+<p>ffmpeg -y -f concat -safe 0 -i list.txt -c copy stitched.mp4</p>
+<p>Hard cuts are the safe default. Crossfades are possible with ffmpeg's xfade filter, but they require careful offset arithmetic and a re-encode, so add them only when a cut genuinely looks wrong.</p>
+<p>Captions are easiest when they come from the script, not from a speech recognition pass over the finished video. The storyboard already holds the narration text and each scene's length, so an SRT file is a few lines of code. Use measured durations rather than planned ones, because a generated clip is often a little shorter or longer than requested.</p>
+<p>const { execFileSync } = require('node:child_process');</p>
+<p>const ms = Math.round(totalSeconds * 1000);</p>
+<p>const h = String(Math.floor(ms / 3600000)).padStart(2, '0');</p>
+<p>const m = String(Math.floor((ms % 3600000) / 60000)).padStart(2, '0');</p>
+<p>const s = String(Math.floor((ms % 60000) / 1000)).padStart(2, '0');</p>
+<p>const rest = String(ms % 1000).padStart(3, '0');</p>
+<p>const end = cursor + scene.duration; // set from measureSeconds() after generation</p>
+<p>${blocks.length + 1}\n${toTimestamp(start)} --> ${toTimestamp(end)}\n${scene.narration}\n</p>
+<p>Update each scene's duration from measureSeconds on the normalised clip before calling buildSrt. If a narration line is long, split it across two caption blocks so it stays readable. Then combine picture, voiceover, and captions in one final step:</p>
+<p>ffmpeg -y -i stitched.mp4 -i narration.mp3 -i captions.srt \</p>
+<p>-c:v copy -c:a aac -c:s mov_text -shortest final.mp4</p>
+<p>Soft captions like these can be switched off by the viewer and read by assistive technology, which is better than burning text into the picture. Keep the .srt file as well, since most platforms accept it as a separate upload.</p>
+<p>Everything above is a good fit when you need repeatability: many videos from templates, versioned storyboards, automated publishing, or tight control over the model. The price is that you own the glue code, the ffmpeg settings, and the failures.</p>
+<p>For one off projects, or when the people making the video are not developers, a managed platform is often the more sensible choice. Tools such as magiclight.ai bundle story to video generation, character handling, voice, and an editor in one interface, and advertise videos of up to 50 minutes. Check the specifics yourself, because claims like that are marketing, and results depend on your content. One point matters for developers in particular: if you need to automate generation from your own code, confirm that the platform you pick offers an API or export route before you build a workflow around it. A tool with a good editor and no programmatic access suits a different job than the pipeline in this article.</p>
+<p>A short manual pass catches what automation does not. Watch the whole video once at normal speed, looking only at continuity. Read the captions against the audio. Check that no real person's likeness, brand mark, or protected character slipped into the footage. Finally, check the disclosure rules of the platform you publish on, since many now ask creators to label realistic synthetic media, and the rules change.</p>
+<p>The model is only one component of a long-form AI video. The reliability comes from the structure around it: a validated storyboard, prompts generated from it, clips forced into one format, and captions derived from measured data. Each of those is ordinary software engineering, and none of it depends on which generation model you choose, so the pipeline survives when the model changes.</p>
+<p>Start with a two minute video and four or five scenes. Fix the seams there before scaling up, because every continuity problem you find at that size is one you will not have to hunt for in a ten minute project.</p>
 <p>Get the freshest news and resources for developers, designers and digital creators in your inbox each week</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.sitepoint.com/your-pose-model-gives-you-coordinates-not-meaning/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.sitepoint.com/from-script-to-screen-a-developer-s-workflow-for-long-form-ai-video/?utm_source=rss" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
