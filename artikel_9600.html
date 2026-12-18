@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>64 KiB first, SHA-256 second: benchmarking a duplicate-file finder on 2 GB</title>
+    <title>TinySearch</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9600.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,54 +15,24 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>64 KiB first, SHA-256 second: benchmarking a duplicate-file finder on 2 GB</h1>
+        <h1>TinySearch</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-18</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F0a2p8pp431hir4ahl3td.png" alt="64 KiB first, SHA-256 second: benchmarking a duplicate-file finder on 2 GB" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F0a2p8pp431hir4ahl3td.png" alt="64 KiB first, SHA-256 second: benchmarking a duplicate-file finder on 2 GB" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>You do not need another "smart" duplicate cleaner. You need a tool that can answer two questions with evidence: are these bytes really identical? and can I undo what it did? Everything else — speed, disk space, safety — follows from how you answer those two.</p>
-<p>This post is a benchmark post: how TwinLens 0.1.0 decides whether two files are the same, how much of the disk it actually reads to get there, and what happens when it moves the extra copy aside.</p>
-<p>Every number below was re-run today on the shipped code, on a Linux machine, Python 3.12. The synthetic test libraries are random bytes, built on local disk by a script; nothing here is an estimate or a vendor "up to" claim. The test suite that day: 198 tests, 1,321 assertions, 0 failures (14.9 s).</p>
-<p>The simple, honest way to find duplicates is to hash every file completely and group by the digest. On a small folder it is fine. On a real one it is the whole cost of the program: the app spends minutes reading every byte of every file, including the 90 % that have no possible partner.</p>
-<p>There is a still cheaper mistake underneath that: comparing files by size alone. Two 4,194,304-byte files are not the same file — one can be a video and the other a zero-filled copy that failed to finish.</p>
-<p>TwinLens splits the question into three stages, each cheaper than the next, and only commits to the expensive one when the cheap one says "maybe":</p>
-<p>The app never guesses a duplicate: two files are reported as identical only when the full SHA-256 matches. The fingerprint is a filter, not a verdict.</p>
-<p>Library B is a mixed folder: 3,000 files, random sizes from about 1 KB to 300 KB, spread over 30 folders, with 200 byte-identical duplicate pairs (400 files). Total: 424.67 MiB.</p>
-<p>After the directory scan — stat only, no file is opened — the length grouping leaves 414 of the 3,000 files for the fingerprint stage. That is the 400 members of the known pairs plus just 14 accidental length collisions among the other 2,600. 86 % of the library was never hashed at all, because no other file had its exact length.</p>
-<p>For every file that survives the size filter, the fingerprint is one SHA-256 over three things appended together: the decimal file size, the first 64 KiB, and the last 64 KiB.</p>
-<p>A file smaller than 64 KiB is read once. A file of 64–128 KiB is read in full (head plus the rest). A file larger than 128 KiB is read at the two ends only: 128 KiB of I/O regardless of whether the file is 200 KB or 20 GB.</p>
-<p>Why both ends? Real-world "different" files usually differ at an edge: a header, an ID3 tag, a camera's EXIF block at the front, or bytes appended at the end. Reading only the beginning would let two files with the same start collide into stage 3. Reading 64 KiB at each end catches those, while staying a fixed cost. A difference strictly in the middle is not this stage's job — stage 3 catches it. The test suite has a case for each: a change in the middle is caught by the full hash, a change in the tail by the fingerprint.</p>
-<p>Library A is the adversarial case for the size filter: 1,000 files, all exactly 2 MiB, in 20 folders. 980 are unique random data; the remaining 20 are 10 byte-identical pairs (10 extra copies, 20 MiB recoverable). Because every file has the same length, every file is a size candidate — the worst case for stage 2.</p>
-<p>Read that middle column again: of 1,000 files sharing one size, only 20 fingerprints collided (the 10 true pairs, twice each), so only those 20 were read in full. The other 980 files cost exactly 128 KiB each: a fingerprint at both ends, a mismatch, done.</p>
-<p>The 31.171 s baseline is what "just SHA-256 everything" would have cost on the same files and machine, right there, in the same run. The cold run took 10.907 s while reading 165 MiB (8.25 % of 2,000 MiB). The 3.529 s run re-did the same 165 MiB with the files already in the operating system's page cache — pure CPU, no disk wait. That is the real, repeatable cost of stage 1 + 2 + 3 on this library.</p>
-<p>A duplicate scan is usually run more than once — you move one file, add a folder, run it again. Re-reading 165 MiB every time would undo the filter.</p>
-<p>TwinLens keeps a JSON cache of both fingerprints and full digests, keyed by path | size | mtime:</p>
-<p>If the path, the size and the modification time are all unchanged, the digest is reused. If any of the three changes — the file was edited, replaced, or touched — the key misses and the hash is recomputed. On a second run over Library A the cache served all 1,000 fingerprints and all 20 full digests: 0.002 s, 0 file reads. (On Library B: 0.004 s.)</p>
-<p>The cache is a plain file in the app's config folder, capped at 200,000 entries, written atomically (.tmp + os.replace). Nothing in it says what a file contains — just a path and a hex digest.</p>
-<p>This is not a "smart" decision, and it should not be. When a group of identical files has more than one member, TwinLens picks the copy to keep by a fixed, deterministic rule, stated in one line:</p>
-<p>Oldest first — the theory being that the first copy is the original and the rest are copies. Ties go to the shallower path, then the shorter relative name, then the path string itself, so the same folder always produces the same answer. Every other member of the group is an "extra".</p>
-<p>The same index also answers the dangerous case: same name, different contents. Two files with the same name but different sizes, or the same size but different digests, are listed separately as name conflicts — because deleting by filename is exactly how people lose the version they meant to keep. Names are compared case-insensitively. The comparison uses the strongest digest known for each path: full SHA-256 for confirmed duplicates, the 64 KiB fingerprint otherwise.</p>
-<p>The app does not call unlink. Moving the extra copies aside happens in one step, into:</p>
-<p>The relative path is preserved inside files/, so a restored file lands exactly where it came from. Next to it, manifest.json records, for every planned file:</p>
-<p>The manifest is written atomically, and _TwinLens_Quarantine is excluded from later scans, so the quarantine never feeds itself.</p>
-<p>Before moving anything, the plan is validated against the disk: a path outside the scanned root (../ escapes), a symlink, a directory, a missing file, a file whose size changed since the scan, or a path listed twice is skipped and recorded — not moved. A dry run writes nothing.</p>
-<p>undo reads the manifest, and for each entry with status moved, moves the file from the quarantine back to original — only if the destination does not already exist. It never overwrites; if something new is sitting at the original path, the entry is left in quarantine and marked exists. Undo is also restricted to the original root, refuses paths that escape it, and running undo twice is a no-op because a restored entry no longer has status moved.</p>
-<p>I tested the round trip on the sample folder that ships with the app: 39 files, 8,579,146 bytes, 9 duplicate groups, 11 extras (3,034,530 bytes).</p>
-<p>After the undo, manifest.json stays behind as the audit record (11 → restored), and the empty run folder remains until you delete it yourself. That deletion is the only place where data actually goes away — and it is a deliberate act by the person, after checking the result, not something the scanner decides.</p>
-<p>The first pass needs no install. The duplicate & space checker is one HTML file that runs locally — the page's own build check fails if fetch or XMLHttpRequest ever appears in it. Pick a folder and you get duplicate candidates (same name, same size), same-name-different-size files, the largest files, space per folder, and junk/empty files.</p>
-<p>It reads names, sizes and dates only — which is exactly why it calls them candidates and not proof. The byte-for-byte confirmation and the quarantine live in the desktop app.</p>
-<p>TwinLens does the size → 64 KiB fingerprint → SHA-256 match, the name-conflict list, the reviewed plan, the quarantine with manifest, the undo, a self-contained HTML report, and a two-build packaging (English/Gumroad, Japanese/BOOTH). Windows, macOS, Linux; Python 3.10+, standard library only, nothing to pip install; no account, no upload.</p>
-<p>Take one idea from this post even if you never run the app: a duplicate finder should be judged by what it reads and what it can undo, not by what it claims to find. A filter that reads 64 KiB at both ends and a manifest that remembers every move are two small decisions that turn a risky one-click cleanup into something you can check, re-run, and reverse.</p>
-<p>This post was written with AI assistance and reviewed before publishing.</p>
-<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
-<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
-<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
-<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
+                <p><p>
+            Web search API built for agents
+          </p>
+          <p>
+            <a href="https://www.producthunt.com/products/tinysearch?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
+            |
+            <a href="https://www.producthunt.com/r/p/1368835?app_id=339">Link</a>
+          </p></p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/linkguardtools/64-kib-first-sha-256-second-benchmarking-a-duplicate-file-finder-on-2-gb-1e9f" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.producthunt.com/products/tinysearch" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
