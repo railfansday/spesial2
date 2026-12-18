@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Introducing HTC, The Haskell Typechecker</title>
+    <title>A Gentle Introduction to Xenomai (Sigma Star)</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9810.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,7 +15,7 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Introducing HTC, The Haskell Typechecker</h1>
+        <h1>A Gentle Introduction to Xenomai (Sigma Star)</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-18</p>
         
         <div class="article-body">
@@ -23,16 +23,62 @@
             
             
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>The Glasgow Haskell compiler (GHC) has become the de faco platform for experimenting with type-system features in a large, production-ready programming language. From higher-rank types and impredicativity, to linear types, there have been many changes in the way the typechecker works. GHC’s typechecker is incredibly flexible, supported by high-quality notes, with readability as a priority. Still, some parts are more complicated than they need to be, and often there’s no easy way around complexity. Some of this complexity has to do with Template Haskell, and some comes from the need to make the compiler as fast as possible. Although the optimization techniques are incredibly well-known and used by the majority of the industry-strength compilers in the wild, they can sometimes make the code harder to read. As convenient as Continuation-Passing Style is, it’s not the best when you are trying to find out what function actually deals with typechecking patterns.</p>
-<p>There’s also another important factor: GHC’s current typechecker is the result of stacking many academic papers, and it’s not so easy to see how the added type-system features interact with each other. There is no unified formalization for these rules. It’s important to know that we are only talking about the surface language of Haskell and not Core (System-FC), the intermediate language that everything is desugared into.</p>
-<p>Enter The Haskell Compiler (HTC). HTC is a new Haskell typechecker, based on a formalism (developed by me, Simon Peyton Jones, and Richard Eisenberg) that supports the following extensions:</p>
-<p>It’s written for readability and a one-to-one correspondence with the formalism paper. Every judgement has a corresponding function and every equation of that function has a one-to-one correspondance with the rule. Aside from a few implementation-specific details, every line corresponds to a premise.</p>
-<p>As an example, let’s have a look at the rule responsible for the typing of applications: Expr-App.
-Here is the inference rule:</p>
-<p>HTC, just like GHC is built for researchers and programmers to play around with their ideas. Here are a few ideas at the top of my mind. I’d definitely like to try some of them out when the formalism is fully fleshed-out.</p>
-<p>Perhaps the coolest thing about HTC is its ability to generate the derivation tree of the programs it typechecks. That’s what the withDeriv function is doing in the Expr-App examples. I’ll defintely write a follow-up post on the derivation trees, but here is the gist of it: Each typechecking equation in HTC is wrapped in withDeriv, which build the program’s derivation tree recursively – even when typechecking fails or an assertion failure happens. There’s also a web app written in Miso, which lets you walk through the nodes, and inspect what each instantiation variable was instantiated at that node. Here is a screenshot of what it looks like:</p>
+                <p>Xenomai places its own realtime kernel, called Cobalt, inside the
+	Linux kernel and lets it run side by side with Linux.
+
+	Both kernels share the same hardware, so somebody has to decide who
+	gets to handle an interrupt first. That's the job of the interrupt
+	pipeline. It's what makes realtime happen on a Xenomai system.</p>
+<p>Both kernels share the same hardware, so somebody has to decide who
+	gets to handle an interrupt first. That's the job of the interrupt
+	pipeline. It's what makes realtime happen on a Xenomai system.</p>
+<p>We have heard Xenomai for years, and there has been conference talks etc.</p>
+<p>What I miss is a comparison between similar projects or projects with similar goals. It seems for every real-time microkernel out there, there is indeed a project which as ported Linux to run inside it/paravirtualized/alongside it, always with the caveat that the microkernel of course is at highest priority. So there is:</p>
+<p>To name but a few. Some of these even seem to occupy the same operating niche, why? Which one is dominant really or is all this diversity really necessary? That's something I'd like to know more about.</p>
+<p>I have already asked an AI to do the comparison, I'd like to hear from a human with insights into the people involved, and with real emotion-backed opinions on the design choices made. Which of these technologies are really better than the others, quantitiatively speaking (as in: best at meeting deadlines), or most elegant?</p>
+<p>Therefore, I do not think rtai is part of any current diversity in the real time realm.</p>
+<p>I can't offer a comprehensive reply, just a couple of unreliable, human thoughts.
+
+Xenomai always struck me as approaching real-time head-on in an "engineering" manner. It was designed to take as much as it could from Linux but accepted that real-time code would have to look quite different (new APIs, drivers, etc) in order to chase the lowest possible latencies.
+
+I'd view the L4Linux designs took a more elegant (but less real-time centric) "computer-science" route focused on the L4 microkernel. Here L4Linux was a pragmatic addition offering things like good drivers and a comms stack.  In L4Linux based designs the real-time components are other L4 residents meaning L4 feels something a bit like a para-virtual hypervisor in these systems.
+
+And "feels like a hypervisor" is an important because we now have pervasive access to hardware virtualisation: with hardware virtualisation we start to see component-based solutions entering the space: "real" Linux and "real" Zephyr run virtually on top of a type 1 hypervisor (Xen? Project ACRN?). This is attractive because Zephyr, like Linux, has an ecosystem around it that is large enough for companies to cooperate on driver writing (plus projects like OpenAMP to facilitate communication between RTOS and Linux). This is IMHO a "social" sweet spot since it allows each ecosystem (Linux, Zephyr, hypervisor) to be minimally fragmented broad churches for contributors.
+
+I've always felt that co-kernels like Xenomai were already squeezed into a very narrow niche. PREEMPT_RT for good enough for several use cases and "just run an RTOS on the real-time co-processor and run Linux on the SMP cluster" is often an easy way to meet real-time deadlines (and to simplify your kernel maintenance plan).
+
+The introduction of real-time hypervisors makes the squeeze even worse. It means co-kernels only get to run on old hardware (no virtualisation) or for use cases where it's technical advantages (one-stage address translations, lower co-existence overhead) matter just enough to prevent a hypervisor based design but not enough to require a design based on a real-time co-processor!</p>
+<p>Xenomai always struck me as approaching real-time head-on in an "engineering" manner. It was designed to take as much as it could from Linux but accepted that real-time code would have to look quite different (new APIs, drivers, etc) in order to chase the lowest possible latencies.
+
+I'd view the L4Linux designs took a more elegant (but less real-time centric) "computer-science" route focused on the L4 microkernel. Here L4Linux was a pragmatic addition offering things like good drivers and a comms stack.  In L4Linux based designs the real-time components are other L4 residents meaning L4 feels something a bit like a para-virtual hypervisor in these systems.
+
+And "feels like a hypervisor" is an important because we now have pervasive access to hardware virtualisation: with hardware virtualisation we start to see component-based solutions entering the space: "real" Linux and "real" Zephyr run virtually on top of a type 1 hypervisor (Xen? Project ACRN?). This is attractive because Zephyr, like Linux, has an ecosystem around it that is large enough for companies to cooperate on driver writing (plus projects like OpenAMP to facilitate communication between RTOS and Linux). This is IMHO a "social" sweet spot since it allows each ecosystem (Linux, Zephyr, hypervisor) to be minimally fragmented broad churches for contributors.
+
+I've always felt that co-kernels like Xenomai were already squeezed into a very narrow niche. PREEMPT_RT for good enough for several use cases and "just run an RTOS on the real-time co-processor and run Linux on the SMP cluster" is often an easy way to meet real-time deadlines (and to simplify your kernel maintenance plan).
+
+The introduction of real-time hypervisors makes the squeeze even worse. It means co-kernels only get to run on old hardware (no virtualisation) or for use cases where it's technical advantages (one-stage address translations, lower co-existence overhead) matter just enough to prevent a hypervisor based design but not enough to require a design based on a real-time co-processor!</p>
+<p>I'd view the L4Linux designs took a more elegant (but less real-time centric) "computer-science" route focused on the L4 microkernel. Here L4Linux was a pragmatic addition offering things like good drivers and a comms stack.  In L4Linux based designs the real-time components are other L4 residents meaning L4 feels something a bit like a para-virtual hypervisor in these systems.
+
+And "feels like a hypervisor" is an important because we now have pervasive access to hardware virtualisation: with hardware virtualisation we start to see component-based solutions entering the space: "real" Linux and "real" Zephyr run virtually on top of a type 1 hypervisor (Xen? Project ACRN?). This is attractive because Zephyr, like Linux, has an ecosystem around it that is large enough for companies to cooperate on driver writing (plus projects like OpenAMP to facilitate communication between RTOS and Linux). This is IMHO a "social" sweet spot since it allows each ecosystem (Linux, Zephyr, hypervisor) to be minimally fragmented broad churches for contributors.
+
+I've always felt that co-kernels like Xenomai were already squeezed into a very narrow niche. PREEMPT_RT for good enough for several use cases and "just run an RTOS on the real-time co-processor and run Linux on the SMP cluster" is often an easy way to meet real-time deadlines (and to simplify your kernel maintenance plan).
+
+The introduction of real-time hypervisors makes the squeeze even worse. It means co-kernels only get to run on old hardware (no virtualisation) or for use cases where it's technical advantages (one-stage address translations, lower co-existence overhead) matter just enough to prevent a hypervisor based design but not enough to require a design based on a real-time co-processor!</p>
+<p>And "feels like a hypervisor" is an important because we now have pervasive access to hardware virtualisation: with hardware virtualisation we start to see component-based solutions entering the space: "real" Linux and "real" Zephyr run virtually on top of a type 1 hypervisor (Xen? Project ACRN?). This is attractive because Zephyr, like Linux, has an ecosystem around it that is large enough for companies to cooperate on driver writing (plus projects like OpenAMP to facilitate communication between RTOS and Linux). This is IMHO a "social" sweet spot since it allows each ecosystem (Linux, Zephyr, hypervisor) to be minimally fragmented broad churches for contributors.
+
+I've always felt that co-kernels like Xenomai were already squeezed into a very narrow niche. PREEMPT_RT for good enough for several use cases and "just run an RTOS on the real-time co-processor and run Linux on the SMP cluster" is often an easy way to meet real-time deadlines (and to simplify your kernel maintenance plan).
+
+The introduction of real-time hypervisors makes the squeeze even worse. It means co-kernels only get to run on old hardware (no virtualisation) or for use cases where it's technical advantages (one-stage address translations, lower co-existence overhead) matter just enough to prevent a hypervisor based design but not enough to require a design based on a real-time co-processor!</p>
+<p>I've always felt that co-kernels like Xenomai were already squeezed into a very narrow niche. PREEMPT_RT for good enough for several use cases and "just run an RTOS on the real-time co-processor and run Linux on the SMP cluster" is often an easy way to meet real-time deadlines (and to simplify your kernel maintenance plan).
+
+The introduction of real-time hypervisors makes the squeeze even worse. It means co-kernels only get to run on old hardware (no virtualisation) or for use cases where it's technical advantages (one-stage address translations, lower co-existence overhead) matter just enough to prevent a hypervisor based design but not enough to require a design based on a real-time co-processor!</p>
+<p>The introduction of real-time hypervisors makes the squeeze even worse. It means co-kernels only get to run on old hardware (no virtualisation) or for use cases where it's technical advantages (one-stage address translations, lower co-existence overhead) matter just enough to prevent a hypervisor based design but not enough to require a design based on a real-time co-processor!</p>
+<p>Copyright © 2026, Eklektix, Inc.
+            
+            Comments and public postings are copyrighted by their creators.
+            Linux  is a registered trademark of Linus Torvalds</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://artingh.com/posts/introducing-htc/index.html" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://lwn.net/Articles/1114418/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
