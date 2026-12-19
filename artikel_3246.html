@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Meta opens up the voice behind Muse to other apps</title>
+    <title>Three bugs in Anthropic&#x27;s verified Rattle parser</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_3246.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,27 +15,31 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Meta opens up the voice behind Muse to other apps</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-18</p>
+        <h1>Three bugs in Anthropic&#x27;s verified Rattle parser</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-19</p>
         
         <div class="article-body">
-            <img src="https://9to5mac.com/wp-content/uploads/sites/6/2026/09/Muse-by-Meta.webp?resize=1200,628" alt="Meta opens up the voice behind Muse to other apps" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://modulovalue.com/assets/posts/bugs-in-a-verified-parser/social_preview.png" alt="Three bugs in Anthropic&#x27;s verified Rattle parser" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://9to5mac.com/wp-content/uploads/sites/6/2026/09/Muse-by-Meta.webp?resize=1200,628" alt="Meta opens up the voice behind Muse to other apps" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://modulovalue.com/assets/posts/bugs-in-a-verified-parser/social_preview.png" alt="Three bugs in Anthropic's verified Rattle parser" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Meta announced today that developers can now use the same speech-to-speech model in their own apps.</p>
-<p>If you’ve tapped “Call Muse” in CarPlay or talked to Meta’s AI assistant on Apple Watch, you’ve already used Muse Realtime Voice.</p>
-<p>What’s interesting is that developers can let Muse do the talking while their own AI agent does the work.</p>
-<p>In one of Meta’s demos, for example, an airline’s AI assistant keeps chatting with a caller while it checks fare rules and looks for another flight.</p>
-<p>Developers can pick from more than 200 voices and even decide how long you can pause mid-sentence before the assistant chimes in.</p>
-<p>Muse Realtime Voice is available through the Meta Model API, LiveKit, and Pipecat. Meta charges developers 2 cents per minute for voice and bills separately for reasoning.</p>
-<p>🚨 MODEL LAUNCH ALERT🚨 1/ we’re bringing muse realtime voice, the model powering voice in muse, to the api! it’s a conversational speech model on the pareto frontier that delegates to reasoning and agentic text backends, to deliver top-tier performance pic.twitter.com/uZiun4GwNn</p>
-<p>FTC: We use income earning auto affiliate links. More.</p>
-<p>Check out 9to5Mac on YouTube for more Apple news:</p>
-<p>Lead the curve on tomorrow’s iOS and Mac app h…</p>
-<p>Zac Hall is a Senior Editor, covering Apple, apps, and AI. He joined 9to5Mac in 2013.</p>
+                <p>I found three bugs in the syntax of Rattle, a new Rust-like language from Anthropic whose parser is formally verified. Anthropic released it yesterday as a research preview, together with AnTT, the proof assistant its contracts and proofs are written in. Here is one of the bugs.</p>
+<p>Rattle rejects this file. Replace 'a' with 1 and it accepts it.</p>
+<p>How can a verified parser have bugs? There is an old joke about mathematicians hunting lions. How do you catch a lion? One of the methods in A Contribution to the Mathematical Theory of Big Game Hunting goes roughly like this: build a small cage, step inside it, and define the rest of the world to be the inside of the cage. Now the lion is in the cage, and you're outside.</p>
+<p>Rattle's correctness proof works a bit like that. Its parser is proved to agree with its specification, a grammar written as an executable program. The proof checks, and the parser appears to do exactly what the specification says. The specification just says something slightly different from what its authors probably meant.</p>
+<p>So are these bugs? You can argue either way. By definition the parser is correct, and the programs it rejects are, formally, not Rattle. But I don't think anyone meant for a hint before a char literal to break a match, or for a supertrait named spec to break a trait declaration. The programs are rejected by accident of how the specification is written, not by design. That's what I'd call a bug.</p>
+<p>All three come with a control, a program that differs in a few tokens and is accepted.</p>
+<p>The same hint before a char literal and before a number.</p>
+<p>A hint is an attribute like #[allow(...)] that says nothing about what the program means. Rattle allows hints before match arms, parameters and statements, and drops them. It checks every token of a hint for strays, and that check also looks at the token right after the closing ]. When that token is a string, char or byte literal, the hint is refused and the file fails.</p>
+<p>A trait named spec as the last bound, and with another bound after it.</p>
+<p>The words always, canceled, panics_only_if, spec and total_if start contract clauses but are ordinary names elsewhere. After a list of bounds, the parser stops at such a word followed by {, so that -> impl Tr always {..} works. It does that even after a trait's bounds, where no clause can stand.</p>
+<p>A target clause after an impl Copy return type, compared with ensures in the same place and with no bounds before it.</p>
+<p>Two different things start with for in Rattle. One is a higher-ranked bound, for<'a> Fn(&'a u8), and the other is a clause that states a contract for one target, for "x86-64-v3" { .. }. After a list of bounds, the parser takes any for as the start of another bound, so the target clause is read as one and the file fails. Checking for the < that follows a bound's for would have been enough.</p>
+<p>Formal verification proves that a parser does what its specification says. It can't prove that the specification says what its authors meant. Rattle's proofs hold, and still a hint before a char literal breaks a match, and a supertrait named spec breaks a trait declaration.</p>
+<p>I'm working on specification derived compiler development. I've found similar bugs in other projects before, like in Dart's parser and in the SQLite parser of drift.</p>
+<p>If you're working on a language and want a second pair of eyes on its syntax, its grammar, parser or specification, I'm available for consulting, with tooling I've spent years building for exactly this kind of work. And if you just want to talk about grammars, or your project can't pay for consulting, feel free to reach out anyway.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://9to5mac.com/2026/12/17/meta-muse-realtime-voice-developers/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://modulovalue.com/blog/bugs-in-a-verified-parser/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

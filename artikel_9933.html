@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MPS in PyTorch 2.15</title>
+    <title>Cisco and OpenAI Launch Shirudo for Runtime Vulnerability Protection</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9933.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,47 +15,65 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>MPS in PyTorch 2.15</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-18</p>
+        <h1>Cisco and OpenAI Launch Shirudo for Runtime Vulnerability Protection</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-19</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/mps-pytorch-2-15/thumbnail.png" alt="MPS in PyTorch 2.15" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://res.infoq.com/news/2026/12/cisco-openai-shirudo/en/headerimage/generatedHeaderImage-1797121755845.jpg" alt="Cisco and OpenAI Launch Shirudo for Runtime Vulnerability Protection" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/mps-pytorch-2-15/thumbnail.png" alt="MPS in PyTorch 2.15" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://res.infoq.com/news/2026/12/cisco-openai-shirudo/en/headerimage/generatedHeaderImage-1797121755845.jpg" alt="Cisco and OpenAI Launch Shirudo for Runtime Vulnerability Protection" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>If you run models on your Mac or use MPS as your primary acceleration tool for computing, there's plenty to look forward to in PyTorch 2.15! FP8 arrives on MPS, language-model decoding gets faster paths through linear layers and softmax and new Metal kernels tackle some surprisingly expensive parts of audio, video and training workloads.</p>
-<p>A quick word about who we are: we're the PyTorch team at Hugging Face. We contribute across PyTorch, and one of our focus areas is the MPS backend, where the goal is to make your Mac a first-class place to run and train PyTorch models. At the start of 2026, running even small models on MPS often meant working around unsupported operations, performance cliffs and unexpected memory growth. So we run real models from the Hugging Face Hub across language, image and video, find where MPS falls short and fix it upstream in PyTorch, more and more often by replacing MPSGraph with dedicated Metal kernels. Much of this post is the result of that work, done together with the PyTorch maintainers and community contributors.</p>
-<p>If you run models on a Mac with transformers, diffusers or tools like ComfyUI, here's what 2.15 changes in practice:</p>
-<p>You'll need an Apple silicon Mac with macOS 15 or later and Python 3.11 or later (see the 2.15 compatibility matrix). If your OS is too old or no Metal GPU is available, the MPS availability check now tells you why.</p>
-<p>To try the release candidate in a separate environment:</p>
-<p>FP8 gives you another way to save memory on your Mac. PyTorch 2.15 adds torch.float8_e4m3fn tensors on MPS: one byte per value, half the storage of FP16 or BF16.</p>
-<p>You can multiply these tensors with F.scaled_mm, which supports both tensorwise and rowwise scaling. Here's a small example with one scale per tensor:</p>
-<p>Every LLM has a prefill phase and a decode phase. During decode, each new token goes through the model as a single row, so the big matrix multiplications turn into matrix-vector products. PyTorch 2.15 speeds up both kinds of layers that dominate this step: dense linear layers and mixture-of-experts layers.</p>
-<p>MPS has had GEMV kernels for torch.mm since 2.14, but F.linear still went through MPSGraph. PyTorch 2.15 connects them to F.linear, so the common [1, 1, hidden_size] decoding input uses them directly, with eligible bias additions fused in. Across 96 BF16 layer shapes from real models, that's a 1.23× geometric-mean speedup. The biggest wins land on small projections, such as the gates in MoE models, where the old path left most of the memory bandwidth unused. Large layers and LM heads were already close to bandwidth-bound, so they stay near 1×.</p>
-<p>A mixture-of-experts layer sends different numbers of tokens to each expert. Grouped matmul handles those uneven groups in a single operation, and 2.15 gives MPS a native implementation.</p>
-<p>In 2.14, grouped matmul copied the group offsets to the CPU and looped over the groups. The new Metal kernels read the offsets directly on the GPU, using Metal Performance Primitives where available and a separate Metal path elsewhere. Small groups, the common case during decoding, get their own kernel as well.</p>
-<p>For example, 64 tokens can be split into groups of 16, 32, and 16:</p>
-<p>The decoding kernel shows up directly in token throughput. On an M3 Ultra with torch.compile, MoE models generate about 1.3× more tokens per second:</p>
-<p>Working with complex tensors gets easier. complex64 LU factorization, LU solve and triangular solve now run on MPS, which also unlocks the operations and gradients built on them, such as complex determinants. Here's a small system solved directly on the GPU:</p>
-<p>Small matrices get fast kernels too. For camera geometry and image transformations, batches of FP32 matrices up to 4 × 4 are inverted in a single Metal kernel that combines factorization and solving. Larger problems get attention as well: QR uses blocked updates, and triangular solves turn much of their work into efficient matrix multiplication.</p>
-<p>Gated DeltaNet workloads get a dedicated fast path for batches of 16 × 16, 32 × 32 and 64 × 64 FP32 triangular systems with at least eight right-hand sides.</p>
-<p>SVD is also more robust at numerical extremes. It now correctly handles very small singular values, very large or very small input magnitudes and basis completion with full_matrices=True, which in turn makes pseudoinverse and least-squares results more reliable.</p>
-<p>Audio models, video decoders and training loops have their own expensive operations. This release gives several of them new paths through Metal:</p>
-<p>Token sampling gets faster in 2.15 as well. softmax and log_softmax now run on dedicated Metal kernels, and large vocabularies benefit the most: an FP32 softmax over a [1, 128256] row of logits drops from 57 µs to 7 µs, about 8× faster than the MPSGraph version. The speedup holds across other common vocabulary sizes:</p>
-<p>One of the most striking results in this release comes from the constant-padding change. The VAE decode in Wan-AI/Wan2.2-TI2V-5B-Diffusers makes 8,764 padding calls over a full 28-tile decode. With padding on Metal, peak driver memory drops from about 270 GiB to 8 GiB:</p>
-<p>You can now pick which MPS stream runs your work, directly from Python. torch.mps.Stream and the torch.mps.stream context manager provide the interface, and Tensor.record_stream lets the allocator track a tensor's use on another stream.</p>
-<p>Here's a small example that sends work to a separate stream and synchronizes before reading the result:</p>
-<p>Several more operations now run on MPS: torch.frexp, torch.logspace, torch.take and Tensor.put_, torch.heaviside, torch.special.laguerre_polynomial_l and unsigned-integer comparisons. logspace doesn't yet support integer or boolean outputs with more than one element.</p>
-<p>Attention gets a correctness fix too: the MPS math implementation of scaled dot-product attention now handles batch and head broadcasting correctly.</p>
-<p>Work on 2.16 is already well underway. Some of the changes below have landed on main and are available in the nightlies; others are still in review, so details may change before the release.</p>
-<p>Once a model's decode path no longer contains any MPSGraph ops, the GPU only starts on a token after the CPU has finished encoding all of its kernels. PyTorch 2.16 commits the command buffer every 16 kernels, so the GPU gets to work while the CPU is still encoding the rest. For compiled BF16 decoding at a 2048-token context:</p>
-<p>Scaled dot-product attention is dropping MPSGraph completely: every shape will run on Metal kernels, with dedicated vector kernels for decoding and Metal Performance Primitives for half-precision prefill on newer macOS versions. The shapes that used to fall back to MPSGraph benefit the most. On an M5 Pro, decoding with grouped-query attention (32 query heads, 8 KV heads, head dim 80, 4K context) drops from 465 µs to 65 µs, and a 4K × 4K prefill with head dim 40 goes from 42 ms to 6 ms.</p>
-<p>The move away from MPSGraph continues. Batch norm forward and backward are in progress, while MSE loss (up to 12× faster on small inputs), std_mean and var_mean (up to 4× faster) and bincount have already landed. bincount is the most dramatic: when most values fall into a single bin, counting 4 million integers used to take 6.8 seconds and now takes half a millisecond.</p>
-<p>Bundled shaders will build for Metal 3.1 by default, with Metal 4 versions compiled only for the kernels that need them. That shrinks libtorch_cpu.dylib by about 25%, from 384 MiB to 287 MiB, and lays the groundwork for Metal 4.1 shaders with faster matmuls and native FP8 matrix multiplication.</p>
-<p>PyTorch 2.15 brings FP8 to the Mac, faster LLM decoding for dense and MoE models, more linear algebra on the GPU and a long list of operations moved from MPSGraph to dedicated Metal kernels. Give the release candidate a try!</p>
-<p>A big thank you to Nikita Shulga, Kurt Mohler and Aaron Gokaslan for reviewing much of this work, and to everyone who contributed to MPS in this release.</p>
+                <p>A monthly overview of things you need to know as an architect or aspiring architect.</p>
+<p>Live Webinar and Q&A: AI Coding Agents: How Do You Know They Built the Right Thing? (Jan 21, 2027)
+
+                            Save Your Seat</p>
+<p>Facilitating the Spread of Knowledge and Innovation in Professional Software Development</p>
+<p>Unlock the full InfoQ experience by logging in! Stay updated with your favorite authors and topics, engage with content, and download exclusive resources.</p>
+<p>Ethan Brierley shares an origin-based model for mastering Rust lifetimes using Polonius and sets of loans. Moving beyond basic scope lines, he breaks down the mechanics of referencing, covariance, contravariance, and invariance across structs and function pointers. Learn how higher-ranked trait bounds (for<’a>) and DeserializeOwned enable safe, high-performance systems and robust API contracts.</p>
+<p>Generating code faster doesn't make it trustworthy. Reliability in AI-led legacy modernization requires pairing evidence-based architecture analysis and explicit standards with deterministic controls. Through a real-world ORM migration case study, this article details how AST parsers, automated test gates, circuit breakers, and file-by-file rollback loops keep AI agents predictable.</p>
+<p>Lan Chu explains how to build production-grade enterprise RAG systems beyond simple prototypes. Drawing from real-world deployments at Rabobank, she discusses replacing naive OCR with agentic multimodal parsing, encoding non-textual temporal signals to prevent outdated retrieval, utilizing bootstrap statistical evals, and establishing continuous observability to survive strict banking governance.</p>
+<p>In this podcast, Shane Hastie, Lead Editor for Culture & Methods, spoke to Neil Thompson about what his research across hundreds of Teach the Geek Podcast interviews reveals about why technical people struggle to communicate, the communication maturity model from individual contributor to CTO, and practical tips for clear, relevant, and actionable presentations.</p>
+<p>The panelists explore how engineering teams adapt delivery architectures, pipelines, security, and governance for AI-assisted development. They share practical strategies for verifying AI-generated code, solving testing and deployment bottlenecks, maintaining human oversight, and measuring AI’s true impact on software velocity, quality, reliability, and operational cost.</p>
+<p>Compare team design, delivery flow, AI roles, and metrics with experienced practitioners.Online. Register Now.</p>
+<p>Work through your production AI decisions with senior engineers from other companies. Apply their perspectives to challenges from your own work.Online. Register Now.</p>
+<p>Building RAG pipelines or AI agents? Work through retrieval, context, evals, and reliability decisions with experienced practitioners.Online. Register Now.</p>
+<p>Distributed systems, decentralized decisions, platform engineering, and AI architecture. Online. Register Now.</p>
+<p>What early-adopter teams have proven in production, across 15 engineering tracks. Register. Early bird ends Jan 12.</p>
+<p>Learn from the decisions and trade-offs behind AI systems already running in production.Register. Early bird ends Jan 12.</p>
+<p>InfoQ Homepage
+News
+Cisco and OpenAI Launch Shirudo for Runtime Vulnerability Protection</p>
+<p>Dec 17, 2026
+								
+								
+								
+									
+									4
+									min read</p>
+<p>Cisco and OpenAI have launched Shirudo, an open source security platform that provides runtime protections for Linux systems. The project aims to fill in the gap between AI-driven attacks and the time it takes to roll out patches in production. Shirudo delivers small signed protections called Shields that block or detect the behaviour a vulnerability needs on a live system, and hold until a formal patch is applied.</p>
+<p>In the announcement, Thomas Graf and Liz Rice explain that AI models have become good at finding and exploiting vulnerabilities, and a critical fix in widely used software can still take days, weeks or months to reach most systems. The mean time to exploitation has become negative, they write, with a growing number of vulnerabilities exploited by malicious actors before public disclosure.</p>
+<p>Shirudo has its roots in Tetragon, the eBPF based security platform that Isovalent developed and open sourced in 2022. The new project is a rewrite designed for agents. Rather than exposing agents to policy languages designed for humans, Shirudo lets agents work in their natural language: code. Agents can generate eBPF programs or Java bytecode modifications that load into running systems without a restart.</p>
+<p>The platform uses a CLI to build and deliver signed .bee packages via an OCI registry. Target hosts pull these packages and validate signatures using TPM 2.0 hardware. The control plane is an eBPF program loaded at boot. Shields can use eBPF for kernel level protections or signed Java agents for application level vulnerabilities.</p>
+<p>Early evidence comes from Second Security, a security research firm that published a blog post on November 24 2026 describing how it integrated its AI lab with Shirudo to build Shields for new CVEs autonomously. Within hours of publication, it had created working Shields for CVE-2026-82303 in Elasticsearch and CVE-2026-135736 in FFmpeg. The Elasticsearch Shield addresses a pre-authentication buffer over-read in the node to node transport, rated CVSSv3.1 7.5 High. A crafted LZ4 compressed frame can make the decompressor read past its allocated buffer into adjacent memory in a shared Netty buffer, potentially leaking sensitive data such as session keys. Second Security's Shield is a signed Java agent that retransforms the decodeBlock method, bounding the source data to the declared compressed length before decompression. Legitimate frames pass through unchanged.</p>
+<p>The FFmpeg Shield targets a heap out of bounds read and write in the deband video filter, rated CVSSv4 9.2 Critical. The filter can change options at runtime through network commands, and enabling coupling on subsampled video formats such as yuv420p causes reads and writes past the end of the smaller colour buffers. Second Security's Shield is a uprobe that sits on avfilter_process_command and raises an alert before a dangerous frame is processed.</p>
+<p>Not all reactions have been positive. Security researcher Netanel Rubin wrote on LinkedIn that the system does not work as marketed. He argues that Shirudo is essentially a virtual patching solution that requires operators to analyse every new CVE and write custom kernel level BPF programs. While OpenAI has provided a skill for agents, Rubin says that Codex refuses to use it because of its own cyber guardrails.</p>
+<p>He also highlights the operational complexity. Rubin notes that deployment requires a custom kernel with out of tree patches, a measured UKI with initrd integration, dm-verity images, post quantum signing keys and an OCI registry. Tools such as kpatch, livepatch, Ksplice and KernelCare, he concludes, are far easier for kernel vulnerability fixes without a reboot.</p>
+<p>Runtime security is becoming more widely adopted across the industry. The parent Tetragon project, covered on InfoQ when it reached 1.0 in November 2023, uses eBPF to provide security observability and runtime enforcement for Kubernetes. AWS has also added eBPF based runtime monitoring to GuardDuty for EKS, as reported on InfoQ in June 2025. The CNCF graduated Falco project, covered in March 2024, also uses kernel level instrumentation for container security.</p>
+<p>Second Security are also somewhat guarded about the potential of Shirudo; pointing out that Shirudo is pre-release and that a production host needs a kernel built with its signed loader patches and TPM 2.0 support, so adopting it means changing the kernel a fleet runs. Once a host runs that kernel, each new Shield loads without a restart.</p>
+<p>The project is open source under the Apache 2.0 licence and available on GitHub. Cisco and OpenAI have invited other teams to collaborate on the project, with the stated goal of building self defending infrastructure for the AI era.</p>
+<p>Run container-based applications with lower TCO, stronger security, and assured SLAs using VMware Cloud Foundation.</p>
+<p>A round-up of last week’s content on InfoQ sent out every Tuesday. Join a community of over 250,000 senior developers.
+        
+			View an example</p>
+<p>A round-up of last week’s content on InfoQ sent out every Tuesday. Join a community of over 250,000 senior developers.
+		
+			View an example</p>
+<p>Test your approach against the decisions and trade-offs of senior practitioners running agents, evals, model serving, and AI-assisted engineering in production.
+                
+                See what worked, what failed, and what they would do differently. Bring those lessons back to your team to make better-informed architecture and delivery decisions.</p>
+<p>InfoQ.com and all content copyright © 2006-2026 C4Media Inc.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/mps-pytorch-2-15" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.infoq.com/news/2026/12/cisco-openai-shirudo/?utm_campaign=infoq_content&utm_source=infoq&utm_medium=feed&utm_term=global" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Optimizing Splash Attention with JAX and XLA on Ironwood (TPU v7x)</title>
+    <title>Nvidia&#x27;s RTX 3070 Ti is officially back from the dead in a limited run</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_10178.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,49 +15,56 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Optimizing Splash Attention with JAX and XLA on Ironwood (TPU v7x)</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-18</p>
+        <h1>Nvidia&#x27;s RTX 3070 Ti is officially back from the dead in a limited run</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-19</p>
         
         <div class="article-body">
-            <img src="https://storage.googleapis.com/gweb-developer-goog-blog-assets/images/Header_Image.2e16d0ba.fill-1200x600.jpg" alt="Optimizing Splash Attention with JAX and XLA on Ironwood (TPU v7x)" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://cdn.mos.cms.futurecdn.net/fSGMkMVogAA2Kno5doRwvY-1920-80.jpg" alt="Nvidia&#x27;s RTX 3070 Ti is officially back from the dead in a limited run" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://storage.googleapis.com/gweb-developer-goog-blog-assets/images/Header_Image.2e16d0ba.fill-1200x600.jpg" alt="Optimizing Splash Attention with JAX and XLA on Ironwood (TPU v7x)" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://cdn.mos.cms.futurecdn.net/fSGMkMVogAA2Kno5doRwvY-1920-80.jpg" alt="Nvidia's RTX 3070 Ti is officially back from the dead in a limited run" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Scaling attention on modern AI accelerators often involves balancing low-level hardware specialization with software portability. To achieve peak utilization on Google Cloud TPUs, highly specialized kernels (such as those written in Pallas) offer direct, fine-grained control over explicit memory hierarchy management (HBM-to-VMEM block transfers and scratchpad allocation), tile size selection, instruction scheduling, and asynchronous DMA pipelining. However, writing and maintaining low-level specialized kernels requires significant domain expertise and ongoing engineering effort as attention variants proliferate (e.g., asymmetric head dimensions, Grouped Query Attention, sliding-window or block-sparse masks, logit soft capping, and varied batch/sequence regimes).</p>
-<p>As an alternative, a non-kernel, idiomatic JAX approach combined with targeted compiler codesign offers high productivity while delivering competitive performance. By expressing Splash (Sparse Flash) Attention directly in standard JAX primitives (jnp.einsum, lax.fori_loop, lax.dynamic_slice), developers can guide compiler lowering and scheduling using declarative controls, such as explicit tensor layout constraints (with_layout_constraint), user guided fusion boundaries (must_fuse_call), asynchronous VMEM buffering levels (buffering_level), and windows or tiles (output_window_bounds, kernel_window_bounds).</p>
-<p>This post walks through our optimization journey of Splash Attention using JAX and XLA on Ironwood (TPU v7x). We began by benchmarking a non-kernel JAX implementation against the best-known specialized Splash Attention kernel on a 128-head MHA configuration on TPU v7x (Ironwood). While initial prototypes lagged significantly at 0.36x of the custom kernel’s performance, iterative compiler co-design and loop restructurings boosted runtime to 1.10x faster than the custom kernel (2,691 µs vs. 2,954 µs). While custom kernels are an excellent, battle-tested solution for extracting low-level hardware performance, non-kernel JAX serves as a compelling, high-productivity alternative. Moving beyond a single shape to a broader suite of 20 benchmark configurations, we identified and eliminated bottlenecks on longer sequences, ultimately reaching a 1.15x geometric mean speedup over the custom kernel baseline.</p>
-<p>Standard self attention computes pairwise dot products between Query (Q) and Key (K) tensors across sequence length S, scaling quadratically in both compute and memory (O(S2)). Materializing the full S × S attention score matrix in High Bandwidth Memory (HBM) creates a severe memory bandwidth and capacity bottleneck.</p>
-<p>FlashAttention resolves this by partitioning Q, K, and Value (V) tensors into tiles that fit inside on chip SRAM (VMEM on TPU) and maintaining running softmax statistics across blocks without writing intermediate score matrices to HBM. Splash Attention (Sparse Flash Attention) extends this tiled formulation to exploit structured block sparsity, such as causal autoregressive masks or document boundary segment masks:</p>
-<p>Unnormalized Exponential Weights & Local Row Sum:</p>
-<p>Rescaled Normalizer & Partial Output Accumulation: Both the running normalizer ℓiold and the previously accumulated partial output Oiold are rescaled by exp(miold - minew) to account for the updated row maximum minew before accumulating the current block's contribution:</p>
-<p>Once all active key-value blocks j for query block i have been processed, the accumulated output is normalized by the final running row sum:</p>
-<p>We launched our optimization campaign focusing on Splash Forward Attention on Ironwood on a single chip. We chose a Multi-Head Attention (MHA) configuration with a causal mask (batch_size=1, q_seq_len=4096, kv_seq_len=4096, block_q=1024, block_kv=1024) designed to stress-test XLA's lowering pipeline: with 128 query and KV heads (num_q_heads=128, num_kv_heads=128) and asymmetric dimensions (qk_head_dim=192, v_head_dim=128) falling below the native 256×256 MXU tile boundaries, it creates pressure on layout transformations, scoped VMEM tiling, and memory bandwidth.</p>
-<p>Below we describe the five iterative optimizations that took our initial JAX implementation from 0.36x to 1.10x of the custom kernel.</p>
-<p>In our Splash Attention loop, we use jax.lax.dynamic_slice_in_dim at each step (i, j) to fetch the active query block Qi (of length block_q at offset i * block_q) and key-value blocks Kj, Vj (of length block_kv at offset j * block_kv) from the full-sequence tensors in HBM. Ideally, a dynamic-slice should be completely "free" in terms of extra memory copies: XLA should fuse the slice directly into the consumer matrix multiplication so the hardware DMA engine simply adjusts its starting HBM read address to fetch only the required block straight into VMEM.</p>
-<p>However, in our initial non-kernel JAX implementation, runtime was 8,196 us compared to 2,954 us for the custom kernel (0.36x ratio):</p>
-<p>In XLA, a tensor's shape defines its logical dimensions (e.g., [rows, cols]), while its layout specifies how those logical elements are ordered in linear physical memory via a dimension ordering (minor_to_major in XLA, or major_to_minor in JAX's Layout API). The most-minor dimension is the one whose elements are laid out contiguously in memory, while the most-major dimension has the largest stride. For example, for a 2D matrix of shape [2, 3]:</p>
-<p>On TPUs, physical layout directly dictates how tensor dimensions map onto 2D vector registers (8 sublanes × 128 lanes, where the most-minor dimension maps across the 128 lanes and the second-most-minor maps across the 8 sublanes) and into the 256×256 Matrix Multiply Unit (MXU). When two operations disagree on which dimension is most-minor, the compiler must insert cross-lane transposes, which execute on the Cross Lane Unit (XLU) and can become a major bottleneck.</p>
-<p>Profiling the 4,090 us implementation exposed a key bottleneck inside the inner loop:</p>
-<p>Forcing major_to_minor=(0, 1, 2, 4, 3) matched the layout expected by XLA's direct (transpose-free) matmul code-generation strategy, significantly reducing XLU usage in Xprof and cutting latency from 4,090 us to 3,565 us (1.15x speedup, bringing the ratio vs. the custom kernel to 0.83x).</p>
-<p>In standard JAX, there is no explicit concept of a "fusion"; fusions are formed automatically by XLA during compilation to group operations that execute together on chip without writing intermediate results back to HBM. However, we recently introduced user-guided fusions via @must_fuse_call annotations, allowing developers to explicitly instruct XLA to fuse a specific group of instructions together and configure low-level lowering parameters on that fused region.</p>
-<p>Once a fusion is formed, two key parameters govern how XLA stages and schedules its execution in on-chip SRAM (VMEM):</p>
-<p>While XLA's cost model uses advanced heuristics to select default window sizes and buffering levels for every fusion, those heuristics can sometimes fall short on complex attention shapes. Exposing both buffering_level and window bounds as configuration knobs on @must_fuse_call unlocked the next two optimization steps.</p>
-<p>Even with optimal matmul lowering from Step 2, Xprof traces showed the TensorCore stalling on HBM-to-VMEM DMA transfers between consecutive loop windows.</p>
-<p>Next, we wrapped each logical phase of the attention block in @must_fuse_call and swept candidate output_window_bounds and kernel_window_bounds across the fused contractions to find tile sizes that better balanced VMEM occupancy and MXU utilization than XLA's default cost-model choices.</p>
-<p>At 0.91x, the main remaining overhead in our 3-fusion implementation was a duplicated Qi KjT contraction: to avoid materializing the full [B, H_kv, G, block_q, block_kv] attention score matrix Sij in HBM between the row-maximum reduction and the exponential, the implementation computed Qi KjT twice—once in the first fusion to compute mij = maxk(Sij), and a second time in the next fusion to compute Pij = exp(Sij - mij).</p>
-<p>To close the remaining gap and push our implementation past the custom kernel, we iteratively explored algorithmic restructurings, benchmarked them on TPU hardware, and inspected Xprof traces. Because the implementation is written in standard high-level JAX, we could rapidly iterate on non-trivial mathematical and fusion transformations:</p>
-<p>Together, these algorithmic and fusion improvements cut non-kernel JAX runtime on the configuration we tuned for from 3,263 us down to 2,691 us vs. 2,954 us for the custom kernel, boosting our 0.91x into a 1.10x speedup over the custom kernel (a 3.05x cumulative speedup over our initial non-kernel JAX baseline).</p>
-<p>Many of these optimizations have been upstreamed to MaxText.</p>
-<p>Optimizing our implementation for a single anchor configuration raised a natural question: how well does this JAX + XLA codesign approach generalize across a broader range of batch sizes, head counts, head dimensions, and sequence lengths?</p>
-<p>To find out, we evaluated our implementation across 20 benchmark configurations using causal masks on Ironwood (TPU v7x), spanning batch sizes b ∈ {1, 2, 4, 8, 16, 32, 512}, sequence lengths s ∈ {512, 1024 (1k), 2048 (2k), 4096 (4k), 8192 (8k), 16384 (16k)}, query/KV head counts h ∈ {8, 16, 32} (both Multi-Head Attention and Grouped Query Attention with h32_kv8, i.e., q_heads=32, kv_heads=8), and head dimensions d ∈ {64, 128, 192, 256}.</p>
-<p>Across this full 20-benchmark suite (ordered below by increasing batch size), the JAX implementation generalized well, achieving up to 2.43x speedup on short/medium sequence lengths, a 0.98x geometric mean out-of-the-box, and a 1.15x geometric mean speedup with tuned knobs (buffering levels and windows) relative to the custom kernel baseline. The chart below plots the relative performance (Custom Kernel Time / JAX Time, where > 1.00x indicates lower latency for JAX) across all 20 configurations and the overall geometric mean on Ironwood (TPU v7x):</p>
-<p>Our Splash Attention journey on Ironwood (TPU v7x) shows that idiomatic, high-level JAX paired with targeted XLA compiler co-design is a compelling path for writing high-performance TPU workloads. While custom low-level kernels remain a powerful, battle-tested approach when fine-grained, manual control over memory hierarchies and hardware scheduling is needed, we can also unlock substantial performance directly from standard JAX primitives.</p>
-<p>Combining strong out-of-the-box XLA compiler heuristics with the flexibility to pass in declarative knobs (with_layout_constraint, must_fuse_call, buffering_level, and window_bounds) gives developers a rich spectrum of options when programming TPUs. With this compiler co-design approach, we can achieve comparable—and in many cases even better—performance than custom low-level kernels, while keeping workloads in clean, maintainable, differentiable Python code that generalizes seamlessly across diverse attention shapes on Ironwood (TPU v7x).</p>
-<p>Upgrading from TensorFlow Lite to LiteRT for faster, smaller, more capable apps</p>
-<p>Self evolving AI in practice: Six emerging enterprise patterns</p>
-<p>Evaluating sandbox agents with Harbor on Gemini platform</p>
+                <p>Join for quick access. Enter your email below and we'll send confirmation plus sign you up to our newsletter.</p>
+<p>Get started with free access to reviews, badges and discussions.</p>
+<p>Unlock exclusive tools and insights for enthusiasts who want more.</p>
+<p>Access Bench, Roadmaps, deep analysis and other exclusive tools.</p>
+<p>Dive into our proprietary testing data and compare hardware with detailed benchmarks.</p>
+<p>Go beyond the headlines with expert reporting on the hardware industry.</p>
+<p>Track upcoming CPUs, GPUs and tech releases before they arrive.</p>
+<p>In-depth features, interviews and insider stories from the world of hardware.</p>
+<p>Expert insights and analysis delivered to your inbox.</p>
+<p>Dive into our proprietary testing data and compare hardware with detailed benchmarks.</p>
+<p>Go beyond the headlines with expert reporting on the hardware industry.</p>
+<p>Track upcoming CPUs, GPUs and tech releases before they arrive.</p>
+<p>In-depth features, interviews and insider stories from the world of hardware.</p>
+<p>Expert insights and analysis delivered to your inbox.</p>
+<p>Keep exploring and earning more as a member.</p>
+<p>Reviews, benchmarks, and updates on current GPUs.</p>
+<p>Join for quick access. Enter your email below and we'll send confirmation plus sign you up to our newsletter.</p>
+<p>Get Tom's Hardware's best news and in-depth reviews, straight to your inbox.</p>
+<p>Unlock instant access to exclusive member features.</p>
+<p>Get full access to premium articles, exclusive features and a growing list of member rewards.</p>
+<p>Gainward started selling a "new" RTX 3070 Ti in China, confirming previous rumors.</p>
+<p>When you purchase through links on our site, we may earn an affiliate commission. Here’s how it works.</p>
+<p>We recently reported that Nvidia's RTX 3070 Ti may be coming back, and today, this turned out to be true. The GPU, made by Gainward, has been spotted online and is now available for sale in China. It uses leftover GA102 chips paired with 8GB of GDDR6X VRAM. This is going to be a limited run, though, as contrary to previous rumors, reports now say that the card isn't back in production.</p>
+<p>As spotted by frequent leaker Uniko's Hardware, Gainward has brought the RTX 3070 Ti back from the dead. Dubbed the RTX 3070 Ti 追风 (chasing the wind, machine-translated) X3 OC, the card appears in listings on Chinese platforms, including Pinduoduo and JD, although it's notably still absent from Gainward's own website.</p>
+<p>The RTX 3070 Ti originally used the smaller GA104 die on launch, but this is no longer true for this new model: it's using GA102 instead. However, photos shared online show the chip's original GA102-225-A1 marking crossed out. This is the same chip that was used in the RTX 3080 Ti, but now the name has been changed to GA102-150-KCD-A1. The chip's date code indicates its manufacturing date as week 14 of 2022, so these chips aren't new, and we now have no reason to believe that Nvidia chose to restart production.</p>
+<p>Spec leaks for this model show 6,144 CUDA cores, a base clock of 1,575 MHz, and a boost clock of 1,785 MHz. With 8 GB of GDDR6X VRAM across a 256-bit memory bus and clocked at 19 Gbps, the card offers 608 GB/s of bandwidth. Those specs are are nearly identical to the original model, short of a slight, 15 MHz boost to peak clocks.</p>
+<p>the gainward 3070ti is now available on pinduoduo (拼多多) for 3648rmb (544usd), making it cheaper than the 5060ti 8g at 3948rmb (589usd), while the 5060 8g sits at 3548rmb (529usd).
+the page also shows that the 3070ti uses ga102-150-kcd gpu core, rebranded from the ga102-225 (3080ti).December 18, 2026</p>
+<p>The X leaker reports that the card is now on sale for RMB 3,648, which means around $544. That pins its price around the level of Nvidia's RTX 5060, and just under the cheaper models of the RTX 5060 Ti 8GB.</p>
+<p>Performance-wise, our GPU benchmark hierarchy puts the RTX 3070 Ti just a little ahead of the AMD Radeon RX 9060 XT. It falls behind the RTX 5060 Ti 8GB by a small margin, but outpaces the base RTX 5060 by around 3%. But it's worth noting that the RTX 50-series gets access to the latest iteration of Nvidia's Multi-Frame Generation, as well as Neural Rendering, which the RTX 3070 Ti doesn't have access to.</p>
+<p>It's been a real roller coaster ride with the RTX 3070 Ti this past week. First, reports from the Chinese Board Channels forum pointed toward Nvidia potentially restarting production for the RTX 3070 Ti. The RTX 3070 Ti was once one of the best graphics cards, so it made some sense, given the current memory shortage and associated GPU price hikes.</p>
+<p>Get Tom's Hardware's best news and in-depth reviews, straight to your inbox.</p>
+<p>However, all signs point to that rumored revival not being real. Chinese YouTuber and modder DIY-APE said that Nvidia had some leftover stock of the GA102 silicon, which it now seems is being funneled out to partners in specific regions.</p>
+<p>It's unclear whether this version of the RTX 3070 Ti will ever be sold outside of China. Earlier this year, we saw the RTX 3060 12GB return to retail five years after it was originally launched, and then subsequently, we saw its price skyrocket shortly after.</p>
+<p>Download the Tom's Hardware app for up-to-the-minute updates on iOS and Android. Also add us as a Favorite on Google to see more of our content in Discover and to get our latest news, analysis, & reviews in your feeds.</p>
+<p>Tom's Hardware is part of Future US Inc, an international media group and leading digital publisher. Visit our corporate site.</p>
+<p>©
+Future US, Inc. Full 7th Floor, 130 West 42nd Street,
+New York,
+NY 10036.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://developers.googleblog.com/optimizing-splash-attention-with-jax-and-xla-on-ironwood-tpu-v7x/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.tomshardware.com/pc-components/gpus/nvidias-rtx-3070-ti-is-officially-back-from-the-dead-in-a-limited-run-and-it-costs-more-than-the-rtx-5060" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

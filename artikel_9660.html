@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My uptime monitor&#x27;s hardest question: is the site down, or am I?</title>
+    <title>MAO</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9660.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,48 +15,24 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>My uptime monitor&#x27;s hardest question: is the site down, or am I?</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-18</p>
+        <h1>MAO</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-19</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fuhg4sp9c8gssjoepjk8c.png" alt="My uptime monitor&#x27;s hardest question: is the site down, or am I?" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Fuhg4sp9c8gssjoepjk8c.png" alt="My uptime monitor's hardest question: is the site down, or am I?" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>An uptime monitor has one job: tell you when a site is down. The HTTP request is the easy part. The hard part is this: from inside the monitor, "your site is down" and "my own network is down" look exactly the same. Both are a timeout.</p>
-<p>If you get that wrong, you don't send one false alarm. You send one to every user, at the same moment, about sites that are all fine.</p>
-<p>I build a monitoring service with a check engine written in Go. Before launch, a review of the engine found that I had got it wrong, even though I had already written two separate protections against it. Each one was sensible. Together they had a hole.</p>
-<p>Here are the layers, and where the hole was.</p>
-<p>The base rule is small enough to be a pure function. Three failures in a row, 20 seconds apart, open an incident. Two successes in a row close it.</p>
-<p>It takes a state and a result, and returns a new state and the time of the next check. No clock, no database, no network, so every odd sequence is easy to test.</p>
-<p>There is one exception in front of it: a 429 or 503 gets a second try after two seconds, before it counts as a failure at all. Those two often mean "busy right now", not "broken". A 500 gets no such favour.</p>
-<p>The price is delay. A real outage is confirmed about 40 seconds after the first failed check, plus however long the timeouts take. I think that's a fair trade for not waking someone up over one dropped packet.</p>
-<p>Retries don't help if the route between my server and the site is broken. It will be just as broken 20 seconds later. So a site can be checked from several locations at once, and they vote:</p>
-<p>Most of the thinking went into who is not counted:</p>
-<p>To test this I ran 60 sites and five locations in containers, broke three of the sites on purpose, and then started hurting the locations:</p>
-<p>The last one had a cost I hadn't expected. Until a hanging location is declared dead, every round waits for it. Over 70 seconds the engine finished 110 rounds instead of about 150. A slow dependency hurt more than a dead one, as usual.</p>
-<p>That takes care of broken locations. What if the main engine itself loses its network?</p>
-<p>Read those two again and imagine a young service with 10 sites on it. The engine's network drops.</p>
-<p>Result: a "your site is down" email queued for every single customer.</p>
-<p>Nothing here was a bug in the usual sense. The minimum sample was reasonable. "A silent observer doesn't hide outages" was reasonable, and I'd write it again. But both protections quietly assumed something about the world, one that there are many sites and the other that I can reach my own observer, and both assumptions fail on the same day.</p>
-<p>Both rules were trying to infer whether my network works. It's much simpler to check.</p>
-<p>At the moment a failure is about to open an incident, the engine now requests three large, boring addresses at the same time (Google, Cloudflare and Apple all have tiny endpoints that suit this). If any of them answers, with any status code, the way out works and the incident opens. Even an error page proves that packets get there and back. If none of them answers, the failure is counted, nothing opens, and the site is checked again within a minute.</p>
-<p>Then I tested it the crude way: disconnected the engine's container from its network for about three minutes. Every site in the test collected four or five failures in a row, enough to open an incident. Incidents opened: 0. Emails sent: 0.</p>
-<p>Later I added checks for cron jobs, where the direction is reversed: the job calls me after each run, and I raise an alarm if the call doesn't come.</p>
-<p>Now silence is the signal, and the same question is back. Did the backup not run, or was my receiver down when it called?</p>
-<p>So the engine calls its own receiver every 10 seconds, through the public address, the way a customer's server would. If the receiver was silent for more than 35 seconds, any call in that time may have been lost, and that's my fault, not the job's. The wait starts again from the moment the receiver came back:</p>
-<p>This has a real downside. If a nightly backup truly fails on the night my receiver was down, you learn about it up to one interval late. I chose that over telling people their backups are broken when they aren't, but I can see someone choosing the opposite.</p>
-<p>All of this runs inside a process that can die. So the engine sends a pulse once a minute to a small program on a different server, and that one alerts me when the pulses stop.</p>
-<p>Two rules made it useful instead of noisy:</p>
-<p>The part I'm still unsure about is the reference addresses. Three big providers failing at once is unlikely, but a firewall change on my side could block all three and leave the engine quietly refusing to open incidents. It writes that to a log, but a log is only useful if someone reads it.</p>
-<p>How do you handle this? If you run health checks of any kind, what does your system do when the checker loses its network?</p>
-<p>Disclosure: the engine described here runs my own product, UptimeWire, so I'm not neutral about monitoring. This post was drafted by AI (Claude) from the engine's source code, commit history and my test notes. The cover image is AI-generated too.</p>
-<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
-<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
-<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
-<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
+                <p><p>
+            MAO is a desktop app for multi-agent coding
+          </p>
+          <p>
+            <a href="https://www.producthunt.com/products/mao-multi-agentic-orchestration-tool?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
+            |
+            <a href="https://www.producthunt.com/r/p/1365604?app_id=339">Link</a>
+          </p></p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/janrogozinsky/my-uptime-monitors-hardest-question-is-the-site-down-or-am-i-1l2h" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.producthunt.com/products/mao-multi-agentic-orchestration-tool" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Transformers Model Integration Contracts</title>
+    <title>I think City Wikis could make the internet kinda fun again</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9899.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,142 +15,54 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Transformers Model Integration Contracts</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-18</p>
+        <h1>I think City Wikis could make the internet kinda fun again</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-19</p>
         
         <div class="article-body">
-            <img src="https://huggingface.co/blog/assets/transformers-mic/mic-logo.png" alt="Transformers Model Integration Contracts" style="max-width:100%; height:auto; border-radius:8px;">
+            <img src="https://weirdgloop.org/images/Weird%20Gloop%20square%20logo.png" alt="I think City Wikis could make the internet kinda fun again" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://huggingface.co/blog/assets/transformers-mic/mic-logo.png" alt="Transformers Model Integration Contracts" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://weirdgloop.org/images/Weird%20Gloop%20square%20logo.png" alt="I think City Wikis could make the internet kinda fun again" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>On July 30, 2026, Transformers enabled PyTorch's scaled dot-product attention
-(SDPA) for T5. As a side effect, UMT5's decoder could attend to future tokens.
-During training, it could peek at the answer it was supposed to predict.
-Nothing crashed, and the bug stayed in main for almost two months.</p>
-<p>When we later replayed those commits, a small UMT5 model running on CPU flagged
-it on every one of them. This post is about that model and the tests built
-around it.</p>
-<p>Transformers supports over 750
-model types, and its test suite is big: 88,000+ CPU tests on main, plus
-200,000+ GPU tests in a daily run. Model tests are only part of it: we also
-test pipelines, training, distributed execution, quantization and attention
-kernels.</p>
-<p>The integration tests load real checkpoints and exercise the model's API on
-real hardware. Running all of that on every PR would mean keeping a lot of GPUs
-busy all day long, which isn't practical. By the time a scheduled run finds a
-regression, it may already be in main.</p>
-<p>Our approach is to shrink the model instead. We build a fixture: a small
-model made from the real checkpoint's configuration, with fewer and narrower
-layers but every kind of layer it has, and its tokenizer and processor files
-unchanged. It is published once, then reused. We run "fast integration tests"
-against it on a cheap CPU runner. In our
-CPU study,
-the experimental UMT5 fixture used 66 MB of weights; the source checkpoint
-is 1,227 MB.</p>
-<p>This also covers very large models: some don't fit on our standard GPU
-runners, but their fixtures run on CPU.</p>
-<p>Model integrators already build tiny test models (Transformers' tiny-random-*
-checkpoints). We wanted a common recipe, and
-checks that go beyond loading the model and running a forward pass. The UMT5
-bug would have passed a forward pass just fine.</p>
-<p>Fixtures won't replace full integration tests, but on PRs they give us a
-chance to catch bugs before they reach main.</p>
-<p>transformers-mic is a proposed
-standard for packaging these tests. A Model Integration Contract (MIC) has
-three parts:</p>
-<p>The contract holds if running the usage path on the fixture still produces the
-baselines.</p>
-<p>A contract covers an architecture and a usage path, not a single checkpoint:
-compatible checkpoints can share a fixture, while each keeps its own expected
-results. We publish them in huggingface-mic.</p>
-<p>For example, the SmolLM contract generates from prompts such as "The capital
-of France is" and compares its token IDs with a recorded answer. After loading
-the model and tokenizer, the generation code is, simplified to one prompt:</p>
-<p>It also compares training loss, checks that gradients are finite and verifies
-that an optimizer step changes the weights. See the full
-usage.md.</p>
-<p>A fleet dataset
-on the Hub pins each MIC to a frozen revision, along with the package versions
-used to record its baselines. Each CI run records the fleet revision it
-used, so we can reproduce it later.</p>
-<p>On a PR, we pick MICs based on the files the patch changes.</p>
-<p>We replayed frozen MICs over five months of Transformers commits. The small
-UMT5 fixture flagged the regression from its introduction on July 30, 2026
-until its fix on September 28.
-Label log-probabilities differed from the reviewed baseline by 1.22 and training
-loss by about 0.20.</p>
-<p>One detail mattered: the contract used SDPA, the default attention path.
-Running only the eager attention variant missed the bug. A fixture only
-helps if it goes through the same code as the real checkpoint.</p>
-<p>We then reverted the fix on a proof branch in Transformers' CI. The check
-failed with the same differences, and the selected T5 contract's runner step
-took 13.4 seconds on CPU, excluding setup.</p>
-<p>The replay results
-and the CI demo
-have the measurements and reproduction details.</p>
-<p>The first recipe was simple: make the dimensions smaller and keep fewer
-layers. That wasn't enough for mixed architectures. Keeping two layers is no
-use if both use sliding attention and the full-attention layers disappear.</p>
-<p>We also keep the original weights file format. Otherwise we would skip the
-conversion code that runs when a user loads the real checkpoint.
-The full recipe
-has more detail.</p>
-<p>The Llama 4 Scout shrink report
-shows what this looks like on a big model. 108.6 billion parameters become 44.7
-million. The vision stack goes from 34 layers to 2 and the language stack from
-48 to 4, keeping the checked layer kinds and MoE routing style.</p>
-<p>Our CLI, tmic, creates the contract and builds the fixture. For a new
-model, an LLM drafts the usage code and manifest, and CPU and GPU runs measure
-the candidate baselines. The LLM drafts; it doesn't approve. Changed
-expectations require human review.</p>
-<p>To try it on your machine, use your source checkpoint in place of org/model:</p>
-<p>It drafts the contract, builds the fixture and records its baselines on your
-machine, asking you to review each step, and stops before uploading anything.
-For a new model, the draft comes from an LLM through Inference Providers, billed
-to your own account (--bill-to ''). The
-CLI docs
-cover the individual steps.</p>
-<p>We used agents to build MICs across model families. When they hit an edge
-case, we fixed the recipe itself rather than the one fixture, with help from
-model experts. The published models and remaining gaps are in the
-coverage space.</p>
-<p>With random weights, our Whisper fixture barely responded to changes in
-the audio. It ran, but that made it a poor test of the audio path.</p>
-<p>So we trained it on a few tones paired with words such as "red" and "green".
-We weren't teaching it speech recognition, just making audio changes visible
-in its outputs. In our weight-initialization study,
-the random Whisper fixtures caught 18 of 24 injected faults. The overfit
-fixtures caught all 24.</p>
-<p>That gives us two ways to build the weights:</p>
-<p>The Whisper result doesn't settle which is better. Those were synthetic
-faults, and we haven't found a real regression caught only by the overfit
-version. Both versions missed an assisted-decoding bug that the real Whisper
-checkpoint exposed.</p>
-<p>So we keep random weights when they pass the checks, and overfit when we need
-better sensitivity or readable answers. Training takes seconds, but it is one
-more step that can fail to converge, and one more thing to maintain. The comparison
-has the results for both.</p>
-<p>As of November 1, 2026, the MIC job in Transformers CI
-reports failures without blocking PRs. Whether it should block depends on
-things we haven't measured yet:</p>
-<p>We also don't know how many bugs, like the Whisper assisted-decoding one, only
-show up with real weights, or whether overfitting catches real bugs that random weights miss.</p>
-<p>Coverage is still partial, across model families and the APIs people use.
-When a regression slips through, we can add the missing usage path and replay
-it on the broken and fixed versions. We'll keep existing tests until their
-coverage is accounted for.</p>
-<p>Finally, we'd like to link original Hub model pages to their MICs, so a
-developer or an agent using a checkpoint could start from an example tested on
-that checkpoint, its environment and its expected outputs.</p>
-<p>Want to help? Pick an uncovered model from the
-coverage space, try
-the tmic workflow,
-and contribute a usage path or review a generated contract.</p>
-<p>MIC contract coverage of Transformers model types</p>
-<p>t5/umt5 in a blog post in 2026, never thought I’d see the day 😍</p>
-<p>MIC contract coverage of Transformers model types</p>
+                <p>18 December 2026 · cookmeplox (Jonathan Lee)</p>
+<p>Hear me out. What if there was something kinda like Wikipedia, but for all the little things in [New York City]?</p>
+<p>You might be wondering what the heck would go on a “city wiki” that isn’t just on Wikipedia already. This is an extremely good question, and to answer it, I need to tell you about the greatest city wiki of all time.</p>
+<p>Davis, California! Quirky college town, like 90,000 people. DavisWiki was started by some UC Davis undergrads in 2004, and over the next few years it became (imo) the most wildly successful experiment in online collaboration, ever. At its peak, about 70% of the city’s population visited the site regularly, and like 25,000 Davis residents (a quarter of the population!!) contributed something to the wiki.</p>
+<p>What did those 25,000 people make? This place had everything…</p>
+<p>15,000 pages! Just written by random people living in Davis, for fun. Used by nearly everyone in the city</p>
+<p>Doesn’t that sound kind of awesome?? When I first heard about DavisWiki, I was struck by how useful this must have been for everyday life there. But city wikis never really took off elsewhere. DavisWiki circa 2004–10 is the only city wiki in the history of the internet (at least that I know of) that regular people around town actually used.</p>
+<p>I want to make city wikis happen! Doing this in 2026 sounds cool as fuck. I think wikis are one of the greatest inventions ever, and I’ve spent like half of my life running a bunch of video game wikis (RuneScape[1], Minecraft, League of Legends, GTA…). Making wikis with a bunch of video game nerds has made me unabashedly optimistic about the incredible things people can build together when they have a shared weird interest.</p>
+<p>Am I crazy for thinking this could kinda pop off somewhere like New York City? Or any number of other places? I’ll host it.</p>
+<p>I said earlier that ~25% of the people in Davis contributed something to the wiki. I’m not sure if that seems like a lot or a little to you, so here are two comparison points:</p>
+<p>So the 25% participation rate in editing DavisWiki(!) is literally an order of magnitude higher than anything else I can compare it to[3]. WTF was Davis doing so well?</p>
+<p>I spent months thinking about this. Months! Then I was reading Aaron Swartz’s excellent essay[4] about why early Wikipedia was successful, and suddenly everything made sense:</p>
+<p>… everyone has a bunch of obscure things that, for one reason or another, they’ve come to know well. So they share them, clicking the edit link and adding a paragraph or two to Wikipedia.</p>
+<p>The most fun part of editing a wiki is when you get to add some weird thing nobody’s written down yet about a topic you care about. You wanna know how to embarrass a Wikipedia editor?? Ask them what their first edit was, because it’s almost always about a topic that was super special to them.[5]</p>
+<p>Wikis are all about niche stuff! The most genuine affection I’ve seen Wikipedia get in popular culture is when someone started highlighting the goofy, niche, human side of it (Depths of Wikipedia!) and got like 2 million people on Instagram to care about things like Wikipedia’s image repo having a Category:Animals with paper party hats.</p>
+<p>People have been fighting for years about why there are fewer Wikipedia editors now than in 2006. There are multiple dynamics at play, but I have a medium-hot take: I think Wikipedia has stagnated mostly because, to the average person, there’s “just not that much left to do” at this point. The “obvious” articles have been written, and most people only make their first edit when they see something badly missing or wrong that they feel capable of fixing on their own. There are plenty of other niche things that aren’t on Wikipedia, but there are very specific standards for notability and citations for something to be allowed to have a Wikipedia page.</p>
+<p>I think there’s a bunch of other stuff that doesn’t fit on Wikipedia but would be extremely valuable to collect on wikis.</p>
+<p>I think we’ve collectively screwed up by making it seem like “wiki editing” is some fundamentally rare hobby that we need to try very hard to get people to care about. Or like some rare genetic disorder that exists among 3% of the general population. But imo “I am a wiki editor” isn’t really a more revealing or interesting trait than “I am a Google Docs writer” or “I occasionally comment on Reddit.” I don’t think those exist in different universes! I think just about anyone can be pulled into editing a wiki if there’s some weird topic they care about.</p>
+<p>Cities are the ultimate shared niche! There are so many small things people care about. Weird history! Fun, whimsical ways to slice up the map that nobody’s thought of yet. Just some ideas off the dome:</p>
+<p>I feel like you could build a wiki community by coming up with really funny projects for people on city-related subreddits. First silly idea: a map of every country whose food you can eat in your city (example: the 2 Georgian restaurants in Seattle). We actually did this on /r/austinfood and got like 25 people randomly adding stuff (here’s the map!). There are a couple of guys on TikTok who do basically this in NYC, and I’m not surprised it’s crazy popular. It just scratches that itch.</p>
+<p>Speaking of food, what if we crowdsourced the menus and got food pictures of every item at every restaurant in the city? I feel like someone could make a hella popular daily game out of this that automatically contributes back to the wiki.</p>
+<p>I think there’s a lot of stuff people would use this infrastructure for if it existed. I’ve talked to like 50 people about this so far (friends, random coffee shop people, etc.). None of them have ever edited a wiki, but they ALL can find a way to relate it to some special interest of theirs:</p>
+<p>IRL wiki “edit-a-thons” would be adorable!! And field trips?? Surely you can get a crew together to document all of the (idk) interesting benches in the city or something.</p>
+<p>As I’ve researched the history of city wikis, I’ve been surprised by how many projects I’ve come across that are almost the thing I want to do, but not quite:</p>
+<p>It really seems like there would be a community for this. The scope is crazy! Excuse the napkin math, but DavisWiki had 15,000 articles for a city of ~90k people. New York City has 100 times as many people. Is it possible that a great version of an NYC wiki would have 15,000 × 100 = 1.5 million articles? That’s 20% as many articles as all of English Wikipedia, just for one city! Is it possible we’re really missing out on this much local stuff that’s worth writing down?</p>
+<p>Also, wikis can do a lot of cool interactive stuff now! It’s not hard to make OpenStreetMap’s data look (imo) better than Google Maps. Here’s my medium-effort mockup of what it might look like:</p>
+<p>I feel like we could make something legitimately useful for real people.</p>
+<p>So! I’m going to spend all of 2027 (and maybe longer) working with anyone and everyone in New York City to make a wiki that’s as useful to New Yorkers as DavisWiki was to people in Davis. Hoping to make it publicly editable by everyone next month.</p>
+<p>I’m actually really excited for this. I’m giving a short talk about city wikis at Wikipedia’s 26th birthday party in NYC and another at OpenStreetMap’s annual event. I already got carried away designing a wiki scarf</p>
+<p>If you think city wikis sound cool, or if you have something useful to add to the mix (or if you have an idea for a cute article that seems like it belongs on a city wiki), come talk to me! I made a little Discord server to organize people. Come say hi (even if you’re not New York-y at all! If people want to do this in other places, I would love to help). If you do any sort of work around digital public spaces, there are still some very interesting design problems to solve.[6]</p>
+<p>I don’t want to pretend this is obviously easy or certain to work! The internet in 2026 is unimaginably different from the environment that allowed DavisWiki to thrive in 2004, and there’s legitimate reasons city wikis didn’t take over the world before. But I also think there’s something about today’s internet that makes this more likely to work than 20 years ago. There’s a growing consensus that the infinite scrolling/algorithmic/global/AI-written internet kinda sucks.[7] Everyone seems to want an internet that is cozy, local, weird and human. Can we turn that into something useful?</p>
+<p>i still post weird fun facts about RuneScape every day of December! they are unusually fun ↩</p>
+<p>we’re running some experiments right now to make it easier for people to make their first edit! if you’re an academic in this sort of area and want some interesting experimental datasets, come talk to me ↩</p>
+<p>if there are other projects I should know about, send me a message ↩</p>
+<p>this is imo the most important thing anyone’s ever written about Wikipedia ↩</p>
+<p>I love that the harp article was written in 2001 by a teenager who was learning how to play the harp!! crazy to think of a time when Wikipedia didn’t have a harp article, but I guess someone had to do it ↩</p>
+<p>like how to make the wiki feel like it’s coherently organized at the neighborhood level instead of just the city level. so many ways this could be done! ↩</p>
+<p>xkcd.com/3338 made me literally cry lol ↩</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://huggingface.co/blog/transformers-mic" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://weirdgloop.org/blog/i-think-city-wikis-could-make-the-internet-kinda-fun-again" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Whisper API Docker: the API key locks /v1 but not /docs, and a missing key is a 403 (Speaches 0.9.0-rc.3)</title>
+    <title>Nabbra</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9684.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,39 +15,24 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Whisper API Docker: the API key locks /v1 but not /docs, and a missing key is a 403 (Speaches 0.9.0-rc.3)</h1>
-        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-18</p>
+        <h1>Nabbra</h1>
+        <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-19</p>
         
         <div class="article-body">
-            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F24w1y7c3yoymsxey92as.png" alt="Whisper API Docker: the API key locks /v1 but not /docs, and a missing key is a 403 (Speaches 0.9.0-rc.3)" style="max-width:100%; height:auto; border-radius:8px;">
             
-            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F24w1y7c3yoymsxey92as.png" alt="Whisper API Docker: the API key locks /v1 but not /docs, and a missing key is a 403 (Speaches 0.9.0-rc.3)" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
+            
+            
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>If you run a Whisper API in Docker with Speaches (the faster-whisper server that speaks the OpenAI audio API), setting API_KEY locks the audio and model routes, but not /docs or /openapi.json, and a missing key comes back as 403, not 401. A model that is not on disk is a 404 even when the container is healthy. I ran it on plain Docker today and measured each of those, plus how long an 11-second clip takes on CPU.</p>
-<p>Disclosure: I maintain a Whisper STT API template on Railway and get a kickback if you deploy through it. Everything below ran on plain Docker on my own machine, not on Railway, and none of it needs the template.</p>
-<p>A Linux VM with 5 vCPUs and Docker 29, 2026-12-19. Image ghcr.io/bon5co/whisper-railway:0.9.0-rc.3 (1.8 GB, built 2026-10-30), which is the upstream ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu image with Systran/faster-whisper-small baked in and a small entrypoint on top. The server, the routes and the auth are Speaches' own; the entrypoint only adds the checks I name below. Test audio: the 11-second JFK clip from the whisper.cpp repository (samples/jfk.wav), so the expected text is known.</p>
-<p>I called each route with no key, a wrong key and the right one (Authorization: Bearer ...):</p>
-<p>So the part that costs CPU or changes state (transcription, model install, model delete) is behind the key, which is what you want. /docs and /openapi.json are not: anyone who finds the URL can read your route list and the request schemas. That is not a transcription endpoint, but if you are putting this on a public URL, know that it is there, and block those two paths in the proxy in front if you care.</p>
-<p>The failure is 403, not 401. The bodies are readable:</p>
-<p>If your client code branches on 401 to detect bad credentials, it will not match this server. I did not test any client library against it, so check yours.</p>
-<p>I did not run the bare upstream image for this, so treat it as quoted, not measured: the entrypoint in the wrapper I maintain exits 1 when API_KEY is empty, with the reason in its own comment that Speaches installs its auth dependency only when API_KEY is set. What I did measure is the wrapper's behaviour:</p>
-<p>If you run the upstream image yourself, set API_KEY before you publish the port, and then verify with the table in section 1 from outside.</p>
-<p>Asking for a model that was never installed:</p>
-<p>/health stayed 200 throughout. So a health check will not tell you the model is missing. The baked image avoids this for faster-whisper-small; with an upstream image and an empty cache you would install the model first (POST /v1/models/<id>, which needs the key and, I did not time this, downloads from Hugging Face).</p>
-<p>faster-whisper-small, int8, CPU, response_format default, one request at a time, same file each time:</p>
-<p>The 2-CPU container was faster than the unconstrained one on this machine, three warm runs each. I did not find out why; I would guess thread over-subscription on a shared 5-core VM, but I did not test that, so it is a guess. The practical reading: on a small box, a container capped at 2 vCPUs transcribed at roughly 0.55x real time (6.2 s for 11 s of audio), and giving it more cores did not help in my test. The first request after a boot costs about 2 to 3 seconds more than the following ones, which is the model load; the model stays resident afterwards (STT_MODEL_TTL=-1 in the wrapper).</p>
-<p>Memory: 880 MiB at the 2 GiB limit after four requests with the wrapper's default thread setting, 697 MiB with WHISPER__CPU_THREADS=0 (the upstream default, where CTranslate2 chooses). I ran the thread setting both ways at --cpus 2 and the warm times were the same within noise (6.25 s against 6.35 s to 6.5 s). On a host with far more visible cores than the container's quota the difference may be larger; this VM only has 5, so this test cannot show it.</p>
-<p>The transcript on all runs was correct: "And so, my fellow Americans, ask not what your country can do for you. Ask what you can do for your country."</p>
-<p>Same file, response_format=srt returned one cue, 00:00:00,000 --> 00:00:10,992, with the full sentence. verbose_json returned duration: 11.0, language: en and per-segment avg_logprob (-0.10 for this clip), no_speech_prob and compression_ratio. The /v1/models listing shows 99 languages for the small model. I did not test /v1/audio/translations, streaming, word timestamps, or non-English audio.</p>
-<p>Railway, a Railway volume, the bare upstream image, GPU, the large models, concurrent requests, files longer than 11 seconds, anything with background noise, and the optional text-to-speech side of Speaches. All numbers are from one VM and one image digest.</p>
-<p>The Whisper STT API template I maintain runs this same image on Railway with a generated API_KEY, the model baked in and a volume on the model cache. Everything in sections 1, 3 and 4 applies to it as well (I did not time it on Railway). You can deploy it here: Whisper STT API on Railway.</p>
-<p>If you'd rather run it yourself, the list is: set API_KEY before the port is reachable, test the table in section 1 from outside, block /docs and /openapi.json at your proxy if you do not want the schema public, install the model before the first call, and cap the container's CPUs instead of assuming more is faster. Upstream: speaches-ai/speaches on GitHub.</p>
-<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
-<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
-<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
-<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
+                <p><p>
+            Clearer speech for people with hearing loss, on your phone
+          </p>
+          <p>
+            <a href="https://www.producthunt.com/products/nabbra?utm_campaign=producthunt-atom-posts-feed&amp;utm_medium=rss-feed&amp;utm_source=producthunt-atom-posts-feed">Discussion</a>
+            |
+            <a href="https://www.producthunt.com/r/p/1364268?app_id=339">Link</a>
+          </p></p>
                 <p style="margin-top: 25px;">
-                    <a href="https://dev.to/greatsage_sh/whisper-api-docker-the-api-key-locks-v1-but-not-docs-and-a-missing-key-is-a-403-speaches-26pl" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://www.producthunt.com/products/nabbra" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
