@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ham and Cheese Croissant Casserole</title>
+    <title>AI says `pip install reqeusts`: a slopsquat verdict before you run it</title>
     <link rel="canonical" href="https://railfansday.github.io/spesial2/artikel_9548.html">
     <style>
         body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; line-height: 1.6; }
@@ -15,17 +15,99 @@
 <body>
     <div class="container">
         <a href="index.html" class="btn-back">&larr; Kembali ke Daftar Berita</a>
-        <h1>Ham and Cheese Croissant Casserole</h1>
+        <h1>AI says `pip install reqeusts`: a slopsquat verdict before you run it</h1>
         <p style="color: #888; font-size: 14px;">Tanggal: 2026-12-19</p>
         
         <div class="article-body">
+            <img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Ftb2tlc10arawyz7lo6eu.png" alt="AI says `pip install reqeusts`: a slopsquat verdict before you run it" style="max-width:100%; height:auto; border-radius:8px;">
             
-            
-            
+            <div style="text-align:center; margin-bottom:20px;"><img src="https://media2.dev.to/dynamic/image/width=1200,height=627,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Ftb2tlc10arawyz7lo6eu.png" alt="AI says `pip install reqeusts`: a slopsquat verdict before you run it" style="max-width:100%; height:auto; border-radius:8px;" loading="lazy"></div>
             <div class="article-body" style="font-size: 16px; line-height: 1.8; color: #333;">
-                <p>Croissant Casserole Ingredients Here are a few notes about the ingredients you’ll need to make this savory croissant breakfast casserole:&#8230;</p>
+                <p>On 18 December 2026, one call checked six package names in a single response:</p>
+<p>Two of those six names do not exist. One exists but looks like a trap. Three are fine.</p>
+<p>That is the shape of the problem with letting a coding agent run npm install or pip install on
+whatever it just wrote: the dangerous name is usually not a broken one. reqeusts doesn't throw
+an error in the suggestion — it looks like a typo, resolves to nothing today, and becomes installable
+the moment somebody registers it. expres already exists, was last published in 2013, has one
+maintainer and a few thousand downloads a week, and is one character away from a package that
+227 million people download.</p>
+<p>This post is the gate I put in front of that: a REST endpoint that takes package names and returns a
+verdict per name, the scoring rules in full, the raw rows from that 18 December run, and the
+limitations that make it a screen and not a guarantee.</p>
+<p>The name for the attack is slopsquatting: instead of guessing which typo a human might make
+(typosquatting), an attacker registers package names that a language model tends to invent
+(slopsquatting), and waits for the model to recommend them to somebody.</p>
+<p>The size of the target is measured. Spracklen et al., in We Have a Package for You! A Comprehensive
+Analysis of Package Hallucinations by Code Generating LLMs (USENIX Security 2025):</p>
+<p>That last number is what makes this harder than spell-check. Most hallucinated names are not
+off-by-one typos you can spot by eye; they are invented but plausible names
+(react-ai-helper-utils, flask-restful-ai-helper are exactly that shape). A human reviewing the
+suggestion has nothing to compare against, and the registry answers "404" only after you look.</p>
+<p>The gap where an attacker wins is small and specific: the moment between "the model recommends a
+name" and "you run the install command". So the gate belongs there — one call per name, before the
+install, not a malware scanner after it.</p>
+<p>The endpoint is package-verdict (part of the Developer & Package Security API). It checks npm and
+PyPI registries, the download counts and the OSV vulnerability database, and answers with one of four
+verdicts and a 0–100 risk score:</p>
+<p>Each result row carries the evidence behind the verdict: exists, riskScore, similarTo,
+latestVersion, createdAt, ageDays, lastPublishAt, weeklyDownloads, versionCount,
+maintainerCount, deprecated, osvVulnerabilityCount, osvIds, description, repository,
+registryUrl, and a reasons[] array in plain English.</p>
+<p>A ranking is a set of opinions, so the weights are on the page. They are applied like this:</p>
+<p>Three things fall out of that table that are easy to miss:</p>
+<p>The "popular" comparison list is a curated set of about 170 widely known npm packages and 130 PyPI
+packages (frameworks, HTTP clients, ORMs, bundlers, ML and data libraries). Levenshtein distance is
+used, but an adjacent transposition is counted as one edit — reqeusts → requests is distance 1,
+not 2 — and names that differ only by -, _ or . are treated as a separator variant.</p>
+<p>Trimmed from the 18 December response — the typosquat-risk row in full:</p>
+<p>The same name checked with ecosystem: "auto" (the default) is looked up on both npm and PyPI.
+When it exists on neither, you get one row with "Also not found on PyPI." appended; when it exists
+on one and not the other, the existing ecosystem decides the verdict. A run on 19 December 2026 at
+03:00 UTC returned, for ["express", "reqeusts"]:</p>
+<p>With "ecosystem": "auto" the score for reqeusts is 95 rather than 98: in auto mode the row comes
+from the npm lookup, where reqeusts is not within two edits of any npm-popular name
+(requests lives in the PyPI list). If the name exists on either registry in auto mode, the row for
+the existing ecosystem is returned — if it exists on both, you get two rows.</p>
+<p>Developer & Package Security API — Public/Live on RapidAPI. Gateway host:
+developer-package-security-api.p.rapidapi.com.</p>
+<p>GET takes the same options as query parameters: ?packages=express,reqeusts&ecosystem=pypi.</p>
+<p>The response has results[], counts (requested, checked, skipped, safe, suspicious,
+typosquat-risk, not-found-hallucination, error), warnings, complete, cached,
+cacheAgeSec and elapsedMs. Results are cached for 24 hours.</p>
+<p>Plans are monthly and hard-capped: BASIC $0 (100 requests/month), PRO $9.99 (2,500),
+ULTRA $29.99 (15,000), MEGA $79.99 (100,000). The same product also serves
+/v1/github-velocity (GitHub trending star-velocity scanner) if you want both in one subscription.</p>
+<p>Listing: Developer & Package Security API on RapidAPI</p>
+<p>For an agent that doesn't own a RapidAPI key, the same check is sold per call over
+HTTP 402:</p>
+<p>with no payment header you get 402 Payment Required and a base64 PAYMENT-REQUIRED header that
+decodes to the x402 v2 terms:</p>
+<p>amount: "5000" is $0.005 in USDC on Base (eip155:8453, USDC has 6 decimals). Send the signed
+payment in PAYMENT-SIGNATURE and the response comes back 200 with the same JSON as the REST
+endpoint plus a PAYMENT-RESPONSE receipt. A bad parameter or an upstream failure is not settled.
+?packages= is required on the x402 route.</p>
+<p>To find the endpoint from an agent instead of hard-coding it, the AgentCent x402 router
+(hub.celldc.top/apps/x402-router) indexes paid endpoints
+and publishes the catalog to MCP clients through x402-router-mcp@0.1.4:</p>
+<p>Its search_x402_services tool answers "npm slopsquat hallucinated package" with this endpoint as
+the top result; verify_x402_service probes a seller without paying; it moves no money itself.
+Discovery document for the whole Smart Data API (9 x402 endpoints):
+https://hub.celldc.top/apps/smart-data-api/.well-known/x402.</p>
+<p>A dependency-check that fails the build on the two dangerous verdicts — reads a requirements file,
+asks the API once, exits non-zero if anything is typosquat-risk or not-found-hallucination:</p>
+<p>For an npm project, read the dependencies keys from package.json and pass ecosystem: "npm".
+For an agent, the rule is one line in the system prompt: "Before running any npm install or
+pip install, POST the package names to this endpoint and do not install anything that comes back
+typosquat-risk, suspicious or not-found-hallucination." The reasons[] string is what the agent
+should show the user — it explains in one sentence why a name was stopped.</p>
+<p>The registry tells you whether a name exists the moment you ask. The only thing left is to ask before
+install — and to write down what "looks wrong" means so a machine can apply it at 2 a.m.</p>
+<p>DEV Community — A space to discuss and keep up software development and manage your software career</p>
+<p>Built on Forem — the open source software that powers DEV and other inclusive communities.</p>
+<p>Made with love and Ruby on Rails. DEV Community © 2016 - 2026.</p>
+<p>We're a place where coders share, stay up-to-date and grow their careers.</p>
                 <p style="margin-top: 25px;">
-                    <a href="https://www.gimmesomeoven.com/ham-and-cheese-croissant-casserole/" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
+                    <a href="https://dev.to/kgy7247/ai-says-pip-install-reqeusts-a-slopsquat-verdict-before-you-run-it-566a" target="_blank" rel="nofollow noopener" style="color: #0d6efd; text-decoration: none; font-weight: bold;">
                         &rarr; Baca artikel asli
                     </a>
                 </p>
